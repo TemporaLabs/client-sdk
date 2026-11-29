@@ -3,7 +3,7 @@
 All notable changes to `@temporalabs/client` and `temporalabs-client` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [v0.2.2] - 2026-11-29
 
 ### Added
 
@@ -12,7 +12,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   - three calls to ask the Tempora agent, which move no money: `agent_run` starts a run (or answers the one its
     `idempotencyKey` already started), `agent_run_status` reads a run by its `runId`, and `agent_skills` lists what
     the agent offers. They are not open yet: they need a client key with the agent scope, which no client key has
-    yet, so each one is refused with `not_permitted` for now;
+    yet, so for now each one is refused with `not_permitted`, with or without a client key (a client key that does
+    not authenticate is refused with `unauthenticated`);
   - `portfolioId` on the request view;
   - `runId` on an error, and the error codes `agent_run_in_progress` and `idempotency_key_reused`;
   - the enrol signature step may name its agent in `agentAccountId`, a CAIP-10 account, on the step and outside its
