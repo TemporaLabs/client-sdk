@@ -123,4 +123,5 @@ The document does not describe each code or say which calls return it. Three nee
 - A `not_found` for an `operationId` means none was found just now, not that the withdrawal is gone.
 
 The agent calls (`agent_run`, `agent_run_status`, `agent_skills`) need a client key with the agent scope, and no
-client key has that scope yet, so for now each one is refused with `not_permitted`.
+client key has that scope yet, so for now each one is refused with `not_permitted`, with or without a client key (a
+client key that does not authenticate is refused with `unauthenticated`).

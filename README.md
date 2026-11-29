@@ -41,17 +41,17 @@ node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))" 
 Install from this repository at the release tag. With pip:
 
 ```bash
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.1#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.2#subdirectory=python"
 ```
 
 With uv:
 
 ```bash
-uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.1#subdirectory=python"
+uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.2#subdirectory=python"
 ```
 
 In a `requirements.txt`, or under `dependencies` in a `pyproject.toml`, use the same quoted string. Keep the
-`@v0.2.1` tag: without it, pip installs whatever `main` holds at the time. The MCP client is in
+`@v0.2.2` tag: without it, pip installs whatever `main` holds at the time. The MCP client is in
 `temporalabs_client.mcp`. Check the install:
 
 ```bash

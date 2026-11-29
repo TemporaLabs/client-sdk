@@ -153,8 +153,9 @@ Owner calls (`account`, `account_performance`, `positions`, and everything in
 and `agent_skills` lists what the agent offers. None of them takes an owner token.
 
 **These calls are not open yet.** They need a client key with the agent scope, and no client key has that scope
-yet. Until one does, every agent call is refused, with `not_permitted` when it carries a client key. The methods
-are in the client because they are in the API's document; the example below shows how they will be used.
+yet. Until one does, every agent call is refused with `not_permitted`, with or without a client key (a client key
+that does not authenticate is refused with `unauthenticated`). The methods are in the client because they are in the
+API's document; the example below shows how they will be used.
 
 ```ts
 const run = await client.agent_run({ body: { idempotencyKey: 'question-42', message: 'Which vaults hold USDC on Base?', waitSeconds: 20 } })
@@ -175,7 +176,7 @@ if (run.ok && (run.body.state === 'queued' || run.body.state === 'running')) {
 ## In Python
 
 ```sh
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.1#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.2#subdirectory=python"
 ```
 
 It installs from this repository at a release tag; it is not on PyPI. Pin the tag, as above.
