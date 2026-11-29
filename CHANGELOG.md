@@ -7,12 +7,20 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ### Added
 
-- **Generated from API 0.2.1** (`API_VERSION` is `0.2.1`). Three additions, each optional, so a client generated from
-  0.2.0 works with an API 0.2.1 server:
+- **Generated from API 0.2.2** (`API_VERSION` is `0.2.2`). Every addition is optional, so a client generated from
+  0.2.0 works with an API 0.2.2 server:
+  - three calls to ask the Tempora agent, which move no money: `agent_run` starts a run (or answers the one its
+    `idempotencyKey` already started), `agent_run_status` reads a run by its `runId`, and `agent_skills` lists what
+    the agent offers. They are not open yet: they need a client key with the agent scope, which no client key has
+    yet, so each one is refused with `not_permitted` for now;
+  - `portfolioId` on the request view;
+  - `runId` on an error, and the error codes `agent_run_in_progress` and `idempotency_key_reused`;
   - the enrol signature step may name its agent in `agentAccountId`, a CAIP-10 account, on the step and outside its
     `payload`; the checks before signing are unchanged;
   - the error code `agent_busy`;
   - `retryAfterMs` on an error, the wait the API asks for before trying again.
+- **The Python client checks the string formats `uuid` and `guid`**, as the TypeScript client does: an RFC 9562 UUID
+  of version 1 to 8, the nil UUID, or the max UUID in lowercase.
 
 ### Changed
 

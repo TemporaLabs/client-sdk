@@ -192,6 +192,13 @@ DATE_TIME_RE = re.compile(
 TIME_RE = re.compile(
     r"(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)", re.ASCII
 )
+# An RFC 9562 UUID of any version 1-8, or the nil or max UUID, as the TypeScript client's validator checks the
+# formats "uuid" and "guid" (both read as one rule there).
+UUID_RE = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
+    r"|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff",
+    re.ASCII,
+)
 
 # The formats the TypeScript client's validator checks. A format outside this set is not checked there either.
 CHECKED_FORMATS = frozenset(
@@ -227,7 +234,7 @@ CHECKED_FORMATS = frozenset(
     }
 )
 # The checked formats this client implements; the generator fails on the others.
-SUPPORTED_FORMATS = frozenset({"uri", "uri-reference", "date-time", "date", "time"})
+SUPPORTED_FORMATS = frozenset({"uri", "uri-reference", "date-time", "date", "time", "uuid", "guid"})
 
 _SPECIAL_SCHEMES = {"http", "https", "ws", "wss", "ftp", "file"}
 _FORBIDDEN_HOST = set("\x00\t\n\r #/:<>?@[\\]^|")
@@ -415,7 +422,13 @@ def _check_format(fmt: str, v: str) -> str:
         # The TypeScript client's validator returns the URL as it parsed it: trimmed, with tabs and line
         # breaks removed.
         return trimmed.replace("\t", "").replace("\n", "").replace("\r", "")
-    pattern = {"date-time": DATE_TIME_RE, "date": DATE_RE, "time": TIME_RE}[fmt]
+    pattern = {
+        "date-time": DATE_TIME_RE,
+        "date": DATE_RE,
+        "time": TIME_RE,
+        "uuid": UUID_RE,
+        "guid": UUID_RE,
+    }[fmt]
     if not pattern.fullmatch(v):
         raise _fail("format", f"not a {fmt}")
     return v

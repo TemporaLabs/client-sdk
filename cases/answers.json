@@ -5,7 +5,8 @@
    "accept": [
      {"code":"invalid_input","message":"x","outcome":"refused","traceId":"x","gates":[{"id":"allowlist","code":"x","reason":"x","satisfy":{"kind":"handoff","url":"https://example.com/x"}}],"submissionId":"x","requestId":"x"},
      {"code":"invalid_input","message":"x","outcome":"refused"},
-     {"code":"invalid_input","message":"x","outcome":"refused","addedLater":{"any":"value"}}
+     {"code":"invalid_input","message":"x","outcome":"refused","addedLater":{"any":"value"}},
+     {"code":"agent_run_in_progress","message":"x","outcome":"unknown","runId":"run-1"}
    ],
    "reject": [
      {"message":"x","outcome":"refused"},
@@ -15,7 +16,8 @@
      {"code":"invalid_input","message":12345,"outcome":"refused"},
      {"code":"invalid_input","message":"x","outcome":12345},
      [],
-     "text"
+     "text",
+     {"code":"agent_run_in_progress","message":"x","outcome":"unknown","runId":5}
    ]
   },
   "Bundle": {
@@ -371,7 +373,8 @@
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product"},"expiresAt":"2026-11-09T00:00:00Z","steps":[],"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product"},"expiresAt":"2026-11-09T00:00:00Z","steps":[],"addedLater":{"any":"value"},"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
-     {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"signal_later","anything":1}}
+     {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"signal_later","anything":1}},
+     {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"},"portfolioId":"p-1"}
    ],
    "reject": [
      {"action":"deposit","state":"requires_action","chose":{"product":"example-product"},"expiresAt":"2026-11-09T00:00:00Z","steps":[],"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
@@ -390,7 +393,8 @@
      [],
      "text",
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"}},
-     {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"send","stepId":"s1"}}
+     {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"send","stepId":"s1"}},
+     {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"},"portfolioId":""}
    ]
   },
   "RequestId": {
@@ -1475,6 +1479,99 @@
      {"chains":[{"chainId":"eip155:8453"}]},
      null
    ]
+  },
+  "AgentRunBody": {
+   "accept": [
+     {"idempotencyKey":"key-1","message":"x"},
+     {"idempotencyKey":"key-1","message":"x","conversationId":"123e4567-e89b-42d3-a456-426614174000","clientRef":"ref.1:a_b-c","waitSeconds":0},
+     {"idempotencyKey":"key-1","message":"x","conversationId":"00000000-0000-0000-0000-000000000000"},
+     {"idempotencyKey":"key-1","message":"x","conversationId":"ffffffff-ffff-ffff-ffff-ffffffffffff"},
+     {"idempotencyKey":"key-1","message":"x","conversationId":"123E4567-E89B-82D3-B456-426614174000"}
+   ],
+   "reject": [
+     {"message":"x"},
+     {"idempotencyKey":"key-1"},
+     {"idempotencyKey":"key-1","message":""},
+     {"idempotencyKey":"has space","message":"x"},
+     {"idempotencyKey":"key-1","message":"x","waitSeconds":-1},
+     {"idempotencyKey":"key-1","message":"x","waitSeconds":1.5},
+     {"idempotencyKey":"key-1","message":"x","addedLater":1},
+     {"idempotencyKey":"key-1","message":"x","conversationId":"not-a-uuid"},
+     {"idempotencyKey":"key-1","message":"x","conversationId":"123e4567-e89b-02d3-a456-426614174000"},
+     {"idempotencyKey":"key-1","message":"x","conversationId":"123e4567-e89b-92d3-a456-426614174000"},
+     {"idempotencyKey":"key-1","message":"x","conversationId":"123e4567-e89b-42d3-c456-426614174000"},
+     {"idempotencyKey":"key-1","message":"x","conversationId":"FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"},
+     {"idempotencyKey":"key-1","message":"x","conversationId":"123e4567-e89b-42d3-a456-426614174000\n"},
+     {"idempotencyKey":"key-1","message":"x","conversationId":"{123e4567-e89b-42d3-a456-426614174000}"},
+     {"idempotencyKey":"key-1","message":"x","conversationId":"123e4567e89b42d3a456426614174000"},
+     [],
+     "text"
+   ]
+  },
+  "AgentRunId": {
+   "accept": [
+     "run-1",
+     "a.b:c_d-9",
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "reject": [
+     "",
+     "has space",
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     5,
+     null
+   ]
+  },
+  "AgentSkill": {
+   "accept": [
+     {"id":"allocation","description":"x"},
+     {"id":"a1_b","description":"x","addedLater":1}
+   ],
+   "reject": [
+     {"id":"Allocation","description":"x"},
+     {"id":"1abc","description":"x"},
+     {"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","description":"x"},
+     {"id":"allocation","description":""},
+     {"id":"allocation"},
+     {"description":"x"},
+     [],
+     "text"
+   ]
+  },
+  "AgentSkills": {
+   "accept": [
+     {"skills":[]},
+     {"skills":[{"id":"allocation","description":"x"}]}
+   ],
+   "reject": [
+     {},
+     {"skills":"x"},
+     {"skills":[{"id":"Bad","description":"x"}]},
+     [],
+     "text"
+   ]
+  },
+  "Run": {
+   "accept": [
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"agent_failed","policyRevision":"p-1","expiresAt":"2026-11-29T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"NO_REPLY","data":{"absentReason":"NO_POLICY"}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":"a_later_reason","result":{"textAbsentReason":"A_LATER_REASON","data":{}},"addedLater":{"any":"value"}}
+   ],
+   "reject": [
+     {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"done","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"tomorrow"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","cancelRequested":false},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":true},"data":{}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false,"truncated":false},"data":{}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":""},
+     [],
+     "text"
+   ]
   }
  },
  "operations": {
@@ -1944,6 +2041,63 @@
      {"chains":[{"chainId":"eip155:8453"}]},
      null
    ]
+  },
+  "agent_run": {
+   "accept": [
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"agent_failed","policyRevision":"p-1","expiresAt":"2026-11-29T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"NO_REPLY","data":{"absentReason":"NO_POLICY"}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":"a_later_reason","result":{"textAbsentReason":"A_LATER_REASON","data":{}},"addedLater":{"any":"value"}}
+   ],
+   "reject": [
+     {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"done","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"tomorrow"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","cancelRequested":false},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":true},"data":{}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false,"truncated":false},"data":{}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":""},
+     [],
+     "text"
+   ]
+  },
+  "agent_run_status": {
+   "accept": [
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"agent_failed","policyRevision":"p-1","expiresAt":"2026-11-29T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"NO_REPLY","data":{"absentReason":"NO_POLICY"}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":"a_later_reason","result":{"textAbsentReason":"A_LATER_REASON","data":{}},"addedLater":{"any":"value"}}
+   ],
+   "reject": [
+     {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"done","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"tomorrow"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","cancelRequested":false},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":true},"data":{}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false,"truncated":false},"data":{}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":""},
+     [],
+     "text"
+   ]
+  },
+  "agent_skills": {
+   "accept": [
+     {"skills":[]},
+     {"skills":[{"id":"allocation","description":"x"}]}
+   ],
+   "reject": [
+     {},
+     {"skills":"x"},
+     {"skills":[{"id":"Bad","description":"x"}]},
+     [],
+     "text"
+   ]
   }
  },
  "errors": [
@@ -1979,6 +2133,8 @@
    {"body":[],"error":null},
    {"body":"x","error":null},
    {"body":null,"error":null},
-   {"body":{"error":{"code":"x","message":"x.","outcome":"failed"},"also":1},"error":{"code":"x","outcome":"failed"}}
+   {"body":{"error":{"code":"x","message":"x.","outcome":"failed"},"also":1},"error":{"code":"x","outcome":"failed"}},
+   {"body":{"error":{"code":"agent_run_in_progress","message":"x.","outcome":"unknown","runId":"run-1"}},"error":{"code":"agent_run_in_progress","outcome":"unknown"}},
+   {"body":{"error":{"code":"idempotency_key_reused","message":"x.","outcome":"failed","runId":"run-1"}},"error":{"code":"idempotency_key_reused","outcome":"failed"}}
  ]
 }

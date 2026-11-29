@@ -1,5 +1,5 @@
 {
-  "version": "0.2.1",
+  "version": "0.2.2",
   "tools": [
     {
       "name": "products",
@@ -4501,6 +4501,11 @@
             "type": "string",
             "pattern": "^0x[0-9a-fA-F]{40}$"
           },
+          "portfolioId": {
+            "description": "A portfolio withdrawal only: the owner's portfolio at the portfolio provider. It is the value each step's typedData.message.portfolioId must name, and the one the API checked it against, so a client verifying an authorization before it is signed binds to it.",
+            "type": "string",
+            "minLength": 1
+          },
           "bundle": {
             "type": "object",
             "properties": {
@@ -6191,6 +6196,11 @@
           "smartAccount": {
             "type": "string",
             "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "portfolioId": {
+            "description": "A portfolio withdrawal only: the owner's portfolio at the portfolio provider. It is the value each step's typedData.message.portfolioId must name, and the one the API checked it against, so a client verifying an authorization before it is signed binds to it.",
+            "type": "string",
+            "minLength": 1
           },
           "bundle": {
             "type": "object",
@@ -7901,6 +7911,11 @@
             "type": "string",
             "pattern": "^0x[0-9a-fA-F]{40}$"
           },
+          "portfolioId": {
+            "description": "A portfolio withdrawal only: the owner's portfolio at the portfolio provider. It is the value each step's typedData.message.portfolioId must name, and the one the API checked it against, so a client verifying an authorization before it is signed binds to it.",
+            "type": "string",
+            "minLength": 1
+          },
           "bundle": {
             "type": "object",
             "properties": {
@@ -9467,6 +9482,11 @@
             "type": "string",
             "pattern": "^0x[0-9a-fA-F]{40}$"
           },
+          "portfolioId": {
+            "description": "A portfolio withdrawal only: the owner's portfolio at the portfolio provider. It is the value each step's typedData.message.portfolioId must name, and the one the API checked it against, so a client verifying an authorization before it is signed binds to it.",
+            "type": "string",
+            "minLength": 1
+          },
           "bundle": {
             "type": "object",
             "properties": {
@@ -11021,6 +11041,11 @@
           "smartAccount": {
             "type": "string",
             "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "portfolioId": {
+            "description": "A portfolio withdrawal only: the owner's portfolio at the portfolio provider. It is the value each step's typedData.message.portfolioId must name, and the one the API checked it against, so a client verifying an authorization before it is signed binds to it.",
+            "type": "string",
+            "minLength": 1
           },
           "bundle": {
             "type": "object",
