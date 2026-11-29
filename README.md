@@ -26,7 +26,7 @@ Pin an exact version in both languages.
 ### TypeScript
 
 ```bash
-npm install --save-exact @temporalabs/client@0.2.1
+npm install --save-exact @temporalabs/client@0.2.2
 ```
 
 The package has two entry points: `@temporalabs/client` for the HTTP API and `@temporalabs/client/mcp` for the MCP
