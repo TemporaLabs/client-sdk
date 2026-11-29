@@ -45,15 +45,18 @@ def clone() -> dict[str, Any]:
 
 
 class TestTheApiDocumentInSpec:
-    def test_has_the_18_calls_each_with_its_auth(self) -> None:
+    def test_has_the_21_calls_each_with_its_auth(self) -> None:
         ops = {o.id: o.auth for o in gen.operations_of(SPEC)}
-        assert len(ops) == 18
+        assert len(ops) == 21
         expected = {
             "products": "none",
             "sign_in_challenge": "client",
             "account": "owner",
             "withdraw": "owner",
             "submit": "owner",
+            "agent_run": "client",
+            "agent_run_status": "client",
+            "agent_skills": "client",
         }
         assert {k: ops[k] for k in expected} == expected
 
@@ -314,6 +317,8 @@ class TestTheTypesItPrints:
                 {"type": "string", "minLength": 1, "maxLength": 3, "pattern": "^a", "format": "date"},
                 "Annotated[str, JsString(min_length=1, max_length=3, pattern='^a', format='date')]",
             ),
+            ({"type": "string", "format": "uuid"}, "Annotated[str, JsString(format='uuid')]"),
+            ({"type": "string", "format": "guid"}, "Annotated[str, JsString(format='guid')]"),
             ({"type": "string", "format": "x-custom"}, "Annotated[str, JsString()]"),
             ({"enum": []}, "Annotated[Any, JsNever()]"),
             ({"const": 1.5}, "Annotated[Any, JsLiteral(1.5)]"),

@@ -103,7 +103,7 @@ describe('the client', () => {
   it('has exactly one method per operation in the API document', () => {
     const { client } = make(() => answer(200, {}))
     expect(Object.keys(client).sort()).toEqual(Object.keys(OPERATIONS).sort())
-    expect(Object.keys(client)).toHaveLength(18)
+    expect(Object.keys(client)).toHaveLength(21)
   })
 
   it('takes exactly one lookup key', () => {

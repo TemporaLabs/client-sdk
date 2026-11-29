@@ -109,7 +109,7 @@ an `until`, wait until then.
 `invalid_input`, `invalid_wallet_view`, `invalid_nonce`, `unauthenticated`, `wallet_proof_required`,
 `challenge_invalid`, `challenge_other_site`, `signed_by_other_wallet`, `signature_not_owner`,
 `unknown_origin`, `gate_failed`, `not_invited`, `unknown_product`, `not_found`, `no_account`,
-`already_enrolled`, `account_updating`, `transfer_claimed`, `upstream_refused`, `authorization_rejected`,
+`already_enrolled`, `account_updating`, `agent_run_in_progress`, `idempotency_key_reused`, `transfer_claimed`, `upstream_refused`, `authorization_rejected`,
 `authorization_other_account`, `pays_someone_else`, `transfer_mismatch`, `nothing_to_withdraw`,
 `request_expired`, `rate_limited`, `agent_busy`, `enrolment_check_failed`, `internal_error`, `upstream_in_progress`,
 `upstream_unavailable`, `upstream_unreadable`, `unexpected_answer`, `unknown_agent`, `live_key_missing`,
@@ -121,3 +121,6 @@ The document does not describe each code or say which calls return it. Three nee
 - `transfer_mismatch` means the transfer did not land as confirmed (outcome `refused`, and the request is
   kept).
 - A `not_found` for an `operationId` means none was found just now, not that the withdrawal is gone.
+
+The agent calls (`agent_run`, `agent_run_status`, `agent_skills`) need a client key with the agent scope, and no
+client key has that scope yet, so for now each one is refused with `not_permitted`.

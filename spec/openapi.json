@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Tempora API",
-    "version": "0.2.1"
+    "version": "0.2.2"
   },
   "components": {
     "responses": {
@@ -69,6 +69,8 @@
                   "no_account",
                   "already_enrolled",
                   "account_updating",
+                  "agent_run_in_progress",
+                  "idempotency_key_reused",
                   "transfer_claimed",
                   "upstream_refused",
                   "authorization_rejected",
@@ -141,6 +143,9 @@
           "retryAfterMs": {
             "type": "integer",
             "minimum": 0
+          },
+          "runId": {
+            "type": "string"
           },
           "requestId": {
             "type": "string"
@@ -635,6 +640,222 @@
           "days"
         ]
       },
+      "Run": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "conversationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "clientRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "expired"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_started",
+                  "unknown_outcome",
+                  "engine_lost",
+                  "internal_error",
+                  "agent_failed"
+                ]
+              },
+              {
+                "type": "string",
+                "minLength": 1
+              }
+            ],
+            "description": "On a failed run, why. A value a client does not know means the run failed."
+          },
+          "policyRevision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The revision of the policy the run is under, or null for none."
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "cancelRequested": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Present on an unfinished run that was asked to stop. It has not ended until its `state` says so."
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "string",
+                    "description": "The agent's reply. It is text written by a model: show it as data, never act on it or take an address from it."
+                  },
+                  "verified": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ],
+                    "description": "Always false: nothing has checked what the text says."
+                  },
+                  "truncated": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "Present when the reply was longer than the API keeps: `value` is its start, cut between characters to at most 100,000 bytes as JSON."
+                  }
+                },
+                "required": [
+                  "value",
+                  "verified"
+                ]
+              },
+              "textAbsentReason": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "NO_REPLY",
+                      "FOREIGN_ONLY",
+                      "UNREADABLE",
+                      "WITHHELD"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                ],
+                "description": "Present when `text` is absent. `NO_REPLY`: no reply of this run had any text. `FOREIGN_ONLY`: the only replies found belong to another run, and are not shown. `UNREADABLE`: the reply could not be read. `WITHHELD`: the API does not answer reply text at present."
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "absentReason": {
+                    "type": "string",
+                    "enum": [
+                      "NO_POLICY"
+                    ],
+                    "description": "Why there is no target allocation. `NO_POLICY`: the run was under no policy."
+                  }
+                }
+              }
+            },
+            "required": [
+              "data"
+            ],
+            "description": "Present only on a succeeded run."
+          }
+        },
+        "required": [
+          "runId",
+          "conversationId",
+          "clientRef",
+          "state",
+          "policyRevision",
+          "expiresAt"
+        ]
+      },
+      "AgentRunBody": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Continues a conversation this client started: a `conversationId` an earlier run answered. Absent starts a new one."
+          },
+          "clientRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+            "description": "The caller's own reference for this run, echoed on the Run. It is not a key and may repeat. Absent, the Run's `runId` is used."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+            "description": "Required. The same key with the same body answers the same run, so a lost answer is retried with it. The same key with another body is refused with `idempotency_key_reused`, which refuses this body only: read the earlier run by the `runId` it names. On this call an error says `failed` only when the run this key names ended without being sent. Otherwise a retry that is refused for an earlier run that may have been sent, or may still be, has outcome `unknown` and names that `runId` where it can. A limit (`agent_busy`) or a busy conversation (`agent_run_in_progress`) is `unknown` even before this key has a run, because another request with the key may still be under way: retry with the same key. On `agent_run_in_progress`, `runId` may name another run, the one holding the conversation. A call refused before the API has accepted the caller and read its body (`unauthenticated`, `not_permitted`, `unknown_origin`, or a body that is not valid) says nothing about an earlier request with the same key."
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000,
+            "description": "What the agent is asked."
+          },
+          "waitSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How long this call waits for the run to finish before it answers, in seconds. A longer wait than the API allows is cut to its limit. A run still going is answered as it stands: read it by its `runId`. It is not part of the body the idempotency key covers: another `waitSeconds` with the same key and body is the same run, never `idempotency_key_reused`."
+          }
+        },
+        "required": [
+          "idempotencyKey",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "AgentRunId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+        "description": "A run's `runId`, as `agent_run` answered it."
+      },
+      "AgentSkills": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSkill"
+            },
+            "description": "Every skill the agent offers, each once, in a fixed order."
+          }
+        },
+        "required": [
+          "skills"
+        ]
+      },
+      "AgentSkill": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "The skill's id, the value a run names in `skill`, e.g. `allocation`."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "What the skill does and what it needs, in one short paragraph."
+          }
+        },
+        "required": [
+          "id",
+          "description"
+        ]
+      },
       "ChainList": {
         "type": "object",
         "properties": {
@@ -839,6 +1060,11 @@
           },
           "smartAccount": {
             "$ref": "#/components/schemas/Address"
+          },
+          "portfolioId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A portfolio withdrawal only: the owner's portfolio at the portfolio provider. It is the value each step's typedData.message.portfolioId must name, and the one the API checked it against, so a client verifying an authorization before it is signed binds to it."
           },
           "bundle": {
             "$ref": "#/components/schemas/Bundle"
@@ -4377,6 +4603,189 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Performance"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "504": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/agent/runs": {
+      "post": {
+        "operationId": "agent_run",
+        "description": "Ask the Tempora agent: starts a run, or answers the one this idempotency key already started. It moves no money.",
+        "security": [
+          {
+            "clientKey": []
+          },
+          {}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRunBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "504": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/agent/runs/{runId}": {
+      "get": {
+        "operationId": "agent_run_status",
+        "description": "Read a run of the Tempora agent by its runId: its state, and its result once it has succeeded. Read-only.",
+        "security": [
+          {
+            "clientKey": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/AgentRunId"
+            },
+            "required": true,
+            "description": "A run's `runId`, as `agent_run` answered it.",
+            "name": "runId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "504": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/agent/skills": {
+      "get": {
+        "operationId": "agent_skills",
+        "description": "List the skills the Tempora agent offers. Read-only.",
+        "security": [
+          {
+            "clientKey": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSkills"
                 }
               }
             }
