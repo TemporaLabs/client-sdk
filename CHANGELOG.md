@@ -3,7 +3,40 @@
 All notable changes to `@temporalabs/client` and `temporalabs-client` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [v0.2.2] - 2026-11-29
+
+### Added
+
+- **Generated from API 0.2.2** (`API_VERSION` is `0.2.2`). Every addition is optional, so a client generated from
+  0.2.0 works with an API 0.2.2 server:
+  - three calls to ask the Tempora agent, which move no money: `agent_run` starts a run (or answers the one its
+    `idempotencyKey` already started), `agent_run_status` reads a run by its `runId`, and `agent_skills` lists what
+    the agent offers. They are not open yet: they need a client key with the agent scope, which no client key has
+    yet, so for now each one is refused with `not_permitted`, with or without a client key (a client key that does
+    not authenticate is refused with `unauthenticated`);
+  - `portfolioId` on the request view;
+  - `runId` on an error, and the error codes `agent_run_in_progress` and `idempotency_key_reused`;
+  - the enrol signature step may name its agent in `agentAccountId`, a CAIP-10 account, on the step and outside its
+    `payload`; the checks before signing are unchanged;
+  - the error code `agent_busy`;
+  - `retryAfterMs` on an error, the wait the API asks for before trying again.
+- **The Python client checks the string formats `uuid` and `guid`**, as the TypeScript client does: an RFC 9562 UUID
+  of version 1 to 8, the nil UUID, or the max UUID in lowercase.
+
+### Changed
+
+- **`network_error` says why.** When the connection is refused, or the client's own timeout runs out, the message
+  says so; any other failure still reads "got no answer". The code and the outcome are unchanged.
+- **The MCP client keeps what the HTTP layer said.** An `unreadable_answer` from the MCP client (a gateway's raw 429
+  or 503, a page instead of JSON) now carries the answer's `traceId` and, on an error status, `retryAfter`, as the
+  HTTP client's results do.
+
+### Fixed
+
+- **Checking `uri` hosts no longer slows down with nesting.** Each part of a schema is checked once per value, so
+  overlapping union branches no longer double the work at every level.
+
+## [v0.2.1] - 2026-11-23
 
 ### Changed
 

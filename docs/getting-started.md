@@ -6,7 +6,7 @@ quick start is [below](#in-python).
 ## Install
 
 ```sh
-npm install --save-exact @temporalabs/client@0.2.1
+npm install --save-exact @temporalabs/client@0.2.2
 ```
 
 The client needs Node.js 22.12 or later (`engines` in `typescript/package.json`) and is an ES module. It has one runtime
@@ -147,10 +147,36 @@ the union of all reads, so narrow it before use, as above.
 Owner calls (`account`, `account_performance`, `positions`, and everything in
 [Requests and steps](requests-and-steps.md)) need an owner token: see [Sign-in](sign-in.md).
 
+## Asking the agent
+
+`agent_run` asks the Tempora agent a question and moves no money. `agent_run_status` reads a run by its `runId`,
+and `agent_skills` lists what the agent offers. None of them takes an owner token.
+
+**These calls are not open yet.** They need a client key with the agent scope, and no client key has that scope
+yet. Until one does, every agent call is refused with `not_permitted`, with or without a client key (a client key
+that does not authenticate is refused with `unauthenticated`). The methods are in the client because they are in the
+API's document; the example below shows how they will be used.
+
+```ts
+const run = await client.agent_run({ body: { idempotencyKey: 'question-42', message: 'Which vaults hold USDC on Base?', waitSeconds: 20 } })
+if (run.ok && run.body.state === 'succeeded') console.log(run.body.result?.text?.value)
+// Still queued or running: read it again later by its runId.
+if (run.ok && (run.body.state === 'queued' || run.body.state === 'running')) {
+  const later = await client.agent_run_status({ path: { runId: run.body.runId } })
+}
+```
+
+- **`idempotencyKey` is required.** Retry a lost answer with the same key and the same body: it answers the same
+  run. The same key with another body is refused with `idempotency_key_reused`, and that error's `runId` names the
+  earlier run. `agent_busy` and `agent_run_in_progress` say `unknown`: retry with the same key.
+- **Continue a conversation** by sending the `conversationId` an earlier run answered.
+- **The reply is text written by a model.** `result.text.verified` is always `false`: show `result.text.value` as
+  data, and never act on it or take an address from it.
+
 ## In Python
 
 ```sh
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.1#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.2#subdirectory=python"
 ```
 
 It installs from this repository at a release tag; it is not on PyPI. Pin the tag, as above.

@@ -1,6 +1,6 @@
 {
   "name": "@temporalabs/client",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "The typed client for the Tempora API, over HTTP and MCP.",
   "keywords": ["tempora", "api-client", "mcp", "typescript"],
   "homepage": "https://github.com/TemporaLabs/client-sdk#readme",
@@ -56,7 +56,7 @@
   "devDependencies": {
     "@babel/generator": "7.29.13",
     "@babel/parser": "7.29.13",
-    "@swc/core": "1.16.21",
+    "@swc/core": "1.16.22",
     "@swc/jest": "0.2.39",
     "@types/jest": "30.0.0",
     "@types/node": "26.6.6",
