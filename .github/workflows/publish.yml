@@ -173,8 +173,10 @@ jobs:
     # Limited to release tags and a maintainer's approval in the repository's settings; npm's trusted
     # publisher names this environment, so only a job in it can publish.
     environment: npm-publish
-    # One publish at a time, never cancelled once started, so two runs cannot both pass the latest check
-    # below and then publish in either order. (A newer run waiting here replaces an older one still waiting.)
+    # One publish at a time, never cancelled once started, so two runs never publish at once. After it
+    # publishes, a run waits up to 10 minutes for latest to name the new version, so a run queued behind it
+    # reads the new latest; if the registry is slower than that, the queued run may still read the old one.
+    # (A newer run waiting here replaces an older one still waiting.)
     concurrency:
       group: npm-publish
       cancel-in-progress: false
