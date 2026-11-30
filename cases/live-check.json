@@ -1,0 +1,13 @@
+{
+  "comment": "The checks the live check of each client reports, in order. typescript/tests/liveCheck.test.ts and python/tests/test_live_check.py both read this file.",
+  "checks": [
+    "chains",
+    "products",
+    "product",
+    "agent_skills, no key",
+    "agent_run_status, no key",
+    "agent_skills, wrong key",
+    "mcp products",
+    "mcp chains"
+  ]
+}

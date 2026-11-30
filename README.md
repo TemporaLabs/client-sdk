@@ -153,6 +153,11 @@ Never edit a `generated/` folder by hand: after a change to `spec/`, run `npm ru
 (`pip install .`) after a change under `python/src/`. Sign off every commit (`git commit -s`).
 [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
+A live check reads the production API with both clients, with no key that controls anything, and writes nothing. No
+push or pull request runs it: start the `Live check` workflow by hand, or run it from a checkout, after the installs
+above: `npm run build && npm run check:live` in `typescript/`, and `python scripts/live_check.py` in `python/`. The
+calls it makes are listed in `cases/live-check.json`.
+
 ## Security
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says, not in a public issue.
