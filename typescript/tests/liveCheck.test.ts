@@ -1,13 +1,16 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import * as path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-import { liveCheck, ORIGIN, readsOnly } from '../scripts/live-check'
-import { createClient } from '../src/index'
+import { command, liveCheck, ORIGIN, originFrom, readsOnly, startedDirectly, summary } from '../scripts/live-check'
+import { API_VERSION, createClient } from '../src/index'
 import { createMcpClient } from '../src/mcp'
 
 const repo = path.resolve(__dirname, '..', '..')
 const read = (...p: string[]): string => readFileSync(path.join(repo, ...p), 'utf8')
-const CHECKS = (JSON.parse(read('cases', 'live-check.json')) as { checks: string[] }).checks
+const SHARED = JSON.parse(read('cases', 'live-check.json')) as { checks: string[]; origins: { accept: string[]; refuse: string[] } }
+const CHECKS = SHARED.checks
 const ANSWERS = JSON.parse(read('cases', 'answers.json')) as { operations: Record<string, { accept: unknown[] }> }
 const [CHAINS, PRODUCTS, PRODUCT] = ['chains', 'products', 'product'].map((op) => ANSWERS.operations[op]!.accept[0])
 const library = { createClient, createMcpClient }
@@ -83,6 +86,14 @@ describe('the live check', () => {
     ['a wrong key read as no key', { '/v1/agent/skills keyed': refusal(403, 'not_permitted') }, ['agent_skills, wrong key']],
     ['another product than the one listed', { '/v1/products/example-product': [200, { ...(PRODUCT as object), id: 'other-product' }] as Reply }, ['product']],
     ['skills answered without a key', { '/v1/agent/skills': [200, ANSWERS.operations.agent_skills!.accept[0]] as Reply }, ['agent_skills, no key']],
+    ['another code under the refusal status', { '/v1/agent/skills': refusal(403, 'gate_failed') }, ['agent_skills, no key']],
+    ['a wrong key given another code', { '/v1/agent/skills keyed': refusal(401, 'wallet_proof_required') }, ['agent_skills, wrong key']],
+    ['a refusal sent as a server error', { '/v1/agent/skills': refusal(500, 'not_permitted') }, ['agent_skills, no key']],
+    ['a run read refused with the wrong status', { '/v1/agent/runs/00000000-0000-4000-8000-000000000000': refusal(401, 'not_permitted') }, ['agent_run_status, no key']],
+    ['a wrong key refused with the wrong status', { '/v1/agent/skills keyed': refusal(403, 'unauthenticated') }, ['agent_skills, wrong key']],
+    ['chains with nothing in the answer', { '/v1/chains': [200, {}] as Reply }, ['chains']],
+    ['a catalogue that is not a list', { '/v1/products': [200, { products: 'x' }] as Reply }, ['products', 'product']],
+    ['an MCP answer with nothing in it', { 'mcp chains': [200, {}] as Reply }, ['mcp chains']],
     ['mcp products', { 'mcp products': [200, { products: [] }] as Reply }, ['mcp products']],
     ['mcp chains', { 'mcp chains': [200, { chains: [] }] as Reply }, ['mcp chains']],
   ])('fails on %s', async (_, replace, names) => {
@@ -104,25 +115,128 @@ describe('the live check', () => {
   })
 })
 
+describe('the origin option', () => {
+  const OTHER = 'https://api.example.com:8443'
+  const world = (replace: Record<string, Reply> = {}) => {
+    const { send, seen } = api(replace)
+    const lines: string[] = []
+    const load = jest.fn(async () => ({ ...library, API_VERSION }))
+    return { seen, lines, load, run: (args: string[]) => command(args, { load, send, print: (l) => lines.push(l) }) }
+  }
+
+  it('is production when no argument is given, whatever the environment says', () => {
+    process.env.ORIGIN = OTHER
+    process.env.npm_config_origin = OTHER
+    try {
+      expect(originFrom([])).toBe('https://api.temporalabs.com')
+    } finally {
+      delete process.env.ORIGIN
+      delete process.env.npm_config_origin
+    }
+  })
+
+  it.each(SHARED.origins.accept)('takes the bare origin %j', (origin) => {
+    expect(originFrom(['--origin', origin])).toBe(origin)
+  })
+
+  it.each([
+    ...SHARED.origins.refuse.map((v) => ['--origin', v]),
+    ['--origin'],
+    ['--orgin', OTHER],
+    [`--origin=${OTHER}`],
+    [OTHER],
+    ['--help'],
+    ['--origin', OTHER, 'more'],
+    ['--origin', OTHER, '--origin', OTHER],
+  ])('exits 2 on %j, loading and sending nothing', async (...args: string[]) => {
+    const { seen, lines, load, run } = world()
+    expect(await run(args)).toBe(2)
+    expect(lines).toEqual(['usage: live-check [--origin https://<host>[:<port>]]'])
+    expect(load).not.toHaveBeenCalled()
+    expect(seen).toHaveLength(0)
+  })
+
+  it('sends every request to the chosen origin and names it at the end', async () => {
+    const { seen, lines, run } = world()
+    expect(await run(['--origin', OTHER])).toBe(0)
+    expect(seen).toHaveLength(CHECKS.length)
+    expect(seen.map((r) => new URL(r.url).origin)).toEqual(CHECKS.map(() => OTHER))
+    expect(lines.at(-1)).toMatch(new RegExp(`^8/8 passed against ${OTHER}; client \\d+\\.\\d+\\.\\d+ \\(API ${API_VERSION}\\), commit [0-9a-f]{40}(-dirty)?, \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$`))
+  })
+
+  it('exits 1 when a check fails', async () => {
+    const { run } = world({ '/v1/chains': [200, { chains: [] }] })
+    expect(await run([])).toBe(1)
+  })
+
+  it.each([
+    ['the default origin', `${ORIGIN}/v1/chains`, undefined],
+    ['an MCP read on the default origin', `${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify({ method: 'tools/call', params: { name: 'chains' } }) }],
+    ['another port', 'https://api.example.com/v1/chains', undefined],
+  ])('keeps a chosen origin from sending to %s', async (_, url, init) => {
+    const send = jest.fn()
+    await expect(readsOnly(send as unknown as typeof fetch, OTHER)(url, init)).rejects.toThrow('the live check does not send')
+    expect(send).not.toHaveBeenCalled()
+  })
+})
+
+describe('the record of a run', () => {
+  it('names the count, the origin, the client, the commit and the time', () => {
+    const checks = [{ name: 'a', passed: true, detail: '' }, { name: 'b', passed: false, detail: '' }]
+    const ran = { origin: 'https://api.example.com', client: '9.9.9', api: '8.8.8', commit: 'abc-dirty', at: new Date('2026-01-02T03:04:05.678Z') }
+    expect(summary(checks, ran)).toBe('1/2 passed against https://api.example.com; client 9.9.9 (API 8.8.8), commit abc-dirty, 2026-01-02T03:04:05Z')
+  })
+
+  it('is started when the script is run through a linked path, and not when it is imported', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'live-check-'))
+    try {
+      const real = path.join(dir, 'script.ts')
+      writeFileSync(real, '')
+      symlinkSync(real, path.join(dir, 'link.ts'))
+      const url = pathToFileURL(real).href
+      expect(startedDirectly(real, url)).toBe(true)
+      expect(startedDirectly(path.join(dir, 'link.ts'), url)).toBe(true)
+      expect(startedDirectly(__filename, url)).toBe(false)
+      expect(startedDirectly(undefined, url)).toBe(false)
+      expect(startedDirectly(path.join(dir, 'absent.ts'), url)).toBe(false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('the live check workflow', () => {
   const workflow = read('.github', 'workflows', 'live-check.yml')
-  const code = workflow.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n')
+  const code = workflow.split('\n').filter((l) => l.trim() !== '' && !/^\s*#/.test(l)).join('\n')
+  // A top-level key with everything under it, up to the next top-level key.
+  const block = (key: string): string | undefined => code.split(/\n(?=\S)/).find((b) => b.startsWith(`${key}:`))
 
   it('is only ever started by hand', () => {
-    expect(code).toMatch(/\non:\n {2}workflow_dispatch:\n(?=\n|[a-z])/)
+    expect(block('on')).toBe('on:\n  workflow_dispatch:')
   })
 
   it('has no secret, no extra permission and no credential left in the checkout', () => {
     expect(code).not.toMatch(/secrets|env:|id-token|environment:/)
     expect(code.match(/permissions:/g)).toHaveLength(1)
-    expect(code).toMatch(/\npermissions:\n {2}contents: read\n(?=\n|[a-z])/)
+    expect(block('permissions')).toBe('permissions:\n  contents: read')
     expect(code.match(/uses: actions\/checkout@/g)).toHaveLength(2)
     expect(code.match(/persist-credentials: false/g)).toHaveLength(2)
   })
 
-  it('runs both clients', () => {
-    expect(code).toMatch(/npm run build\n/)
-    expect(code).toMatch(/npm run check:live\n/)
-    expect(code).toMatch(/python scripts\/live_check\.py\n/)
+  it('runs both clients, with no argument and no input', () => {
+    // Every `run:` that has a command; `defaults.run` has none.
+    expect(code.split('\n').filter((l) => /^\s*(- )?run: /.test(l)).map((l) => l.trim().replace(/^- /, ''))).toEqual([
+      'run: npm ci --ignore-scripts',
+      'run: npm run build',
+      'run: node --experimental-strip-types --no-warnings scripts/live-check.ts',
+      'run: python -m pip install .',
+      'run: python scripts/live_check.py',
+    ])
+    expect(code).not.toMatch(/inputs|--origin/)
+  })
+
+  it('has no npm script, which could keep the option for itself and check production instead', () => {
+    const { scripts } = JSON.parse(read('typescript', 'package.json')) as { scripts: Record<string, string> }
+    expect(Object.values(scripts).filter((s) => s.includes('live-check'))).toEqual([])
   })
 })

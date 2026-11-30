@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
+from datetime import UTC, datetime
 from types import ModuleType
 from typing import Any
 
 import httpx
 import pytest
+from temporalabs_client import API_VERSION
 
 from conftest import PACKAGE, Seen, answer, read_case, transport
 
@@ -24,7 +27,9 @@ def _load() -> ModuleType:
 
 
 live = _load()
-CHECKS: list[str] = read_case("live-check.json")["checks"]
+SHARED = read_case("live-check.json")
+CHECKS: list[str] = SHARED["checks"]
+OTHER = "https://api.example.com:8443"
 ACCEPT = read_case("answers.json")["operations"]
 CHAINS, PRODUCTS, PRODUCT = (ACCEPT[op]["accept"][0] for op in ("chains", "products", "product"))
 NO_RUN = "/v1/agent/runs/00000000-0000-4000-8000-000000000000"
@@ -100,12 +105,32 @@ def test_leaves_the_http_client_it_was_given_guarded() -> None:
         ({"/v1/agent/skills keyed": refusal(403, "not_permitted")}, ["agent_skills, wrong key"]),
         ({"/v1/products/example-product": (200, {**PRODUCT, "id": "other-product"})}, ["product"]),
         ({"/v1/agent/skills": (200, ACCEPT["agent_skills"]["accept"][0])}, ["agent_skills, no key"]),
+        ({"/v1/agent/skills": refusal(403, "gate_failed")}, ["agent_skills, no key"]),
+        ({"/v1/agent/skills keyed": refusal(401, "wallet_proof_required")}, ["agent_skills, wrong key"]),
+        ({"/v1/agent/skills": refusal(500, "not_permitted")}, ["agent_skills, no key"]),
+        ({NO_RUN: refusal(401, "not_permitted")}, ["agent_run_status, no key"]),
+        ({"/v1/agent/skills keyed": refusal(403, "unauthenticated")}, ["agent_skills, wrong key"]),
+        ({"/v1/chains": (200, {})}, ["chains"]),
+        ({"/v1/products": (200, {"products": "x"})}, ["products", "product"]),
+        ({"mcp chains": (200, {})}, ["mcp chains"]),
         ({"mcp products": (200, {"products": []})}, ["mcp products"]),
         ({"mcp chains": (200, {"chains": []})}, ["mcp chains"]),
     ],
 )
 def test_fails_the_check_that_broke(replace: dict[str, Reply], names: list[str]) -> None:
     assert [c.name for c in live.live_check(api(replace)[0]) if not c.passed] == names
+
+
+def test_the_record_names_the_count_origin_client_commit_and_time() -> None:
+    checks = [live.Check("a", True, ""), live.Check("b", False, "")]
+    at = datetime(2026, 1, 2, 3, 4, 5, 678000, tzinfo=UTC)
+    line = live.summary(
+        checks, origin="https://api.example.com", client="9.9.9", api="8.8.8", commit="abc-dirty", at=at
+    )
+    assert line == (
+        "1/2 passed against https://api.example.com; client 9.9.9 (API 8.8.8), "
+        "commit abc-dirty, 2026-01-02T03:04:05Z"
+    )
 
 
 def call(method: str, name: str) -> bytes:
@@ -126,4 +151,68 @@ def call(method: str, name: str) -> bytes:
 )
 def test_refuses_to_send_anything_but_its_reads(method: str, url: str, content: bytes | None) -> None:
     with pytest.raises(httpx.RequestError, match="the live check does not send"):
-        live.reads_only(httpx.Request(method, url, content=content))
+        live.reads_only(live.ORIGIN)(httpx.Request(method, url, content=content))
+
+
+@pytest.mark.parametrize(
+    ("method", "url", "content"),
+    [
+        ("GET", f"{live.ORIGIN}/v1/chains", None),
+        ("POST", f"{live.ORIGIN}/mcp", call("tools/call", "chains")),
+        ("GET", "https://api.example.com/v1/chains", None),
+    ],
+)
+def test_a_chosen_origin_sends_nothing_anywhere_else(method: str, url: str, content: bytes | None) -> None:
+    with pytest.raises(httpx.RequestError, match="the live check does not send"):
+        live.reads_only(OTHER)(httpx.Request(method, url, content=content))
+
+
+def test_is_production_when_no_argument_is_given_whatever_the_environment_says(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ORIGIN", OTHER)
+    assert live.origin_from([]) == "https://api.temporalabs.com"
+
+
+@pytest.mark.parametrize("origin", SHARED["origins"]["accept"])
+def test_takes_a_bare_origin(origin: str) -> None:
+    assert live.origin_from(["--origin", origin]) == origin
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        *(["--origin", v] for v in SHARED["origins"]["refuse"]),
+        ["--origin"],
+        ["--orgin", OTHER],
+        [f"--origin={OTHER}"],
+        [OTHER],
+        ["--help"],
+        ["--origin", OTHER, "more"],
+        ["--origin", OTHER, "--origin", OTHER],
+    ],
+)
+def test_exits_2_on_a_refused_argument_sending_nothing(
+    args: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    def connect() -> httpx.Client:
+        raise AssertionError("connected")
+
+    assert live.main(args, connect) == 2
+    assert capsys.readouterr().out == "usage: live_check.py [--origin https://<host>[:<port>]]\n"
+
+
+def test_sends_every_request_to_the_chosen_origin_and_names_it(capsys: pytest.CaptureFixture[str]) -> None:
+    http, seen = api()
+    assert live.main(["--origin", OTHER], lambda: http) == 0
+    assert [f"{r.url.scheme}://{r.url.netloc.decode()}" for r in seen.requests] == [OTHER] * len(CHECKS)
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert re.fullmatch(
+        rf"8/8 passed against {OTHER}; client \d+\.\d+\.\d+ \(API {API_VERSION}\), "
+        r"commit [0-9a-f]{40}(-dirty)?, \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ",
+        last,
+    )
+
+
+def test_exits_1_when_a_check_fails() -> None:
+    assert live.main([], lambda: api({"/v1/chains": (200, {"chains": []})})[0]) == 1

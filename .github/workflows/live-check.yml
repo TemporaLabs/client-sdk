@@ -31,7 +31,7 @@ jobs:
       - name: Build the package
         run: npm run build
       - name: Read the production API with the built package
-        run: npm run check:live
+        run: node --experimental-strip-types --no-warnings scripts/live-check.ts
 
   python:
     runs-on: ubuntu-latest
