@@ -1,0 +1,46 @@
+{
+  "comment": "What both live checks share: the checks each reports, in order, and the --origin values each accepts and refuses. typescript/tests/liveCheck.test.ts and python/tests/test_live_check.py both read this file.",
+  "checks": [
+    "chains",
+    "products",
+    "product",
+    "agent_skills, no key",
+    "agent_run_status, no key",
+    "agent_skills, wrong key",
+    "mcp products",
+    "mcp chains"
+  ],
+  "origins": {
+    "accept": [
+      "https://api.example.com",
+      "https://api.example.com:8443",
+      "https://localhost:3000"
+    ],
+    "refuse": [
+      "",
+      "api.example.com",
+      "http://api.example.com",
+      "ws://api.example.com",
+      "https://",
+      "https://user@api.example.com",
+      "https://user:secret@api.example.com",
+      "https://api.example.com/",
+      "https://api.example.com/v1",
+      "https://api.example.com?x=1",
+      "https://api.example.com?",
+      "https://api.example.com#x",
+      "https://api.example.com:443",
+      "https://api.example.com:0",
+      "https://api.example.com:65536",
+      "https://api.example.com:",
+      "https://API.example.com",
+      "https://api.example.com.",
+      "https://127.0.0.1",
+      "https://[::1]",
+      " https://api.example.com",
+      "https://api.example.com\n",
+      "https://api.example.com\\@evil.example.com",
+      "https://api%2eexample.com"
+    ]
+  }
+}
