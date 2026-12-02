@@ -8,7 +8,7 @@ from typing import Any, Final, Literal
 from . import models
 
 # The API version this client was generated from.
-API_VERSION: Final = '0.2.2'
+API_VERSION: Final = '0.2.3'
 # The header that carries the client key.
 CLIENT_KEY_HEADER: Final = 'Tempora-Client-Key'
 # The codes whose error outcome is always `unknown`: a request may have moved.
@@ -35,6 +35,7 @@ OPERATIONS: Final[dict[str, Operation]] = {
     'account': Operation(method='GET', path='/v1/accounts/{product}', auth='owner', response=models.AccountAnswer, outputs=None),
     'account_performance': Operation(method='GET', path='/v1/accounts/{product}/performance', auth='owner', response=models.AccountPerformanceAnswer, outputs=None),
     'agent_run': Operation(method='POST', path='/v1/agent/runs', auth='client', response=models.AgentRunAnswer, outputs=None),
+    'agent_run_cancel': Operation(method='POST', path='/v1/agent/runs/{runId}/cancel', auth='client', response=models.AgentRunCancelAnswer, outputs=None),
     'agent_run_status': Operation(method='GET', path='/v1/agent/runs/{runId}', auth='client', response=models.AgentRunStatusAnswer, outputs=None),
     'agent_skills': Operation(method='GET', path='/v1/agent/skills', auth='client', response=models.AgentSkillsAnswer, outputs=None),
     'cancel': Operation(method='POST', path='/v1/requests/{requestId}/cancel', auth='owner', response=models.CancelAnswer, outputs=None),
