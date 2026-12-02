@@ -150,7 +150,8 @@ Owner calls (`account`, `account_performance`, `positions`, and everything in
 ## Asking the agent
 
 `agent_run` asks the Tempora agent a question and moves no money. `agent_run_status` reads a run by its `runId`,
-and `agent_skills` lists what the agent offers. None of them takes an owner token.
+`agent_run_cancel` asks a run to stop, and `agent_skills` lists what the agent offers. None of them takes an owner
+token.
 
 **These calls are not open yet.** They need a client key with the agent scope, and no client key has that scope
 yet. Until one does, every agent call is refused with `not_permitted`, with or without a client key (a client key
@@ -170,6 +171,9 @@ if (run.ok && (run.body.state === 'queued' || run.body.state === 'running')) {
   run. The same key with another body is refused with `idempotency_key_reused`, and that error's `runId` names the
   earlier run. `agent_busy` and `agent_run_in_progress` say `unknown`: retry with the same key.
 - **Continue a conversation** by sending the `conversationId` an earlier run answered.
+- **Stopping a run:** `agent_run_cancel({ path: { runId } })` answers the run. It has stopped once its `state` is
+  `cancelled`; until then it carries `cancelRequested`. A run that has already ended is answered as it stands, and
+  one that succeeded before the stop reached it still carries `cancelRequested`.
 - **The reply is text written by a model.** `result.text.verified` is always `false`: show `result.text.value` as
   data, and never act on it or take an address from it.
 

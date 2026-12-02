@@ -2064,6 +2064,28 @@
      "text"
    ]
   },
+  "agent_run_cancel": {
+   "accept": [
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"agent_failed","policyRevision":"p-1","expiresAt":"2026-11-29T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"NO_REPLY","data":{"absentReason":"NO_POLICY"}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":"a_later_reason","result":{"textAbsentReason":"A_LATER_REASON","data":{}},"addedLater":{"any":"value"}}
+   ],
+   "reject": [
+     {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"done","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-11-29T00:00:00Z"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"tomorrow"},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","cancelRequested":false},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":true},"data":{}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false,"truncated":false},"data":{}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false}}},
+     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":""},
+     [],
+     "text"
+   ]
+  },
   "agent_run_status": {
    "accept": [
      {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},

@@ -17,10 +17,10 @@ const clone = (): Spec => JSON.parse(JSON.stringify(SPEC)) as Spec
 const toZod = (schema: unknown) => z.fromJSONSchema({ ...(schema as object), $defs: DEFS } as never)
 
 describe('the API document in spec/', () => {
-  it('has the 21 calls, each with its auth', () => {
+  it('has the 22 calls, each with its auth', () => {
     const ops = Object.fromEntries(operationsOf(SPEC).map((o) => [o.id, o.auth]))
-    expect(Object.keys(ops)).toHaveLength(21)
-    expect(ops).toMatchObject({ products: 'none', sign_in_challenge: 'client', account: 'owner', withdraw: 'owner', submit: 'owner', agent_run: 'client', agent_run_status: 'client', agent_skills: 'client' })
+    expect(Object.keys(ops)).toHaveLength(22)
+    expect(ops).toMatchObject({ products: 'none', sign_in_challenge: 'client', account: 'owner', withdraw: 'owner', submit: 'owner', agent_run: 'client', agent_run_cancel: 'client', agent_run_status: 'client', agent_skills: 'client' })
   })
 
   it('every named shape, every answer and the error body become validators', () => {
