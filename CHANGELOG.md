@@ -3,6 +3,21 @@
 All notable changes to `@temporalabs/client` and `temporalabs-client` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Generated from API 0.2.3** (`API_VERSION` is `0.2.3`). The one addition is optional, so a client generated from
+  0.2.2 works with an API 0.2.3 server:
+  - `agent_run_cancel` asks a run of the Tempora agent to stop, by its `runId`, and answers the run. It has stopped
+    once its `state` is `cancelled`; until then the run carries `cancelRequested`. A run that has already ended is
+    answered as it stands. Like the other agent calls it moves no money and is not open yet.
+
+### Changed
+
+- The API's descriptions of `cancelRequested`, of the `runId` named on `agent_run_in_progress`, and of a skill's `id`
+  are clearer. No shape changed.
+
 ## [v0.2.2] - 2026-11-29
 
 ### Added

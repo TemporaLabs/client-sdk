@@ -153,6 +153,20 @@ Never edit a `generated/` folder by hand: after a change to `spec/`, run `npm ru
 (`pip install .`) after a change under `python/src/`. Sign off every commit (`git commit -s`).
 [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
+A live check reads the production API with both clients, with no key that controls anything, and writes nothing. No
+push or pull request runs it: start the `Live check` workflow by hand, or run it from a checkout, after the installs
+above:
+
+```bash
+(cd typescript && npm run build && node --experimental-strip-types --no-warnings scripts/live-check.ts)
+(cd python && . .venv/bin/activate && python scripts/live_check.py)
+```
+
+Either script takes `--origin https://<host>[:<port>]` to check another deployment of the API; any other argument is
+refused before anything is sent. The workflow takes no input and always checks production. The checks are listed in
+`cases/live-check.json`, and the last line of a run names the origin, the client, the commit and the time. It sends no
+real key, so a pass does not show that a valid key is admitted.
+
 ## Security
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says, not in a public issue.

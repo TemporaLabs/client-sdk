@@ -1,6 +1,6 @@
 # @temporalabs/client
 
-> The typed client for the Tempora API 0.2.2, over HTTP and MCP. Every call returns a result and never throws; every answer is checked against the API's own schema.
+> The typed client for the Tempora API 0.2.3, over HTTP and MCP. Every call returns a result and never throws; every answer is checked against the API's own schema.
 
 This file is generated from the API document in spec/openapi.json. Do not edit it by hand.
 
@@ -22,6 +22,7 @@ A result is `{ ok: true, status, body, traceId? }` or `{ ok: false, status, erro
 - `client.account({ path: { product } })`: GET /v1/accounts/{product}. Needs an owner token (and the client key, when the client has one).
 - `client.account_performance({ path: { product } })`: GET /v1/accounts/{product}/performance. Needs an owner token (and the client key, when the client has one).
 - `client.agent_run({ body: AgentRunBody })`: POST /v1/agent/runs. Needs the client key when the client has one; an owner's own application signs in without one.
+- `client.agent_run_cancel({ path: { runId } })`: POST /v1/agent/runs/{runId}/cancel. Needs the client key when the client has one; an owner's own application signs in without one.
 - `client.agent_run_status({ path: { runId } })`: GET /v1/agent/runs/{runId}. Needs the client key when the client has one; an owner's own application signs in without one.
 - `client.agent_skills({})`: GET /v1/agent/skills. Needs the client key when the client has one; an owner's own application signs in without one.
 - `client.cancel({ path: { requestId } })`: POST /v1/requests/{requestId}/cancel. Needs an owner token (and the client key, when the client has one).
