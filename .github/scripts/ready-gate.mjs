@@ -2,10 +2,10 @@
 //
 // A pull request opened as a draft runs only the quick checks (ci-repo.yml, dco.yml); the heavy jobs in ci-python.yml
 // and ci-typescript.yml skip at job level until it is marked ready for review. GitHub counts a skipped check as
-// passing, so the heavy jobs cannot be the required checks themselves. This gate is: on a draft it passes at once; on a
-// ready pull request it waits for every heavy job at the head and fails unless each one concluded `success`. A skipped
-// or cancelled job is never a pass: it waits for the run the ready event starts, and the deadline fails it if that run
-// never comes.
+// passing, so the heavy jobs cannot be the required checks themselves. This gate is: on a pull request that is still a
+// draft it passes at once; on a ready one it waits for every heavy job at the head and fails unless each one concluded
+// `success`. A skipped or cancelled job is never a pass: it waits for the run the ready event starts, and the deadline
+// fails it if that run never comes.
 //
 // Run by .github/workflows/ready-gate.yml from the base commit's copy, so a pull request cannot change its own gate.
 // It reads the event GitHub wrote (GITHUB_EVENT_PATH) and the runs at the head through the REST API, with the job's
@@ -77,11 +77,18 @@ async function main() {
   const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
   const pr = event.pull_request
   if (!pr) throw new Error('not a pull_request event')
+  const repo = process.env.GITHUB_REPOSITORY
   if (pr.draft) {
+    // The event says what the pull request was when it was written. A push just before "ready for review" can leave
+    // this run as the last one at the head, so a draft passes only if the pull request is still a draft now.
+    const { draft } = await api(`repos/${repo}/pulls/${pr.number}`)
+    if (draft !== true) {
+      console.log('fail: this run started on a draft, and the pull request is not one now, so the full suite may not have run: convert it to draft and mark it ready again, or push')
+      return 1
+    }
     console.log('pass: a draft runs only the quick checks; mark it ready for review for the full suite')
     return 0
   }
-  const repo = process.env.GITHUB_REPOSITORY
   const me = await api(`repos/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`)
   const since = Date.parse(me.created_at) - SLACK_MS
   console.log(`waiting for: ${Object.values(HEAVY).flat().join(', ')}`)

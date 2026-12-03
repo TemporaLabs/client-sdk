@@ -4,8 +4,8 @@ name: Ready gate
 # quick checks (ci-repo.yml: the API document's source, the licence copies and the text scans; dco.yml: sign-offs).
 # The heavy jobs in ci-python.yml and ci-typescript.yml skip on a draft at job level, and run when the pull request is
 # marked ready for review and on every push after that. GitHub counts a skipped check as passing, so the heavy jobs
-# cannot stand as required checks: this gate does. On a draft it passes at once; on a ready pull request it waits for
-# every heavy job at the head and fails unless each one concluded success. The decision is in
+# cannot stand as required checks: this gate does. On a pull request that is still a draft it passes at once; on a ready
+# one it waits for every heavy job at the head and fails unless each one concluded success. The decision is in
 # .github/scripts/ready-gate.mjs, tested by typescript/tests/readyGate.test.ts.
 #
 # The script is the base commit's copy, never the pull request's, so a pull request that edits the gate is judged by
@@ -21,6 +21,7 @@ on:
 permissions:
   actions: read
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ready-gate-${{ github.event.pull_request.number }}
