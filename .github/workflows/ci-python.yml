@@ -5,23 +5,31 @@ name: CI Python
 # repository, and an audit of its runtime dependencies. On every push to a version branch (vX.Y.Z or release/vX.Y.Z)
 # or main and on every pull request into one. The checks that cover the whole repository are in ci-repo.yml. This
 # workflow publishes nothing.
+#
+# On a draft pull request these jobs skip: a draft runs only the quick checks in ci-repo.yml and dco.yml. They run when
+# the pull request is marked ready for review and on every push after that, and ready-gate.yml fails a ready pull
+# request unless each of them ran at its head and passed.
 on:
   push:
     branches: [main, 'v[0-9]+.[0-9]+.[0-9]+', 'release/v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
     branches: [main, 'v[0-9]+.[0-9]+.[0-9]+', 'release/v[0-9]+.[0-9]+.[0-9]+']
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push or a change of draft state supersedes a pull request's run; a push to a branch is never cancelled.
 concurrency:
-  group: ci-python-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-python-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   python:
     runs-on: ubuntu-latest
+    # A draft runs only the quick checks; this job runs once the pull request is ready for review (ready-gate.yml).
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     timeout-minutes: 15
     strategy:
       fail-fast: false
