@@ -75,7 +75,7 @@ describe('the ready-gate workflow', () => {
       expect(s).toMatch(/\n {10}sparse-checkout: \.github\/scripts\/ready-gate\.mjs\n/)
     }
     expect(steps[steps.length - 1]).toMatch(/\n {10}node base\/\.github\/scripts\/ready-gate\.mjs\n/)
-    expect(text).toMatch(/\npermissions:\n {2}actions: read\n {2}contents: read\n\n/)
+    expect(text).toMatch(/\npermissions:\n {2}actions: read\n {2}contents: read\n {2}pull-requests: read\n\n/)
   })
 })
 
@@ -90,13 +90,14 @@ const all = (offsetS: number, f: (n: string) => Job = ok): Run[] =>
 
 let server: Server
 let base: string
-let state: { runs: Run[]; calls: number; fail?: boolean }
+let state: { runs: Run[]; calls: number; fail?: boolean; live?: unknown }
 beforeAll(async () => {
   server = createServer((req, res) => {
     state.calls++
     const url = new URL(req.url!, 'http://x')
     const send = (body: unknown, code = 200) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body))
     if (state.fail) return send({}, 502)
+    if (url.pathname === '/repos/o/r/pulls/7') return send({ draft: state.live })
     if (url.pathname === '/repos/o/r/actions/runs/1') return send({ id: 1, created_at: at(0) })
     if (url.pathname === '/repos/o/r/actions/runs') {
       expect(url.searchParams.get('head_sha')).toBe('abc')
@@ -130,10 +131,23 @@ const runGate = (draft: boolean, during?: () => void): Promise<{ code: number | 
 describe('the ready gate', () => {
   beforeEach(() => (state = { runs: [], calls: 0 }))
 
-  it('passes a draft at once, without reading any run', async () => {
+  it('passes a draft at once, reading only the pull request', async () => {
+    state.live = true
     const r = await runGate(true)
     expect(r.code).toBe(0)
-    expect(state.calls).toBe(0)
+    expect(state.calls).toBe(1)
+  })
+
+  // A push just before "ready for review" can leave a run whose event still says draft as the last one at the head.
+  it.each([
+    ['is ready', { live: false }],
+    ['does not say', { live: undefined }],
+    ['cannot be read', { live: true, fail: true }],
+  ])('fails a run whose event says draft when the pull request %s', async (_, live) => {
+    Object.assign(state, live)
+    const r = await runGate(true)
+    expect(r.out).toContain('fail:')
+    expect(r.code).toBe(1)
   })
 
   it('passes a ready pull request when every heavy job passed at its head', async () => {
