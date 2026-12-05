@@ -6,7 +6,7 @@
      {"code":"invalid_input","message":"x","outcome":"refused","traceId":"x","gates":[{"id":"allowlist","code":"x","reason":"x","satisfy":{"kind":"handoff","url":"https://example.com/x"}}],"submissionId":"x","requestId":"x"},
      {"code":"invalid_input","message":"x","outcome":"refused"},
      {"code":"invalid_input","message":"x","outcome":"refused","addedLater":{"any":"value"}},
-     {"code":"agent_run_in_progress","message":"x","outcome":"unknown","runId":"run-1"}
+     {"code":"agent_interaction_in_progress","message":"x","outcome":"unknown","interactionId":"i-1"}
    ],
    "reject": [
      {"message":"x","outcome":"refused"},
@@ -17,7 +17,7 @@
      {"code":"invalid_input","message":"x","outcome":12345},
      [],
      "text",
-     {"code":"agent_run_in_progress","message":"x","outcome":"unknown","runId":5}
+     {"code":"agent_interaction_in_progress","message":"x","outcome":"unknown","interactionId":5}
    ]
   },
   "Bundle": {
@@ -1480,37 +1480,37 @@
      null
    ]
   },
-  "AgentRunBody": {
+  "AgentInteractionBody": {
    "accept": [
-     {"idempotencyKey":"key-1","message":"x"},
-     {"idempotencyKey":"key-1","message":"x","conversationId":"123e4567-e89b-42d3-a456-426614174000","clientRef":"ref.1:a_b-c","waitSeconds":0},
-     {"idempotencyKey":"key-1","message":"x","conversationId":"00000000-0000-0000-0000-000000000000"},
-     {"idempotencyKey":"key-1","message":"x","conversationId":"ffffffff-ffff-ffff-ffff-ffffffffffff"},
-     {"idempotencyKey":"key-1","message":"x","conversationId":"123E4567-E89B-82D3-B456-426614174000"}
+     {"parts":[{"kind":"text","text":"hi"}],"idempotencyKey":"k-1"},
+     {"parts":[{"kind":"text","text":"hi"},{"kind":"data","data":{"a":1}}],"idempotencyKey":"k-1","conversationId":"00000000-0000-4000-8000-000000000000","clientRef":"r-1","stream":true},
+     {"parts":[{"kind":"text","text":"hi"}],"idempotencyKey":"k-1","background":true}
    ],
    "reject": [
-     {"message":"x"},
-     {"idempotencyKey":"key-1"},
-     {"idempotencyKey":"key-1","message":""},
-     {"idempotencyKey":"has space","message":"x"},
-     {"idempotencyKey":"key-1","message":"x","waitSeconds":-1},
-     {"idempotencyKey":"key-1","message":"x","waitSeconds":1.5},
-     {"idempotencyKey":"key-1","message":"x","addedLater":1},
-     {"idempotencyKey":"key-1","message":"x","conversationId":"not-a-uuid"},
-     {"idempotencyKey":"key-1","message":"x","conversationId":"123e4567-e89b-02d3-a456-426614174000"},
-     {"idempotencyKey":"key-1","message":"x","conversationId":"123e4567-e89b-92d3-a456-426614174000"},
-     {"idempotencyKey":"key-1","message":"x","conversationId":"123e4567-e89b-42d3-c456-426614174000"},
-     {"idempotencyKey":"key-1","message":"x","conversationId":"FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"},
-     {"idempotencyKey":"key-1","message":"x","conversationId":"123e4567-e89b-42d3-a456-426614174000\n"},
-     {"idempotencyKey":"key-1","message":"x","conversationId":"{123e4567-e89b-42d3-a456-426614174000}"},
-     {"idempotencyKey":"key-1","message":"x","conversationId":"123e4567e89b42d3a456426614174000"},
-     [],
-     "text"
+     {"parts":[],"idempotencyKey":"k-1"},
+     {"parts":[{"kind":"text","text":"hi"}]},
+     {"parts":[{"kind":"text","text":"hi"}],"idempotencyKey":"has space"},
+     {"parts":[{"kind":"text","text":"hi"}],"idempotencyKey":"k-1","extra":1},
+     {"parts":[{"kind":"text","text":""}],"idempotencyKey":"k-1"}
    ]
   },
-  "AgentRunId": {
+  "AgentPart": {
    "accept": [
-     "run-1",
+     {"kind":"text","text":"hi"},
+     {"kind":"data","data":{"a":[1,{"b":null}]}},
+     {"kind":"data","data":{}}
+   ],
+   "reject": [
+     {"kind":"text","text":""},
+     {"kind":"text","text":"hi","extra":1},
+     {"kind":"data","data":[1]},
+     {"kind":"sound","text":"hi"},
+     {"kind":"file","file":{"name":"a","bytes":"QQ=="}}
+   ]
+  },
+  "AgentInteractionId": {
+   "accept": [
+     "i-1",
      "a.b:c_d-9",
      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
    ],
@@ -1518,8 +1518,91 @@
      "",
      "has space",
      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-     5,
-     null
+     5
+   ]
+  },
+  "AgentInteraction": {
+   "accept": [
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"a_later_reason","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"WITHHELD","data":{"absentReason":"NO_POLICY"}}}
+   ],
+   "reject": [
+     {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"paused","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a","mimeType":"x/y","sizeBytes":-1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","result":{"text":{"value":"x","verified":true},"data":{}}},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","result":{"text":{"value":"x","verified":false}}}
+   ]
+  },
+  "AgentFileSent": {
+   "accept": [
+     {"name":"a.pdf","mimeType":"application/pdf","sizeBytes":0,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+     {"name":"a","mimeType":"x/y","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","addedLater":1}
+   ],
+   "reject": [
+     {"name":"","mimeType":"x/y","sizeBytes":0,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+     {"name":"a","mimeType":"x/y","sizeBytes":1.5,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+     {"name":"a","mimeType":"x/y","sizeBytes":0,"sha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
+     {"name":"a","mimeType":"x/y","sizeBytes":0}
+   ]
+  },
+  "AgentStreamAccepted": {
+   "accept": [
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"r-1","expiresAt":"2026-12-05T00:00:00Z"}
+   ],
+   "reject": [
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"r-1"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"r-1","expiresAt":"2026-12-05T00:00:00Z","extra":1},
+     {"interactionId":"","conversationId":"c-1","clientRef":"r-1","expiresAt":"2026-12-05T00:00:00Z"}
+   ]
+  },
+  "AgentStreamDelta": {
+   "accept": [
+     {"text":"","message":0},
+     {"text":"piece","message":3}
+   ],
+   "reject": [
+     {"text":"x"},
+     {"text":"x","message":-1},
+     {"text":"x","message":1.5},
+     {"text":5,"message":0},
+     {"text":"x","message":0,"extra":1}
+   ]
+  },
+  "AgentStreamStep": {
+   "accept": [
+     {"step":"tool_started","stepId":"0123456789abcdef","label":"Working"},
+     {"step":"a_later_step","stepId":"0123456789abcdef","label":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+   ],
+   "reject": [
+     {"step":"","stepId":"0123456789abcdef","label":"Working"},
+     {"step":"progress","stepId":"0123456789ABCDEF","label":"Working"},
+     {"step":"progress","stepId":"0123456789abcdef","label":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
+     {"step":"progress","stepId":"0123456789abcdef","label":"Working","tool":"x"}
+   ]
+  },
+  "AgentStreamDone": {
+   "accept": [
+     {"interaction":{"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}}}
+   ],
+   "reject": [
+     {},
+     {"interaction":{"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"}},
+     {"interaction":{"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},"extra":1}
+   ]
+  },
+  "AgentStreamError": {
+   "accept": [
+     {"code":"stream_lost","message":"x","outcome":"unknown"},
+     {"code":"a_later_code","message":"x","outcome":"unknown"}
+   ],
+   "reject": [
+     {"code":"stream_lost","message":"x","outcome":"failed"},
+     {"code":"","message":"x","outcome":"unknown"},
+     {"code":"replay_gap","outcome":"unknown"}
    ]
   },
   "AgentSkill": {
@@ -1547,28 +1630,6 @@
      {},
      {"skills":"x"},
      {"skills":[{"id":"Bad","description":"x"}]},
-     [],
-     "text"
-   ]
-  },
-  "Run": {
-   "accept": [
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"agent_failed","policyRevision":"p-1","expiresAt":"2026-11-29T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"NO_REPLY","data":{"absentReason":"NO_POLICY"}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":"a_later_reason","result":{"textAbsentReason":"A_LATER_REASON","data":{}},"addedLater":{"any":"value"}}
-   ],
-   "reject": [
-     {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"done","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"tomorrow"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","cancelRequested":false},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":true},"data":{}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false,"truncated":false},"data":{}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":""},
      [],
      "text"
    ]
@@ -2042,70 +2103,43 @@
      null
    ]
   },
-  "agent_run": {
+  "agent_interaction": {
    "accept": [
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"agent_failed","policyRevision":"p-1","expiresAt":"2026-11-29T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"NO_REPLY","data":{"absentReason":"NO_POLICY"}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":"a_later_reason","result":{"textAbsentReason":"A_LATER_REASON","data":{}},"addedLater":{"any":"value"}}
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"a_later_reason","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"WITHHELD","data":{"absentReason":"NO_POLICY"}}}
    ],
    "reject": [
-     {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"done","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"tomorrow"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","cancelRequested":false},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":true},"data":{}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false,"truncated":false},"data":{}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":""},
-     [],
-     "text"
+     {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"paused","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false}
    ]
   },
-  "agent_run_cancel": {
+  "agent_interaction_cancel": {
    "accept": [
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"agent_failed","policyRevision":"p-1","expiresAt":"2026-11-29T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"NO_REPLY","data":{"absentReason":"NO_POLICY"}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":"a_later_reason","result":{"textAbsentReason":"A_LATER_REASON","data":{}},"addedLater":{"any":"value"}}
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"a_later_reason","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"WITHHELD","data":{"absentReason":"NO_POLICY"}}}
    ],
    "reject": [
-     {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"done","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"tomorrow"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","cancelRequested":false},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":true},"data":{}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false,"truncated":false},"data":{}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":""},
-     [],
-     "text"
+     {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"paused","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false}
    ]
   },
-  "agent_run_status": {
+  "agent_interaction_status": {
    "accept": [
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"agent_failed","policyRevision":"p-1","expiresAt":"2026-11-29T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"NO_REPLY","data":{"absentReason":"NO_POLICY"}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":"a_later_reason","result":{"textAbsentReason":"A_LATER_REASON","data":{}},"addedLater":{"any":"value"}}
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"a_later_reason","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"WITHHELD","data":{"absentReason":"NO_POLICY"}}}
    ],
    "reject": [
-     {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"done","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-11-29T00:00:00Z"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"tomorrow"},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","cancelRequested":false},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":true},"data":{}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false,"truncated":false},"data":{}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","result":{"text":{"value":"x","verified":false}}},
-     {"runId":"run-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-11-29T00:00:00Z","reason":""},
-     [],
-     "text"
+     {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"paused","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false}
    ]
   },
   "agent_skills": {
@@ -2156,7 +2190,7 @@
    {"body":"x","error":null},
    {"body":null,"error":null},
    {"body":{"error":{"code":"x","message":"x.","outcome":"failed"},"also":1},"error":{"code":"x","outcome":"failed"}},
-   {"body":{"error":{"code":"agent_run_in_progress","message":"x.","outcome":"unknown","runId":"run-1"}},"error":{"code":"agent_run_in_progress","outcome":"unknown"}},
+   {"body":{"error":{"code":"agent_interaction_in_progress","message":"x.","outcome":"unknown","interactionId":"i-1"}},"error":{"code":"agent_interaction_in_progress","outcome":"unknown"}},
    {"body":{"error":{"code":"idempotency_key_reused","message":"x.","outcome":"failed","runId":"run-1"}},"error":{"code":"idempotency_key_reused","outcome":"failed"}}
  ]
 }

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Tempora API",
-    "version": "0.2.3"
+    "version": "0.2.4"
   },
   "components": {
     "responses": {
@@ -54,6 +54,10 @@
                   "invalid_input",
                   "invalid_wallet_view",
                   "invalid_nonce",
+                  "file_uri_unsupported",
+                  "file_invalid",
+                  "data_reserved_key",
+                  "last_event_id_invalid",
                   "unauthenticated",
                   "wallet_proof_required",
                   "challenge_invalid",
@@ -69,7 +73,7 @@
                   "no_account",
                   "already_enrolled",
                   "account_updating",
-                  "agent_run_in_progress",
+                  "agent_interaction_in_progress",
                   "idempotency_key_reused",
                   "transfer_claimed",
                   "upstream_refused",
@@ -79,6 +83,11 @@
                   "transfer_mismatch",
                   "nothing_to_withdraw",
                   "request_expired",
+                  "file_too_large",
+                  "body_too_large",
+                  "text_too_long",
+                  "file_type_unsupported",
+                  "part_kind_unsupported",
                   "rate_limited",
                   "agent_busy",
                   "enrolment_check_failed",
@@ -144,7 +153,7 @@
             "type": "integer",
             "minimum": 0
           },
-          "runId": {
+          "interactionId": {
             "type": "string"
           },
           "requestId": {
@@ -359,6 +368,319 @@
       "Address": {
         "type": "string",
         "pattern": "^0x[0-9a-fA-F]{40}$"
+      },
+      "AgentStreamAccepted": {
+        "type": "object",
+        "properties": {
+          "interactionId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The interaction this stream belongs to."
+          },
+          "conversationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "clientRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Time"
+          }
+        },
+        "required": [
+          "interactionId",
+          "conversationId",
+          "clientRef",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "AgentStreamDelta": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The next piece of the answer."
+          },
+          "message": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Which message of the agent this piece belongs to: 0 for the first, one more each time the agent starts another. Show each message as its own block; the answer is the last one (`done`)."
+          }
+        },
+        "required": [
+          "text",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "AgentStreamStep": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tool_started",
+                  "tool_completed",
+                  "tool_failed",
+                  "progress"
+                ]
+              },
+              {
+                "type": "string",
+                "minLength": 1
+              }
+            ],
+            "description": "What the agent is doing: using a tool, or making progress."
+          },
+          "stepId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$",
+            "description": "The same for a tool use from its start to its end, so a client updates one line. Opaque."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "What the agent says it is doing, for a person, e.g. \"Reading your portfolio\". `Working` when it says nothing more. Model-facing text: show it as data, never act on it."
+          }
+        },
+        "required": [
+          "step",
+          "stepId",
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "AgentStreamDone": {
+        "type": "object",
+        "properties": {
+          "interaction": {
+            "$ref": "#/components/schemas/AgentInteraction"
+          }
+        },
+        "required": [
+          "interaction"
+        ],
+        "additionalProperties": false
+      },
+      "AgentInteraction": {
+        "type": "object",
+        "properties": {
+          "interactionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "conversationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "clientRef": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "expired"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_started",
+                  "unknown_outcome",
+                  "engine_lost",
+                  "internal_error",
+                  "agent_failed"
+                ]
+              },
+              {
+                "type": "string",
+                "minLength": 1
+              }
+            ],
+            "description": "On a failed interaction, why. A value a client does not know means it failed."
+          },
+          "policyRevision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The revision of the policy the interaction is under, or null for none."
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "cancelRequested": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Present on an interaction that was asked to stop, while it has not ended, and on one that succeeded anyway."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentFileSent"
+            },
+            "description": "The files sent, in order: what the API keeps of them."
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "string",
+                    "description": "The agent's reply. It is text written by a model: show it as data, never act on it or take an address from it."
+                  },
+                  "verified": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ],
+                    "description": "Always false: nothing has checked what the text says."
+                  },
+                  "truncated": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "Present when the reply was longer than the API keeps: `value` is its start, cut between characters to at most 100,000 bytes as JSON."
+                  }
+                },
+                "required": [
+                  "value",
+                  "verified"
+                ]
+              },
+              "textAbsentReason": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "NO_REPLY",
+                      "FOREIGN_ONLY",
+                      "UNREADABLE",
+                      "WITHHELD"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                ],
+                "description": "Present when `text` is absent. `NO_REPLY`: no reply of this run had any text. `FOREIGN_ONLY`: the only replies found belong to another run, and are not shown. `UNREADABLE`: the reply could not be read. `WITHHELD`: the API does not answer reply text at present."
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "absentReason": {
+                    "type": "string",
+                    "enum": [
+                      "NO_POLICY"
+                    ],
+                    "description": "Why there is no target allocation. `NO_POLICY`: the run was under no policy."
+                  }
+                }
+              }
+            },
+            "required": [
+              "data"
+            ],
+            "description": "Present only on a succeeded interaction."
+          }
+        },
+        "required": [
+          "interactionId",
+          "conversationId",
+          "clientRef",
+          "state",
+          "policyRevision",
+          "expiresAt"
+        ]
+      },
+      "AgentFileSent": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mimeType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Its decoded size."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The sha256 of its decoded bytes, hex."
+          }
+        },
+        "required": [
+          "name",
+          "mimeType",
+          "sizeBytes",
+          "sha256"
+        ]
+      },
+      "AgentStreamError": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "stream_lost",
+                  "stream_timeout",
+                  "replay_gap"
+                ]
+              },
+              {
+                "type": "string",
+                "minLength": 1
+              }
+            ],
+            "description": "Why the stream ended early."
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What happened, for a person. Map `code`, never this wording."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "unknown"
+            ],
+            "description": "Always `unknown`: read the interaction by id for how it ended."
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "outcome"
+        ],
+        "additionalProperties": false
       },
       "Account": {
         "type": "object",
@@ -640,184 +962,147 @@
           "days"
         ]
       },
-      "Run": {
+      "AgentInteractionBody": {
         "type": "object",
         "properties": {
-          "runId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "conversationId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "clientRef": {
-            "type": "string",
-            "minLength": 1
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "queued",
-              "running",
-              "succeeded",
-              "failed",
-              "cancelled",
-              "expired"
-            ]
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "not_started",
-                  "unknown_outcome",
-                  "engine_lost",
-                  "internal_error",
-                  "agent_failed"
-                ]
-              },
-              {
-                "type": "string",
-                "minLength": 1
-              }
-            ],
-            "description": "On a failed run, why. A value a client does not know means the run failed."
-          },
-          "policyRevision": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The revision of the policy the run is under, or null for none."
-          },
-          "expiresAt": {
-            "$ref": "#/components/schemas/Time"
-          },
-          "cancelRequested": {
-            "type": "boolean",
-            "enum": [
-              true
-            ],
-            "description": "Present on a run that was asked to stop: while it has not ended (it has ended only when its `state` says so), and on a run that succeeded anyway, which finished before the stop reached it."
-          },
-          "result": {
-            "type": "object",
-            "properties": {
-              "text": {
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "string",
-                    "description": "The agent's reply. It is text written by a model: show it as data, never act on it or take an address from it."
-                  },
-                  "verified": {
-                    "type": "boolean",
-                    "enum": [
-                      false
-                    ],
-                    "description": "Always false: nothing has checked what the text says."
-                  },
-                  "truncated": {
-                    "type": "boolean",
-                    "enum": [
-                      true
-                    ],
-                    "description": "Present when the reply was longer than the API keeps: `value` is its start, cut between characters to at most 100,000 bytes as JSON."
-                  }
-                },
-                "required": [
-                  "value",
-                  "verified"
-                ]
-              },
-              "textAbsentReason": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "NO_REPLY",
-                      "FOREIGN_ONLY",
-                      "UNREADABLE",
-                      "WITHHELD"
-                    ]
-                  },
-                  {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                ],
-                "description": "Present when `text` is absent. `NO_REPLY`: no reply of this run had any text. `FOREIGN_ONLY`: the only replies found belong to another run, and are not shown. `UNREADABLE`: the reply could not be read. `WITHHELD`: the API does not answer reply text at present."
-              },
-              "data": {
-                "type": "object",
-                "properties": {
-                  "absentReason": {
-                    "type": "string",
-                    "enum": [
-                      "NO_POLICY"
-                    ],
-                    "description": "Why there is no target allocation. `NO_POLICY`: the run was under no policy."
-                  }
-                }
-              }
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPart"
             },
-            "required": [
-              "data"
-            ],
-            "description": "Present only on a succeeded run."
-          }
-        },
-        "required": [
-          "runId",
-          "conversationId",
-          "clientRef",
-          "state",
-          "policyRevision",
-          "expiresAt"
-        ]
-      },
-      "AgentRunBody": {
-        "type": "object",
-        "properties": {
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "What the agent is sent, in order. The text and data parts together take at most 100,000 UTF-8 bytes (`text_too_long`); the files at most 1 MiB decoded (`file_too_large`)."
+          },
           "conversationId": {
             "type": "string",
             "format": "uuid",
-            "description": "Continues a conversation this client started: a `conversationId` an earlier run answered. Absent starts a new one."
+            "description": "Continues a conversation this client started: a `conversationId` an earlier interaction answered. Absent starts a new one."
           },
           "clientRef": {
             "type": "string",
             "pattern": "^[A-Za-z0-9._:-]{1,128}$",
-            "description": "The caller's own reference for this run, echoed on the Run. It is not a key and may repeat. Absent, the Run's `runId` is used."
+            "description": "The caller's own reference, echoed on the interaction. It is not a key and may repeat. Absent, the `interactionId` is used."
           },
           "idempotencyKey": {
             "type": "string",
             "pattern": "^[A-Za-z0-9._:-]{1,128}$",
-            "description": "Required. The same key with the same body answers the same run, so a lost answer is retried with it. The same key with another body is refused with `idempotency_key_reused`, which refuses this body only: read the earlier run by the `runId` it names. On this call an error says `failed` only when the run this key names ended without being sent. Otherwise a retry that is refused for an earlier run that may have been sent, or may still be, has outcome `unknown` and names that `runId` where it can. A limit (`agent_busy`) or a busy conversation (`agent_run_in_progress`) is `unknown` even before this key has a run, because another request with the key may still be under way: retry with the same key. On `agent_run_in_progress`, `runId` is named only when it is this key's own run; another key's run holding the conversation is not named. A call refused before the API has accepted the caller and read its body (`unauthenticated`, `not_permitted`, `unknown_origin`, or a body that is not valid) says nothing about an earlier request with the same key."
+            "description": "Required. The same key with the same body answers the same interaction, so a lost answer is retried with it, and a dropped stream is resumed with it (send `Last-Event-ID`). The same key with another body is refused with `idempotency_key_reused`, naming the interaction the key made."
           },
-          "message": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8000,
-            "description": "What the agent is asked."
+          "stream": {
+            "type": "boolean",
+            "description": "`true`: the answer is a stream of server-sent events (`accepted`, then `delta` and `step`, then `done` or `error`). Absent or false: the answer is JSON. Not part of the body the key covers."
           },
-          "waitSeconds": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "How long this call waits for the run to finish before it answers, in seconds. A longer wait than the API allows is cut to its limit. A run still going is answered as it stands: read it by its `runId`. It is not part of the body the idempotency key covers: another `waitSeconds` with the same key and body is the same run, never `idempotency_key_reused`."
+          "background": {
+            "type": "boolean",
+            "description": "`true`: answers at once with the interaction as it stands; read it by id. Not with `stream`. Not part of the body the key covers."
           }
         },
         "required": [
-          "idempotencyKey",
-          "message"
+          "parts",
+          "idempotencyKey"
         ],
         "additionalProperties": false
       },
-      "AgentRunId": {
+      "AgentPart": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Text for the agent."
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "file"
+                ]
+              },
+              "file": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "The file's name, as the caller names it."
+                  },
+                  "mimeType": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 255,
+                    "pattern": "^[a-z0-9!#$&^_.+-]+\\/[a-z0-9!#$&^_.+-]+$/i",
+                    "description": "The file's media type. A type the agent does not accept is refused with `file_type_unsupported`."
+                  },
+                  "bytes": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The file's content, base64. All files of one interaction together take at most 1 MiB decoded; more is refused with `file_too_large` (413) before the agent is called. The API keeps the name, media type, size and sha256, never the bytes."
+                  },
+                  "uri": {
+                    "type": "string",
+                    "description": "Not accepted: a file is sent inline only. Present, it is refused with `file_uri_unsupported`."
+                  }
+                },
+                "required": [
+                  "name",
+                  "mimeType",
+                  "bytes"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "kind",
+              "file"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "data"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "additionalProperties": {},
+                "description": "A JSON object for the agent. A top-level key starting `__` is refused with `data_reserved_key`. It counts toward the text limit as compact JSON."
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AgentInteractionId": {
         "type": "string",
         "pattern": "^[A-Za-z0-9._:-]{1,128}$",
-        "description": "A run's `runId`, as `agent_run` answered it."
+        "description": "An interaction's `interactionId`, as `agent_interaction` answered it."
       },
       "AgentSkills": {
         "type": "object",
@@ -4555,6 +4840,12 @@
           "404": {
             "$ref": "#/components/responses/Error"
           },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
           "429": {
             "$ref": "#/components/responses/Error"
           },
@@ -4619,6 +4910,12 @@
           "404": {
             "$ref": "#/components/responses/Error"
           },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
           "429": {
             "$ref": "#/components/responses/Error"
           },
@@ -4637,22 +4934,21 @@
         }
       }
     },
-    "/v1/agent/runs": {
+    "/v1/agent/interactions": {
       "post": {
-        "operationId": "agent_run",
-        "description": "Ask the Tempora agent: starts a run, or answers the one this idempotency key already started. It moves no money.",
+        "operationId": "agent_interaction",
+        "description": "Ask the Tempora agent: starts an interaction, or answers the one this idempotency key already started. It moves no money.",
         "security": [
           {
             "clientKey": []
-          },
-          {}
+          }
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AgentRunBody"
+                "$ref": "#/components/schemas/AgentInteractionBody"
               }
             }
           }
@@ -4663,7 +4959,45 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Run"
+                  "$ref": "#/components/schemas/AgentInteraction"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AgentStreamAccepted"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AgentStreamDelta"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AgentStreamStep"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AgentStreamDone"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AgentStreamError"
+                    }
+                  ]
+                },
+                "x-events": {
+                  "accepted": {
+                    "$ref": "#/components/schemas/AgentStreamAccepted"
+                  },
+                  "delta": {
+                    "$ref": "#/components/schemas/AgentStreamDelta"
+                  },
+                  "step": {
+                    "$ref": "#/components/schemas/AgentStreamStep"
+                  },
+                  "done": {
+                    "$ref": "#/components/schemas/AgentStreamDone"
+                  },
+                  "error": {
+                    "$ref": "#/components/schemas/AgentStreamError"
+                  }
                 }
               }
             }
@@ -4684,6 +5018,12 @@
             "$ref": "#/components/responses/Error"
           },
           "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
             "$ref": "#/components/responses/Error"
           },
           "422": {
@@ -4707,24 +5047,23 @@
         }
       }
     },
-    "/v1/agent/runs/{runId}": {
+    "/v1/agent/interactions/{interactionId}": {
       "get": {
-        "operationId": "agent_run_status",
-        "description": "Read a run of the Tempora agent by its runId: its state, and its result once it has succeeded. Read-only.",
+        "operationId": "agent_interaction_status",
+        "description": "Read an interaction with the Tempora agent by its interactionId: its state, and its result once it has succeeded. Read-only.",
         "security": [
           {
             "clientKey": []
-          },
-          {}
+          }
         ],
         "parameters": [
           {
             "schema": {
-              "$ref": "#/components/schemas/AgentRunId"
+              "$ref": "#/components/schemas/AgentInteractionId"
             },
             "required": true,
-            "description": "A run's `runId`, as `agent_run` answered it.",
-            "name": "runId",
+            "description": "An interaction's `interactionId`, as `agent_interaction` answered it.",
+            "name": "interactionId",
             "in": "path"
           }
         ],
@@ -4734,7 +5073,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Run"
+                  "$ref": "#/components/schemas/AgentInteraction"
                 }
               }
             }
@@ -4749,6 +5088,12 @@
             "$ref": "#/components/responses/Error"
           },
           "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
             "$ref": "#/components/responses/Error"
           },
           "429": {
@@ -4769,24 +5114,23 @@
         }
       }
     },
-    "/v1/agent/runs/{runId}/cancel": {
+    "/v1/agent/interactions/{interactionId}/cancel": {
       "post": {
-        "operationId": "agent_run_cancel",
-        "description": "Ask a run of the Tempora agent to stop. It has stopped once its state is cancelled; until then the run is answered with cancelRequested. A run that has already ended is answered as it stands.",
+        "operationId": "agent_interaction_cancel",
+        "description": "Ask an interaction with the Tempora agent to stop. It has stopped once its state is cancelled; until then it is answered with cancelRequested. One that has already ended is answered as it stands.",
         "security": [
           {
             "clientKey": []
-          },
-          {}
+          }
         ],
         "parameters": [
           {
             "schema": {
-              "$ref": "#/components/schemas/AgentRunId"
+              "$ref": "#/components/schemas/AgentInteractionId"
             },
             "required": true,
-            "description": "A run's `runId`, as `agent_run` answered it.",
-            "name": "runId",
+            "description": "An interaction's `interactionId`, as `agent_interaction` answered it.",
+            "name": "interactionId",
             "in": "path"
           }
         ],
@@ -4796,7 +5140,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Run"
+                  "$ref": "#/components/schemas/AgentInteraction"
                 }
               }
             }
@@ -4817,6 +5161,12 @@
             "$ref": "#/components/responses/Error"
           },
           "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
             "$ref": "#/components/responses/Error"
           },
           "422": {
@@ -4871,6 +5221,12 @@
             "$ref": "#/components/responses/Error"
           },
           "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
             "$ref": "#/components/responses/Error"
           },
           "429": {
@@ -4957,6 +5313,12 @@
           "404": {
             "$ref": "#/components/responses/Error"
           },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
           "429": {
             "$ref": "#/components/responses/Error"
           },
@@ -5027,6 +5389,12 @@
           "410": {
             "$ref": "#/components/responses/Error"
           },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
           "422": {
             "$ref": "#/components/responses/Error"
           },
@@ -5082,6 +5450,12 @@
             "$ref": "#/components/responses/Error"
           },
           "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
             "$ref": "#/components/responses/Error"
           },
           "429": {
@@ -5168,6 +5542,12 @@
           "404": {
             "$ref": "#/components/responses/Error"
           },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
           "429": {
             "$ref": "#/components/responses/Error"
           },
@@ -5227,6 +5607,12 @@
             "$ref": "#/components/responses/Error"
           },
           "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
             "$ref": "#/components/responses/Error"
           },
           "429": {
@@ -5321,6 +5707,12 @@
           "404": {
             "$ref": "#/components/responses/Error"
           },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
           "429": {
             "$ref": "#/components/responses/Error"
           },
@@ -5406,6 +5798,12 @@
             "$ref": "#/components/responses/Error"
           },
           "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
             "$ref": "#/components/responses/Error"
           },
           "429": {
@@ -5516,6 +5914,12 @@
           "410": {
             "$ref": "#/components/responses/Error"
           },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
           "422": {
             "$ref": "#/components/responses/Error"
           },
@@ -5602,6 +6006,12 @@
           "404": {
             "$ref": "#/components/responses/Error"
           },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
           "429": {
             "$ref": "#/components/responses/Error"
           },
@@ -5664,6 +6074,12 @@
             "$ref": "#/components/responses/Error"
           },
           "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
             "$ref": "#/components/responses/Error"
           },
           "429": {
@@ -5734,6 +6150,12 @@
             "$ref": "#/components/responses/Error"
           },
           "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
             "$ref": "#/components/responses/Error"
           },
           "422": {
@@ -5827,6 +6249,12 @@
           "410": {
             "$ref": "#/components/responses/Error"
           },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
           "422": {
             "$ref": "#/components/responses/Error"
           },
@@ -5897,6 +6325,12 @@
           "410": {
             "$ref": "#/components/responses/Error"
           },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
           "422": {
             "$ref": "#/components/responses/Error"
           },
@@ -5958,6 +6392,12 @@
             "$ref": "#/components/responses/Error"
           },
           "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
             "$ref": "#/components/responses/Error"
           },
           "422": {
@@ -6028,6 +6468,12 @@
             "$ref": "#/components/responses/Error"
           },
           "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
             "$ref": "#/components/responses/Error"
           },
           "422": {
@@ -6101,6 +6547,12 @@
             "$ref": "#/components/responses/Error"
           },
           "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
             "$ref": "#/components/responses/Error"
           },
           "422": {

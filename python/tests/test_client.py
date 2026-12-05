@@ -190,10 +190,12 @@ class TestTheClient:
             "unknown",
         )
 
-    def test_has_exactly_one_method_per_operation_in_the_api_document(self) -> None:
+    def test_has_exactly_one_method_per_operation_and_a_stream_method_per_call_that_streams(self) -> None:
         client, _ = make(lambda _: answer(200, {}))
-        assert sorted(vars(client)) == sorted(OPERATIONS)
-        assert len(vars(client)) == 22
+        streams = [f"{n}_stream" for n, op in OPERATIONS.items() if op.events is not None]
+        assert streams == ["agent_interaction_stream"]
+        assert sorted(vars(client)) == sorted([*OPERATIONS, *streams])
+        assert len(vars(client)) == 23
 
 
 class TestTheConfiguredOrigin:

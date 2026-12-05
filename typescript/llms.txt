@@ -1,6 +1,6 @@
 # @temporalabs/client
 
-> The typed client for the Tempora API 0.2.3, over HTTP and MCP. Every call returns a result and never throws; every answer is checked against the API's own schema.
+> The typed client for the Tempora API 0.2.4, over HTTP and MCP. Every call returns a result and never throws; every answer is checked against the API's own schema.
 
 This file is generated from the API document in spec/openapi.json. Do not edit it by hand.
 
@@ -21,9 +21,9 @@ A result is `{ ok: true, status, body, traceId? }` or `{ ok: false, status, erro
 
 - `client.account({ path: { product } })`: GET /v1/accounts/{product}. Needs an owner token (and the client key, when the client has one).
 - `client.account_performance({ path: { product } })`: GET /v1/accounts/{product}/performance. Needs an owner token (and the client key, when the client has one).
-- `client.agent_run({ body: AgentRunBody })`: POST /v1/agent/runs. Needs the client key when the client has one; an owner's own application signs in without one.
-- `client.agent_run_cancel({ path: { runId } })`: POST /v1/agent/runs/{runId}/cancel. Needs the client key when the client has one; an owner's own application signs in without one.
-- `client.agent_run_status({ path: { runId } })`: GET /v1/agent/runs/{runId}. Needs the client key when the client has one; an owner's own application signs in without one.
+- `client.agent_interaction({ body: AgentInteractionBody })`: POST /v1/agent/interactions. Needs the client key when the client has one; an owner's own application signs in without one. Answers whole; to stream, call `client.agent_interaction_stream` with the same input, which yields the events `accepted`, `delta`, `step`, `done`, `error`.
+- `client.agent_interaction_cancel({ path: { interactionId } })`: POST /v1/agent/interactions/{interactionId}/cancel. Needs the client key when the client has one; an owner's own application signs in without one.
+- `client.agent_interaction_status({ path: { interactionId } })`: GET /v1/agent/interactions/{interactionId}. Needs the client key when the client has one; an owner's own application signs in without one.
 - `client.agent_skills({})`: GET /v1/agent/skills. Needs the client key when the client has one; an owner's own application signs in without one.
 - `client.cancel({ path: { requestId } })`: POST /v1/requests/{requestId}/cancel. Needs an owner token (and the client key, when the client has one).
 - `client.chains({})`: GET /v1/chains. Needs no credentials (the client key is still sent, when the client has one).
@@ -48,11 +48,11 @@ A `?` marks an optional input.
 
 The codes the document names (a later API may add others):
 
-`invalid_input`, `invalid_wallet_view`, `invalid_nonce`, `unauthenticated`, `wallet_proof_required`, `challenge_invalid`, `challenge_other_site`, `signed_by_other_wallet`, `signature_not_owner`, `unknown_origin`, `not_permitted`, `gate_failed`, `not_invited`, `unknown_product`, `not_found`, `no_account`, `already_enrolled`, `account_updating`, `agent_run_in_progress`, `idempotency_key_reused`, `transfer_claimed`, `upstream_refused`, `authorization_rejected`, `authorization_other_account`, `pays_someone_else`, `transfer_mismatch`, `nothing_to_withdraw`, `request_expired`, `rate_limited`, `agent_busy`, `enrolment_check_failed`, `internal_error`, `upstream_in_progress`, `upstream_unavailable`, `upstream_unreadable`, `unexpected_answer`, `unknown_agent`, `live_key_missing`, `upstream_not_sent`, `reasoning_unreadable`, `upstream_timeout`
+`invalid_input`, `invalid_wallet_view`, `invalid_nonce`, `file_uri_unsupported`, `file_invalid`, `data_reserved_key`, `last_event_id_invalid`, `unauthenticated`, `wallet_proof_required`, `challenge_invalid`, `challenge_other_site`, `signed_by_other_wallet`, `signature_not_owner`, `unknown_origin`, `not_permitted`, `gate_failed`, `not_invited`, `unknown_product`, `not_found`, `no_account`, `already_enrolled`, `account_updating`, `agent_interaction_in_progress`, `idempotency_key_reused`, `transfer_claimed`, `upstream_refused`, `authorization_rejected`, `authorization_other_account`, `pays_someone_else`, `transfer_mismatch`, `nothing_to_withdraw`, `request_expired`, `file_too_large`, `body_too_large`, `text_too_long`, `file_type_unsupported`, `part_kind_unsupported`, `rate_limited`, `agent_busy`, `enrolment_check_failed`, `internal_error`, `upstream_in_progress`, `upstream_unavailable`, `upstream_unreadable`, `unexpected_answer`, `unknown_agent`, `live_key_missing`, `upstream_not_sent`, `reasoning_unreadable`, `upstream_timeout`
 
 These always come with outcome `unknown` (a request may have moved; any other outcome for them reads as `unreadable_answer`): `upstream_in_progress`, `upstream_unavailable`, `upstream_timeout`, `upstream_unreadable`.
 
-The client adds its own codes. `network_error` (no answer, `status` 0) and `unreadable_answer` (the answer did not match the document) are `unknown` on a POST and `failed` otherwise. `wrong_origin` (the URL would leave the configured origin) and `invalid_path_value` (a path value of `.` or `..`, or one that cannot be written into a URL) are `failed`, with nothing sent and `status` 0. `signIn` adds `challenge_refused`, `signing_failed` and `unsupported_token_type`, and `withOwnerRetry` adds `callback_failed`, all with `status` 0. The MCP client adds `unsupported_protocol` when its endpoint no longer serves this client's protocol revision.
+The client adds its own codes. `network_error` (no answer, `status` 0) and `unreadable_answer` (the answer did not match the document) are `unknown` on a POST and `failed` otherwise. `wrong_origin` (the URL would leave the configured origin), `invalid_path_value` (a path value of `.` or `..`, or one that cannot be written into a URL) and `stream_needs_stream_call` (a call that answers whole was asked to stream) are `failed`, with nothing sent and `status` 0. `signIn` adds `challenge_refused`, `signing_failed` and `unsupported_token_type`, and `withOwnerRetry` adds `callback_failed`, all with `status` 0. The MCP client adds `unsupported_protocol` when its endpoint no longer serves this client's protocol revision.
 
 ## MCP tools
 

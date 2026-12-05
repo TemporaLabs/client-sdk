@@ -5,7 +5,7 @@
     "products",
     "product",
     "agent_skills, no key",
-    "agent_run_status, no key",
+    "agent_interaction_status, no key",
     "agent_skills, wrong key",
     "mcp products",
     "mcp chains"

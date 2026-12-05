@@ -1,10 +1,12 @@
 /** The typed HTTP client for the Tempora API: one method per call, every answer a Result that never throws. */
 import { API_VERSION, CLIENT_KEY_HEADER, OPERATIONS } from './generated/spec.js'
+import { STREAM_SUFFIX, streamCall, type StreamClient, type StreamName } from './stream.js'
 import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, checkOptions, headersSafe, local, noAnswer, offOrigin, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type InputOf, type Name, type Op, type OutputOf, type Result } from './internal.js'
 
 export { API_VERSION, CLIENT_KEY_HEADER }
 export type * from './generated/types.js'
 export type { CallOptions, InputOf, OutputOf, Result }
+export type { StreamClient, StreamEvent, StreamItem, StreamName, StreamOptions } from './stream.js'
 export { signIn, withOwnerRetry } from './signIn.js'
 export { checkBundle, checkStep, checkSteps } from './check.js'
 export { SERVED_CHAINS } from './evm.js'
@@ -13,7 +15,7 @@ export { checkPortfolioDeposit, checkPortfolioWithdrawal } from './checkPortfoli
 export type { PortfolioDepositCheck, PortfolioDepositIntent, PortfolioStepToCheck, PortfolioWithdrawalCheck, PortfolioWithdrawalIntent } from './checkPortfolio.js'
 export type { OwnerRetry, SignedIn, SignInOptions } from './signIn.js'
 
-export type Client = { [N in Name]: (input: InputOf<N>, options?: CallOptions) => Promise<Result<OutputOf<N>>> }
+export type Client = { [N in Name]: (input: InputOf<N>, options?: CallOptions) => Promise<Result<OutputOf<N>>> } & StreamClient
 
 export type ClientOptions = {
   /** The API's origin; the paths carry /v1. */
@@ -57,6 +59,10 @@ function call(opts: ClientOptions, name: string, op: Op) {
     const token = o.ownerToken ?? opts.ownerToken
     if (op.auth === 'owner' && token !== undefined) headers.authorization = `${AUTH_SCHEME} ${token}`
     if (input.body !== undefined) headers['content-type'] = 'application/json'
+    // A streamed answer is read by the call's `_stream` method; this one reads JSON, so it never asks for a stream.
+    if (op.events && typeof input.body === 'object' && input.body !== null && (input.body as { stream?: unknown }).stream === true) {
+      return { ok: false, status: 0, error: { code: 'stream_needs_stream_call', message: `The ${name} call answers whole; call ${name}${STREAM_SUFFIX} to stream. Nothing was sent.`, outcome: 'failed' } } as const
+    }
     if (!headersSafe(headers)) return { ok: false, status: 0, error: unsentHeader(name) } as const
     let body: string | undefined
     try {
@@ -96,6 +102,9 @@ export function createClient(options: ClientOptions): Client {
   const opts: ClientOptions = Object.freeze({ baseUrl: options.baseUrl, clientKey: options.clientKey, ownerToken: options.ownerToken, timeoutMs: options.timeoutMs, fetch: options.fetch })
   checkOptions('baseUrl', opts.baseUrl, opts)
   const methods: Record<string, unknown> = {}
-  for (const [name, op] of Object.entries(OPERATIONS as unknown as Record<string, Op>)) methods[name] = call(opts, name, op)
+  for (const [name, op] of Object.entries(OPERATIONS as unknown as Record<string, Op>)) {
+    methods[name] = call(opts, name, op)
+    if (op.events) methods[`${name}${STREAM_SUFFIX}`] = streamCall(opts, name as StreamName, op as Op & { events: Record<string, unknown> })
+  }
   return methods as Client
 }

@@ -1,0 +1,160 @@
+/** A call's answer as server-sent events: the `_stream` method of every call whose document names events. */
+import { CLIENT_KEY_HEADER } from './generated/spec.js'
+import type { ApiError, Operations } from './generated/types.js'
+import { RETRY_AFTER_HEADER, TRACE_HEADER, apiErrorIn, check, headersSafe, noAnswer, offOrigin, retryAfterSeconds, type CallOptions, type InputOf, type Name, type SharedOptions, unsentHeader, unwritableBody } from './internal.js'
+
+/** The suffix that names a call's streaming method: `agent_interaction` streams as `agent_interaction_stream`. */
+export const STREAM_SUFFIX = '_stream'
+
+/** The calls that can stream: those whose document names events. */
+export type StreamName = { [N in Name]: [Operations[N]['events']] extends [never] ? never : N }[Name]
+type Events<N extends StreamName> = Operations[N]['events']
+/** One event of a stream: its name, its id when the API gave one (a resume names it), and its data, checked. */
+export type StreamEvent<N extends StreamName> = { [E in keyof Events<N>]: { ok: true; event: E; id?: string; data: Events<N>[E] } }[keyof Events<N>]
+/** What a stream yields: events, and, when it cannot go on, one failure, which is always the last item. */
+export type StreamItem<N extends StreamName> = StreamEvent<N> | { ok: false; status: number; error: ApiError; traceId?: string; retryAfter?: number }
+/** A streaming call's options: the call's own, and the id of the last event already seen, to resume after it. */
+export type StreamOptions = CallOptions & { lastEventId?: string }
+export type StreamClient = { [N in StreamName as `${N}${typeof STREAM_SUFFIX}`]: (input: InputOf<N>, options?: StreamOptions) => AsyncIterable<StreamItem<N>> }
+
+/** The events after which a stream has said all it will: the answer, or why it ended early. */
+const LAST_EVENTS = ['done', 'error']
+/** The event a stream opens with, sent again when a stream is resumed. */
+const FIRST_EVENT = 'accepted'
+/** How many times a dropped stream is resumed, with the id of the last event it carried. */
+const RESUMES = 1
+const DEFAULT_IDLE_MS = 30_000
+const STREAM_MEDIA = 'text/event-stream'
+
+type StreamOp = { method: string; path: string; events: Record<string, unknown> }
+type Failure = { ok: false; status: number; error: ApiError; traceId?: string; retryAfter?: number }
+type Raw = { event: string; id?: string; data: string }
+
+const failure = (status: number, code: string, message: string, traceId?: string): Failure => ({ ok: false, status, error: { code, message, outcome: 'unknown' }, ...(traceId !== undefined ? { traceId } : {}) })
+
+/**
+ * The server-sent events in `body`, one at a time (the WHATWG event-stream format): `data` lines joined by a line break,
+ * a comment (a heartbeat) skipped, an event dispatched at a blank line. Each read waits at most `idleMs`: a stream that
+ * says nothing for that long has dropped. Ends with `undefined` when the body ends; throws when it drops.
+ */
+export async function* readEvents(body: ReadableStream<Uint8Array>, idleMs: number, stop: AbortSignal | undefined): AsyncGenerator<Raw> {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let event = ''
+  let id: string | undefined
+  let data: string[] = []
+  try {
+    for (;;) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const idle = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new DOMException('the stream said nothing in time', 'TimeoutError')), idleMs)
+      })
+      const stopped = new Promise<never>((_, reject) => {
+        if (stop?.aborted) reject(stop.reason)
+        stop?.addEventListener('abort', () => reject(stop.reason), { once: true })
+      })
+      let chunk: Awaited<ReturnType<typeof reader.read>>
+      try {
+        chunk = await Promise.race([reader.read(), idle, stopped])
+      } finally {
+        clearTimeout(timer)
+      }
+      buffer += chunk.done ? decoder.decode() : decoder.decode(chunk.value, { stream: true })
+      // A line ends at CRLF, LF or CR; a CR at the very end may be the first half of a CRLF still to come.
+      for (;;) {
+        const m = /\r\n|\n|\r(?!$)/.exec(buffer)
+        if (!m) break
+        const line = buffer.slice(0, m.index)
+        buffer = buffer.slice(m.index + m[0].length)
+        if (line === '') {
+          if (data.length > 0) yield { event: event === '' ? 'message' : event, ...(id !== undefined ? { id } : {}), data: data.join('\n') }
+          event = ''
+          data = []
+          continue
+        }
+        if (line.startsWith(':')) continue
+        const colon = line.indexOf(':')
+        const field = colon < 0 ? line : line.slice(0, colon)
+        let value = colon < 0 ? '' : line.slice(colon + 1)
+        if (value.startsWith(' ')) value = value.slice(1)
+        if (field === 'event') event = value
+        else if (field === 'data') data.push(value)
+        else if (field === 'id' && !value.includes('\0')) id = value
+      }
+      if (chunk.done) return
+    }
+  } finally {
+    reader.cancel().catch(() => {})
+  }
+}
+
+/** The streaming method for one call. It never throws: a failure is its last item. */
+export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl: string }, name: N, op: StreamOp) {
+  return async function* (input: InputOf<N>, o: StreamOptions = {}): AsyncGenerator<StreamItem<N>> {
+    const url = new URL(op.path, opts.baseUrl)
+    if (url.origin !== new URL(opts.baseUrl).origin) return yield { ok: false, status: 0, error: offOrigin(name) }
+    let body: string
+    try {
+      body = JSON.stringify({ ...((input as { body?: object }).body ?? {}), stream: true })
+    } catch {
+      return yield { ok: false, status: 0, error: unwritableBody(name) }
+    }
+    let lastId = o.lastEventId
+    let opened = false
+    for (let attempt = 0; ; attempt++) {
+      const headers: Record<string, string> = { accept: STREAM_MEDIA, 'content-type': 'application/json' }
+      if (opts.clientKey !== undefined) headers[CLIENT_KEY_HEADER] = opts.clientKey
+      if (lastId !== undefined) headers['last-event-id'] = lastId
+      if (!headersSafe(headers)) return yield { ok: false, status: 0, error: unsentHeader(name) }
+      let res: Response
+      try {
+        const timeout = AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_IDLE_MS)
+        const signal = o.signal ? AbortSignal.any([o.signal, timeout]) : timeout
+        res = await (opts.fetch ?? fetch)(url, { method: op.method, headers, body, redirect: 'error', signal })
+      } catch (e) {
+        // The interaction may have started: the key repeats it, and `lastEventId` resumes it.
+        return yield { ok: false, status: 0, error: noAnswer(op.method, name, e) }
+      }
+      const traceId = res.headers.get(TRACE_HEADER) ?? undefined
+      if (!res.ok) {
+        const json: unknown = await res.json().catch(() => undefined)
+        const retryAfter = retryAfterSeconds(res.headers.get(RETRY_AFTER_HEADER))
+        const error = apiErrorIn(json) ?? { code: 'unreadable_answer', message: `The ${name} error answer was not readable.`, outcome: 'unknown' as const }
+        return yield { ok: false, status: res.status, error, ...(traceId !== undefined ? { traceId } : {}), ...(retryAfter !== undefined ? { retryAfter } : {}) }
+      }
+      if (!(res.headers.get('content-type') ?? '').toLowerCase().startsWith(STREAM_MEDIA) || res.body === null) {
+        res.body?.cancel().catch(() => {})
+        return yield failure(res.status, 'unreadable_answer', `The ${name} answer was not an event stream.`, traceId)
+      }
+      try {
+        for await (const raw of readEvents(res.body, opts.timeoutMs ?? DEFAULT_IDLE_MS, o.signal)) {
+          // An event this client does not know is a later API's: skipped, as an answer's unknown field is kept.
+          if (!Object.hasOwn(op.events, raw.event)) continue
+          if (raw.id !== undefined) lastId = raw.id
+          // A resumed stream opens with `accepted` again; the caller has it already.
+          if (raw.event === FIRST_EVENT && opened) continue
+          let json: unknown
+          try {
+            json = JSON.parse(raw.data)
+          } catch {
+            json = undefined
+          }
+          const parsed = check(op.events[raw.event], json)
+          if (!parsed.success) return yield failure(res.status, 'unreadable_answer', `A ${name} ${raw.event} event did not match its schema.`, traceId)
+          if (raw.event === FIRST_EVENT) opened = true
+          yield { ok: true, event: raw.event, ...(raw.id !== undefined ? { id: raw.id } : {}), data: parsed.data } as StreamItem<N>
+          if (LAST_EVENTS.includes(raw.event)) return
+        }
+      } catch (e) {
+        if (o.signal?.aborted) return yield failure(0, 'network_error', `The ${name} stream was stopped by the caller; the interaction goes on.`, traceId)
+        void e
+      }
+      // The stream ended before its last event. With the id of an event it carried, it is resumed; without one, the
+      // call is not sent again: the caller holds the key, and reads the interaction or repeats the call.
+      if (lastId === undefined || attempt >= RESUMES) {
+        return yield failure(0, 'network_error', `The ${name} stream ended before its last event; how the interaction ends is unknown. Read it, or repeat the call with lastEventId.`, traceId)
+      }
+    }
+  }
+}

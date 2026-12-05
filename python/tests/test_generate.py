@@ -54,9 +54,9 @@ class TestTheApiDocumentInSpec:
             "account": "owner",
             "withdraw": "owner",
             "submit": "owner",
-            "agent_run": "client",
-            "agent_run_cancel": "client",
-            "agent_run_status": "client",
+            "agent_interaction": "client",
+            "agent_interaction_cancel": "client",
+            "agent_interaction_status": "client",
             "agent_skills": "client",
         }
         assert {k: ops[k] for k in expected} == expected
@@ -596,3 +596,63 @@ class TestTheMcpToolList:
             gen.generate(SPEC, tool_doc([tool("products", "everyone")]))
         with pytest.raises(gen.GenerateError, match=r"the tool list is API 9\.9\.9"):
             gen.generate(SPEC, tool_doc([tool("products")], "9.9.9"))
+
+
+def ok_content(
+    s: dict[str, Any], path: str = "/v1/agent/interactions", method: str = "post"
+) -> dict[str, Any]:
+    out: dict[str, Any] = s["paths"][path][method]["responses"]["200"]["content"]
+    return out
+
+
+def event_stream(s: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = ok_content(s)["text/event-stream"]
+    return out
+
+
+class TestACallThatStreams:
+    def test_names_its_events_each_a_named_shape(self) -> None:
+        op = next(o for o in gen.operations_of(clone()) if o.id == "agent_interaction")
+        assert list(op.events or {}) == ["accepted", "delta", "step", "done", "error"]
+        assert OPERATIONS["agent_interaction"].events == {
+            "accepted": models.AgentStreamAccepted,
+            "delta": models.AgentStreamDelta,
+            "step": models.AgentStreamStep,
+            "done": models.AgentStreamDone,
+            "error": models.AgentStreamError,
+        }
+        assert [o.id for o in gen.operations_of(clone()) if o.events is not None] == ["agent_interaction"]
+
+    def test_fails_on_a_200_answer_in_a_media_type_it_does_not_read(self) -> None:
+        fails(
+            lambda s: ok_content(s).__setitem__("application/xml", {"schema": {"type": "string"}}),
+            "offers application/xml",
+        )
+
+    def test_fails_on_an_event_stream_that_names_no_events(self) -> None:
+        fails(lambda s: event_stream(s).pop("x-events"), "must name its events in x-events")
+
+    def test_fails_on_an_event_whose_shape_is_not_a_named_one(self) -> None:
+        fails(
+            lambda s: event_stream(s)["x-events"].__setitem__("delta", {"type": "object"}),
+            r"event delta must be a \$ref to a named shape",
+        )
+
+    def test_fails_on_an_event_name_that_is_not_a_lower_case_word(self) -> None:
+        fails(
+            lambda s: event_stream(s)["x-events"].__setitem__(
+                "Bad-Name", {"$ref": "#/components/schemas/AgentStreamDelta"}
+            ),
+            "is not a lower-case word",
+        )
+
+    def test_fails_when_the_streams_schema_is_not_exactly_the_events_shapes(self) -> None:
+        fails(lambda s: event_stream(s)["schema"]["oneOf"].pop(), "oneOf exactly the shapes x-events names")
+
+    def test_fails_on_a_stream_from_a_call_that_is_not_a_post_with_a_body(self) -> None:
+        fails(
+            lambda s: ok_content(s, "/v1/agent/interactions/{interactionId}", "get").__setitem__(
+                "text/event-stream", copy.deepcopy(event_stream(s))
+            ),
+            "only a POST with a body may stream",
+        )

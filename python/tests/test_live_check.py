@@ -32,7 +32,7 @@ CHECKS: list[str] = SHARED["checks"]
 OTHER = "https://api.example.com:8443"
 ACCEPT = read_case("answers.json")["operations"]
 CHAINS, PRODUCTS, PRODUCT = (ACCEPT[op]["accept"][0] for op in ("chains", "products", "product"))
-NO_RUN = "/v1/agent/runs/00000000-0000-4000-8000-000000000000"
+NO_RUN = "/v1/agent/interactions/00000000-0000-4000-8000-000000000000"
 Reply = tuple[int, Any]
 
 
@@ -90,7 +90,7 @@ def test_leaves_the_http_client_it_was_given_guarded() -> None:
     http, seen = api()
     live.live_check(http)
     with pytest.raises(httpx.RequestError, match="the live check does not send"):
-        http.post(f"{live.ORIGIN}/v1/agent/runs", content=b"{}")
+        http.post(f"{live.ORIGIN}/v1/agent/interactions", content=b"{}")
     assert len(seen) == len(CHECKS)
 
 
@@ -101,14 +101,14 @@ def test_leaves_the_http_client_it_was_given_guarded() -> None:
         ({"/v1/products": (200, {"products": []})}, ["products", "product"]),
         ({"/v1/products/example-product": refusal(404, "not_found")}, ["product"]),
         ({"/v1/agent/skills": refusal(404, "not_found")}, ["agent_skills, no key"]),
-        ({NO_RUN: refusal(404, "not_found")}, ["agent_run_status, no key"]),
+        ({NO_RUN: refusal(404, "not_found")}, ["agent_interaction_status, no key"]),
         ({"/v1/agent/skills keyed": refusal(403, "not_permitted")}, ["agent_skills, wrong key"]),
         ({"/v1/products/example-product": (200, {**PRODUCT, "id": "other-product"})}, ["product"]),
         ({"/v1/agent/skills": (200, ACCEPT["agent_skills"]["accept"][0])}, ["agent_skills, no key"]),
         ({"/v1/agent/skills": refusal(403, "gate_failed")}, ["agent_skills, no key"]),
         ({"/v1/agent/skills keyed": refusal(401, "wallet_proof_required")}, ["agent_skills, wrong key"]),
         ({"/v1/agent/skills": refusal(500, "not_permitted")}, ["agent_skills, no key"]),
-        ({NO_RUN: refusal(401, "not_permitted")}, ["agent_run_status, no key"]),
+        ({NO_RUN: refusal(401, "not_permitted")}, ["agent_interaction_status, no key"]),
         ({"/v1/agent/skills keyed": refusal(403, "unauthenticated")}, ["agent_skills, wrong key"]),
         ({"/v1/chains": (200, {})}, ["chains"]),
         ({"/v1/products": (200, {"products": "x"})}, ["products", "product"]),
@@ -142,7 +142,7 @@ def call(method: str, name: str) -> bytes:
     [
         ("GET", "https://api.example.com/v1/chains", None),
         ("GET", "http://api.temporalabs.com/v1/chains", None),
-        ("POST", f"{live.ORIGIN}/v1/agent/runs", b"{}"),
+        ("POST", f"{live.ORIGIN}/v1/agent/interactions", b"{}"),
         ("POST", f"{live.ORIGIN}/mcp", call("tools/call", "withdraw")),
         ("POST", f"{live.ORIGIN}/mcp", call("resources/read", "products")),
         ("POST", f"{live.ORIGIN}/v1/chains", call("tools/call", "chains")),

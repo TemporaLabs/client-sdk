@@ -1,0 +1,401 @@
+{
+ "comment": "Event streams both clients must read alike. Each case lists the answers a stub API gives, one per request, in order; the items the streaming call must yield (an event by name and id, or a failure, which is always last); and the Last-Event-ID each request sent (null: none). Every request is a POST of the call's body with stream: true.",
+ "cases": [
+  {
+   "name": "a whole stream: accepted, deltas, a step, done",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": ": hb\n\nid: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.0\nevent: delta\ndata: {\"text\": \"Hello \", \"message\": 0}\n\nid: i-1.1\nevent: step\ndata: {\"step\": \"tool_started\", \"stepId\": \"0123456789abcdef\", \"label\": \"Working\"}\n\nid: i-1.1\nevent: delta\ndata: {\"text\": \"there\", \"message\": 0}\n\nid: i-1.2\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "event": "delta",
+     "id": "i-1.0"
+    },
+    {
+     "event": "step",
+     "id": "i-1.1"
+    },
+    {
+     "event": "delta",
+     "id": "i-1.1"
+    },
+    {
+     "event": "done",
+     "id": "i-1.2"
+    }
+   ],
+   "sent": [
+    null
+   ]
+  },
+  {
+   "name": "lines end in CRLF and data spans two lines",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream; charset=utf-8",
+     "body": "event: accepted\r\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\r\n\r\nevent: delta\r\ndata: {\"text\": \"a\",\r\ndata:  \"message\": 0}\r\n\r\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted"
+    },
+    {
+     "event": "delta"
+    },
+    {
+     "event": "done"
+    }
+   ],
+   "sent": [
+    null
+   ]
+  },
+  {
+   "name": "an event this client does not know is skipped",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.5\nevent: later_event\ndata: {\"x\": 1}\n\nid: i-1.6\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "event": "done",
+     "id": "i-1.6"
+    }
+   ],
+   "sent": [
+    null
+   ]
+  },
+  {
+   "name": "the stream ends early with an error event",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.0\nevent: error\ndata: {\"code\": \"replay_gap\", \"message\": \"Some events are gone.\", \"outcome\": \"unknown\"}\n\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "event": "error",
+     "id": "i-1.0"
+    }
+   ],
+   "sent": [
+    null
+   ]
+  },
+  {
+   "name": "nothing after the last event is read",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "event: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\nevent: delta\ndata: {\"text\": \"late\", \"message\": 0}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted"
+    },
+    {
+     "event": "done"
+    }
+   ],
+   "sent": [
+    null
+   ]
+  },
+  {
+   "name": "an event that does not match its schema ends the stream, outcome unknown",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.0\nevent: delta\ndata: {\"text\": 5, \"message\": 0}\n\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "failure": {
+      "status": 200,
+      "code": "unreadable_answer",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null
+   ]
+  },
+  {
+   "name": "data that is not JSON ends the stream, outcome unknown",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "event: accepted\ndata: {not json\n\n"
+    }
+   ],
+   "items": [
+    {
+     "failure": {
+      "status": 200,
+      "code": "unreadable_answer",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null
+   ]
+  },
+  {
+   "name": "a refusal before the stream is the API's error",
+   "answers": [
+    {
+     "status": 409,
+     "contentType": "application/json",
+     "body": "{\"error\": {\"code\": \"idempotency_key_reused\", \"message\": \"That key named another interaction.\", \"outcome\": \"refused\", \"interactionId\": \"i-0\"}}",
+     "retryAfter": "3"
+    }
+   ],
+   "items": [
+    {
+     "failure": {
+      "status": 409,
+      "code": "idempotency_key_reused",
+      "outcome": "refused",
+      "retryAfter": 3
+     }
+    }
+   ],
+   "sent": [
+    null
+   ]
+  },
+  {
+   "name": "an unreadable refusal is unknown",
+   "answers": [
+    {
+     "status": 502,
+     "contentType": "text/html",
+     "body": "<html>bad gateway</html>"
+    }
+   ],
+   "items": [
+    {
+     "failure": {
+      "status": 502,
+      "code": "unreadable_answer",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null
+   ]
+  },
+  {
+   "name": "a 200 that is not an event stream is unknown",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "application/json",
+     "body": "{\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}"
+    }
+   ],
+   "items": [
+    {
+     "failure": {
+      "status": 200,
+      "code": "unreadable_answer",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null
+   ]
+  },
+  {
+   "name": "a stream that drops is resumed once, after its last id; the repeated accepted is not yielded again",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.3\nevent: delta\ndata: {\"text\": \"Hel\", \"message\": 0}\n\n"
+    },
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.3\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.4\nevent: delta\ndata: {\"text\": \"lo\", \"message\": 0}\n\nid: i-1.5\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "event": "delta",
+     "id": "i-1.3"
+    },
+    {
+     "event": "delta",
+     "id": "i-1.4"
+    },
+    {
+     "event": "done",
+     "id": "i-1.5"
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.3"
+   ]
+  },
+  {
+   "name": "a stream that drops twice ends unknown after one resume",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\n"
+    },
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.1\nevent: delta\ndata: {\"text\": \"a\", \"message\": 0}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "event": "delta",
+     "id": "i-1.1"
+    },
+    {
+     "failure": {
+      "status": 0,
+      "code": "network_error",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.0"
+   ]
+  },
+  {
+   "name": "a stream that drops before any id is not sent again",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "event: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted"
+    },
+    {
+     "failure": {
+      "status": 0,
+      "code": "network_error",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null
+   ]
+  },
+  {
+   "name": "a stream resumed by the caller sends its id and yields accepted",
+   "lastEventId": "i-1.7",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.7\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.8\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.7"
+    },
+    {
+     "event": "done",
+     "id": "i-1.8"
+    }
+   ],
+   "sent": [
+    "i-1.7"
+   ]
+  },
+  {
+   "name": "a resume the API refuses ends with its error",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\n"
+    },
+    {
+     "status": 400,
+     "contentType": "application/json",
+     "body": "{\"error\": {\"code\": \"last_event_id_invalid\", \"message\": \"That id was not issued here.\", \"outcome\": \"refused\"}}"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "failure": {
+      "status": 400,
+      "code": "last_event_id_invalid",
+      "outcome": "refused"
+     }
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.0"
+   ]
+  }
+ ]
+}

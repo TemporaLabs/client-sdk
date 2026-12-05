@@ -117,6 +117,35 @@ type Operation = {
   bodyRequired: boolean
   response: Schema
   outputs: Record<string, Schema> | null
+  /** The server-sent events the call answers with when asked to stream, by name: each a named shape. */
+  events: Record<string, Schema> | null
+}
+
+/** The media types a 200 answer may offer: JSON, and for a call that can stream, server-sent events. */
+const OK_MEDIA = ['application/json', 'text/event-stream']
+
+/**
+ * A call's events, from a 200 answer's `text/event-stream` content: `x-events` names each event and its named shape, and
+ * the stream's schema is exactly one of those shapes. None when the call does not stream.
+ */
+function eventsOf(id: string, content: Schema): Record<string, Schema> | null {
+  for (const media of Object.keys(content)) if (!OK_MEDIA.includes(media)) fail(`${id}: the 200 response offers ${media}`)
+  const media = content['text/event-stream']
+  if (media === undefined) return null
+  const stream = isObj(media) ? (media as Schema) : fail(`${id}: the text/event-stream content is not an object`)
+  const xe = stream['x-events']
+  if (!isObj(xe) || Object.keys(xe).length === 0) fail(`${id}: a text/event-stream answer must name its events in x-events`)
+  const events: Record<string, Schema> = {}
+  for (const [name, s] of Object.entries(xe as Schema)) {
+    if (!/^[a-z][a-z_]*$/.test(name)) fail(`${id}: event name ${JSON.stringify(name)} is not a lower-case word`)
+    if (!isObj(s) || typeof s.$ref !== 'string' || !s.$ref.startsWith('#/components/schemas/') || Object.keys(s).length !== 1) fail(`${id}: event ${name} must be a $ref to a named shape`)
+    events[name] = s as Schema
+  }
+  const schema = stream.schema
+  const refs = isObj(schema) && Array.isArray(schema.oneOf) && Object.keys(schema).length === 1 ? schema.oneOf.map((b) => (isObj(b) ? b.$ref : undefined)) : undefined
+  const named = Object.values(events).map((e) => e.$ref)
+  if (!refs || refs.length !== named.length || !named.every((r) => refs.includes(r))) fail(`${id}: the text/event-stream schema must be oneOf exactly the shapes x-events names`)
+  return events
 }
 
 /** Reads and checks the document: every assumption the client makes is checked here, once. */
@@ -146,6 +175,9 @@ export function operationsOf(spec: Spec): Operation[] {
       const ok = isObj(responses['200']) ? responses['200'] : fail(`${id} has no 200 response`)
       const okSchema = (ok.content as Schema | undefined)?.['application/json'] as Schema | undefined
       if (!isObj(okSchema?.schema)) fail(`${id}: the 200 response is not JSON`)
+      const events = eventsOf(id, ok.content as Schema)
+      // A stream is asked for in the body, so a call that streams is a write with a body.
+      if (events && (method !== 'post' || op.requestBody === undefined)) fail(`${id}: only a POST with a body may stream`)
       for (const [status, r] of Object.entries(responses)) {
         // 304 answers only a conditional request, which this client never makes.
         if (status === '304' && isObj(r) && r.content === undefined) continue
@@ -177,6 +209,7 @@ export function operationsOf(spec: Spec): Operation[] {
         bodyRequired,
         response: okSchema!.schema as Schema,
         outputs,
+        events,
       })
       for (const p of params) if (p.in !== 'path' && p.in !== 'query' && p.in !== 'header') fail(`${id}: parameter ${p.name} in ${p.in}`)
       // A header the API reads is optional (a conditional request); one it requires would be dropped, so it is an error.
@@ -257,6 +290,7 @@ export function generate(spec: Spec, toolDoc?: ToolListFile): Record<string, str
         `    body: ${o.body ? tsType(o.body) : 'never'}`,
         `    bodyRequired: ${o.bodyRequired}`,
         `    output: ${tsType(o.response)}`,
+        `    events: ${o.events ? `{ ${Object.entries(o.events).map(([n, s]) => `${key(n)}: ${tsType(s)}`).join('; ')} }` : 'never'}`,
         `  }`,
       ].join('\n'),
     ),
@@ -273,6 +307,7 @@ export function generate(spec: Spec, toolDoc?: ToolListFile): Record<string, str
         auth: o.auth,
         response: toDefs(o.response),
         ...(o.outputs ? { outputs: toDefs(o.outputs) } : {}),
+        ...(o.events ? { events: toDefs(o.events) } : {}),
       },
     ]),
   )
@@ -345,7 +380,7 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
     '',
     '## Calls',
     '',
-    ...ops.map((o) => `- \`client.${o.id}(${input(o)})\`: ${o.method} ${o.path}. Needs ${auth[o.auth]}.${o.id === 'status_lookup' ? ' Pass exactly one of the query keys.' : ''}`),
+    ...ops.map((o) => `- \`client.${o.id}(${input(o)})\`: ${o.method} ${o.path}. Needs ${auth[o.auth]}.${o.id === 'status_lookup' ? ' Pass exactly one of the query keys.' : ''}${o.events ? ` Answers whole; to stream, call \`client.${o.id}_stream\` with the same input, which yields the events ${Object.keys(o.events).map((n) => `\`${n}\``).join(', ')}.` : ''}`),
     '',
     'A `?` marks an optional input.',
     '',
@@ -357,7 +392,7 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
     '',
     `These always come with outcome \`unknown\` (a request may have moved; any other outcome for them reads as \`unreadable_answer\`): ${unknownCodes(spec).map((c) => `\`${c}\``).join(', ')}.`,
     '',
-    'The client adds its own codes. `network_error` (no answer, `status` 0) and `unreadable_answer` (the answer did not match the document) are `unknown` on a POST and `failed` otherwise. `wrong_origin` (the URL would leave the configured origin) and `invalid_path_value` (a path value of `.` or `..`, or one that cannot be written into a URL) are `failed`, with nothing sent and `status` 0. `signIn` adds `challenge_refused`, `signing_failed` and `unsupported_token_type`, and `withOwnerRetry` adds `callback_failed`, all with `status` 0. The MCP client adds `unsupported_protocol` when its endpoint no longer serves this client\'s protocol revision.',
+    'The client adds its own codes. `network_error` (no answer, `status` 0) and `unreadable_answer` (the answer did not match the document) are `unknown` on a POST and `failed` otherwise. `wrong_origin` (the URL would leave the configured origin), `invalid_path_value` (a path value of `.` or `..`, or one that cannot be written into a URL) and `stream_needs_stream_call` (a call that answers whole was asked to stream) are `failed`, with nothing sent and `status` 0. `signIn` adds `challenge_refused`, `signing_failed` and `unsupported_token_type`, and `withOwnerRetry` adds `callback_failed`, all with `status` 0. The MCP client adds `unsupported_protocol` when its endpoint no longer serves this client\'s protocol revision.',
     '',
     '## MCP tools',
     '',

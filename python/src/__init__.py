@@ -5,6 +5,7 @@ The MCP client is in `temporalabs_client.mcp`. Every named shape of the API is i
 
 from ._evm import SERVED_CHAINS
 from ._result import Err, Ok, Result
+from ._stream import StreamEvent, StreamItem
 from ._version import VERSION
 from .check import (
     BundleCheck,
@@ -55,6 +56,8 @@ __all__ = [
     "Step",
     "StepCheck",
     "StepsCheck",
+    "StreamEvent",
+    "StreamItem",
     "Token",
     "VaultCall",
     "VaultIntent",

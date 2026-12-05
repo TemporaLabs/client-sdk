@@ -12,6 +12,7 @@ import httpx
 
 from . import _internal as internal
 from ._result import Err, Ok, Result
+from ._stream import STREAM_SUFFIX, stream_call
 from .generated.models import ApiError
 from .generated.operations import Client
 from .generated.spec import CLIENT_KEY_HEADER, OPERATIONS, Operation
@@ -77,6 +78,12 @@ def form_encode(s: str) -> str:
         else:
             out.append(f"%{b:02X}")
     return "".join(out)
+
+
+def _asks_stream(body: Any) -> bool:
+    """Whether a body asks for a stream: `stream` is true, in a mapping or a model."""
+    value = body.get("stream") if isinstance(body, Mapping) else getattr(body, "stream", None)
+    return value is True
 
 
 def _err(status: int, error: ApiError, trace_id: str | None = None, wait: float | None = None) -> Err:
@@ -148,6 +155,17 @@ def _call(opts: internal.Options, name: str, op: Operation) -> Callable[..., Res
                 return _err(0, internal.unsent_header(name))
             headers["authorization"] = f"{internal.AUTH_SCHEME} {token}"
         has_body = body is not internal.NOT_SET and body is not None
+        # A streamed answer is read by the call's `_stream` method; this one reads JSON, so it never
+        # asks for a stream.
+        if op.events is not None and has_body and _asks_stream(body):
+            return _err(
+                0,
+                internal.api_error(
+                    "stream_needs_stream_call",
+                    f"The {name} call answers whole; call {name}{STREAM_SUFFIX} to stream. Nothing was sent.",
+                    "failed",
+                ),
+            )
         if has_body:
             headers["content-type"] = "application/json"
         if not internal.headers_safe(headers):
@@ -211,4 +229,6 @@ def create_client(
     client = _Client()
     for name, op in OPERATIONS.items():
         setattr(client, name, _call(opts, name, op))
+        if op.events is not None:
+            setattr(client, f"{name}{STREAM_SUFFIX}", stream_call(opts, name, op))
     return cast(Client, client)

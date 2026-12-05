@@ -21,7 +21,7 @@ export type Result<T> =
 
 export type CallOptions = { ownerToken?: string; signal?: AbortSignal }
 
-export type Op = { method: string; path: string; auth: 'owner' | 'client' | 'none'; response: unknown; outputs?: Record<string, unknown> }
+export type Op = { method: string; path: string; auth: 'owner' | 'client' | 'none'; response: unknown; outputs?: Record<string, unknown>; events?: Record<string, unknown> }
 /** The options both clients share beside their address. */
 export type SharedOptions = { clientKey?: string; ownerToken?: string; timeoutMs?: number; fetch?: typeof fetch }
 
