@@ -1,6 +1,6 @@
 {
   "name": "@temporalabs/client",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "The typed client for the Tempora API, over HTTP and MCP.",
   "keywords": [
     "tempora",
