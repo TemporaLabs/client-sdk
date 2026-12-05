@@ -3,7 +3,7 @@
 All notable changes to `@temporalabs/client` and `temporalabs-client` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [v0.2.3] - 2026-12-05
 
 ### Added
 
@@ -17,6 +17,12 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 - The API's descriptions of `cancelRequested`, of the `runId` named on `agent_run_in_progress`, and of a skill's `id`
   are clearer. No shape changed.
+
+### Known
+
+- API 0.2.4 removes the agent run calls (`agent_run`, `agent_run_status`, `agent_run_cancel`) in favour of agent
+  interactions. An API 0.2.4 server no longer serves those three calls; every other call is
+  unchanged. Client 0.2.4 carries the interaction calls.
 
 ## [v0.2.2] - 2026-11-29
 
