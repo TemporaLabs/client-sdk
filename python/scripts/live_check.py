@@ -26,7 +26,7 @@ BARE_ORIGIN = re.compile(r"https://(?:[a-z0-9-]+\.)*[a-z][a-z0-9-]*(?::([1-9][0-
 USAGE = "usage: live_check.py [--origin https://<host>[:<port>]]"
 MCP_READS = ("products", "chains")
 WRONG_KEY = "not-a-real-key"
-NO_SUCH_RUN = "00000000-0000-4000-8000-000000000000"
+NO_SUCH_INTERACTION = "00000000-0000-4000-8000-000000000000"
 # The two refusals, each with the status the API sends it under.
 NOT_PERMITTED = (403, "not_permitted")
 UNAUTHENTICATED = (401, "unauthenticated")
@@ -110,8 +110,8 @@ def live_check(http: httpx.Client, origin: str = ORIGIN) -> list[Check]:
         product,
         _refused("agent_skills, no key", api.agent_skills(), NOT_PERMITTED),
         _refused(
-            "agent_run_status, no key",
-            api.agent_run_status(path={"runId": NO_SUCH_RUN}),
+            "agent_interaction_status, no key",
+            api.agent_interaction_status(path={"interactionId": NO_SUCH_INTERACTION}),
             NOT_PERMITTED,
         ),
         _refused("agent_skills, wrong key", wrong.agent_skills(), UNAUTHENTICATED),

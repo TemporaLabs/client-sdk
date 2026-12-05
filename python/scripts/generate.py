@@ -485,6 +485,50 @@ class Operation:
         self.body_required: bool = kw["body_required"]
         self.response: Schema = kw["response"]
         self.outputs: dict[str, Schema] | None = kw["outputs"]
+        # The server-sent events the call answers with when asked to stream, by name: each a named shape.
+        self.events: dict[str, Schema] | None = kw["events"]
+
+
+# The media types a 200 answer may offer: JSON, and for a call that can stream, server-sent events.
+OK_MEDIA = ("application/json", "text/event-stream")
+
+
+def events_of(op_id: str, content: Schema) -> dict[str, Schema] | None:
+    """A call's events, from a 200 answer's `text/event-stream` content: `x-events` names each event and
+    its named shape, and the stream's schema is exactly one of those shapes. None when it does not stream."""
+    for media in content:
+        if media not in OK_MEDIA:
+            fail(f"{op_id}: the 200 response offers {media}")
+    if "text/event-stream" not in content:
+        return None
+    stream = content["text/event-stream"]
+    if not is_obj(stream):
+        fail(f"{op_id}: the text/event-stream content is not an object")
+    xe = stream.get("x-events")
+    if not is_obj(xe) or not xe:
+        fail(f"{op_id}: a text/event-stream answer must name its events in x-events")
+    events: dict[str, Schema] = {}
+    for name, sch in xe.items():
+        if not re.fullmatch(r"[a-z][a-z_]*", name, re.ASCII):
+            fail(f"{op_id}: event name {js(name)} is not a lower-case word")
+        if (
+            not is_obj(sch)
+            or not isinstance(sch.get("$ref"), str)
+            or not sch["$ref"].startswith("#/components/schemas/")
+            or len(sch) != 1
+        ):
+            fail(f"{op_id}: event {name} must be a $ref to a named shape")
+        events[name] = sch
+    schema = stream.get("schema")
+    refs = (
+        [b.get("$ref") if is_obj(b) else None for b in schema["oneOf"]]
+        if is_obj(schema) and isinstance(schema.get("oneOf"), list) and len(schema) == 1
+        else None
+    )
+    named = [e["$ref"] for e in events.values()]
+    if refs is None or len(refs) != len(named) or not all(r in refs for r in named):
+        fail(f"{op_id}: the text/event-stream schema must be oneOf exactly the shapes x-events names")
+    return events
 
 
 def operations_of(spec: dict[str, Any]) -> list[Operation]:
@@ -539,6 +583,10 @@ def operations_of(spec: dict[str, Any]) -> list[Operation]:
             ok_schema = ((ok.get("content") or {}).get("application/json") or {}).get("schema")
             if not is_obj(ok_schema):
                 fail(f"{op_id}: the 200 response is not JSON")
+            events = events_of(op_id, ok.get("content") or {})
+            # A stream is asked for in the body, so a call that streams is a write with a body.
+            if events is not None and (method != "post" or "requestBody" not in op):
+                fail(f"{op_id}: only a POST with a body may stream")
             for status, r in responses.items():
                 # 304 answers only a conditional request, which this client never makes.
                 if status == "304" and is_obj(r) and "content" not in r:
@@ -582,6 +630,7 @@ def operations_of(spec: dict[str, Any]) -> list[Operation]:
                     body_required=body_required,
                     response=ok_schema,
                     outputs=outputs,
+                    events=events,
                 )
             )
             for p in params:
@@ -766,9 +815,14 @@ def generate(spec: dict[str, Any], tool_doc: dict[str, Any] | None = None) -> di
             if outputs is None
             else "{" + ", ".join(f"{k!r}: models.{v}" for k, v in outputs.items()) + "}"
         )
+        events = (
+            "None"
+            if o.events is None
+            else "{" + ", ".join(f"{k!r}: models.{ref_name(v['$ref'])}" for k, v in o.events.items()) + "}"
+        )
         table.append(
             f"    {o.id!r}: Operation(method={o.method!r}, path={o.path!r}, auth={o.auth!r}, "
-            f"response=models.{response}, outputs={out}),"
+            f"response=models.{response}, outputs={out}, events={events}),"
         )
     runtime = "\n".join(
         [
@@ -799,6 +853,8 @@ def generate(spec: dict[str, Any], tool_doc: dict[str, Any] | None = None) -> di
             "    response: Any",
             "    # One answer type per read, for a call whose answer depends on its {read} path value.",
             "    outputs: dict[str, Any] | None",
+            "    # The type of each server-sent event, by name, for a call that can stream.",
+            "    events: dict[str, Any] | None = None",
             "",
             "",
             "# The error body every non-2xx answer carries.",
@@ -847,14 +903,16 @@ def operations_file(
         HEADER,
         '"""Each call\'s inputs and answer, for type checkers: the methods `create_client` returns."""',
         "",
-        "from collections.abc import Mapping",
+        "from collections.abc import Iterator, Mapping",
         "from typing import Any, Literal, NotRequired, Protocol, TypedDict",
         "",
         "from .._result import Result",
+        "from .._stream import StreamItem",
         "from . import models",
         "",
     ]
     methods: dict[str, str] = {}
+    streams: dict[str, str] = {}
     for o in ops:
         base = camel(o.id)
         params = ["self", "*"]
@@ -879,6 +937,10 @@ def operations_file(
             params.append(f"body: {body_type}" + ("" if o.body_required else " | None = None"))
         params.append("owner_token: str | None = None")
         methods[o.id] = f"    def {o.id}({', '.join(params)}) -> Result[models.{answers[o.id][0]}]: ..."
+        if o.events is not None:
+            stream_params = [p for p in params if not p.startswith("owner_token")]
+            stream_params += ["last_event_id: str | None = None", "owner_token: str | None = None"]
+            streams[o.id] = f"    def {o.id}_stream({', '.join(stream_params)}) -> Iterator[StreamItem]: ..."
     names = {t["name"] for t in tools}
     over_mcp = [
         m for name, m in methods.items() if name in names or (name == "status_lookup" and "status" in names)
@@ -890,6 +952,15 @@ def operations_file(
         '    problem."""',
         "",
         *methods.values(),
+        *(
+            [
+                "",
+                "    # A call that streams has a `_stream` method too, yielding its events; it never raises.",
+                *streams.values(),
+            ]
+            if streams
+            else []
+        ),
         "",
         "",
         "class McpClient(Protocol):",

@@ -35,7 +35,7 @@ function api(replace: Record<string, Reply> = {}) {
       '/v1/products': [200, PRODUCTS],
       '/v1/products/example-product': [200, PRODUCT],
       '/v1/agent/skills': keyed ? refusal(401, 'unauthenticated') : refusal(403, 'not_permitted'),
-      '/v1/agent/runs/00000000-0000-4000-8000-000000000000': refusal(403, 'not_permitted'),
+      '/v1/agent/interactions/00000000-0000-4000-8000-000000000000': refusal(403, 'not_permitted'),
     }
     const key = keyed ? `${pathname} keyed` : pathname
     const [status, body] = replace[key] ?? routes[pathname] ?? refusal(404, 'not_found')
@@ -73,7 +73,7 @@ describe('the live check', () => {
       createMcpClient: (o) => (given.push(o.fetch!), createMcpClient(o)),
     }, send)
     expect(given).toHaveLength(3)
-    for (const guarded of given) await expect(guarded(`${ORIGIN}/v1/agent/runs`, { method: 'POST', body: '{}' })).rejects.toThrow('the live check does not send')
+    for (const guarded of given) await expect(guarded(`${ORIGIN}/v1/agent/interactions`, { method: 'POST', body: '{}' })).rejects.toThrow('the live check does not send')
     expect(seen).toHaveLength(CHECKS.length)
   })
 
@@ -82,14 +82,14 @@ describe('the live check', () => {
     ['an empty catalogue', { '/v1/products': [200, { products: [] }] as Reply }, ['products', 'product']],
     ['a product', { '/v1/products/example-product': refusal(404, 'not_found') }, ['product']],
     ['skills open without a key', { '/v1/agent/skills': refusal(404, 'not_found') }, ['agent_skills, no key']],
-    ['a run read with another refusal', { '/v1/agent/runs/00000000-0000-4000-8000-000000000000': refusal(404, 'not_found') }, ['agent_run_status, no key']],
+    ['an interaction read with another refusal', { '/v1/agent/interactions/00000000-0000-4000-8000-000000000000': refusal(404, 'not_found') }, ['agent_interaction_status, no key']],
     ['a wrong key read as no key', { '/v1/agent/skills keyed': refusal(403, 'not_permitted') }, ['agent_skills, wrong key']],
     ['another product than the one listed', { '/v1/products/example-product': [200, { ...(PRODUCT as object), id: 'other-product' }] as Reply }, ['product']],
     ['skills answered without a key', { '/v1/agent/skills': [200, ANSWERS.operations.agent_skills!.accept[0]] as Reply }, ['agent_skills, no key']],
     ['another code under the refusal status', { '/v1/agent/skills': refusal(403, 'gate_failed') }, ['agent_skills, no key']],
     ['a wrong key given another code', { '/v1/agent/skills keyed': refusal(401, 'wallet_proof_required') }, ['agent_skills, wrong key']],
     ['a refusal sent as a server error', { '/v1/agent/skills': refusal(500, 'not_permitted') }, ['agent_skills, no key']],
-    ['a run read refused with the wrong status', { '/v1/agent/runs/00000000-0000-4000-8000-000000000000': refusal(401, 'not_permitted') }, ['agent_run_status, no key']],
+    ['an interaction read refused with the wrong status', { '/v1/agent/interactions/00000000-0000-4000-8000-000000000000': refusal(401, 'not_permitted') }, ['agent_interaction_status, no key']],
     ['a wrong key refused with the wrong status', { '/v1/agent/skills keyed': refusal(403, 'unauthenticated') }, ['agent_skills, wrong key']],
     ['chains with nothing in the answer', { '/v1/chains': [200, {}] as Reply }, ['chains']],
     ['a catalogue that is not a list', { '/v1/products': [200, { products: 'x' }] as Reply }, ['products', 'product']],
@@ -103,7 +103,7 @@ describe('the live check', () => {
   it.each([
     ['another origin', 'https://api.example.com/v1/chains', undefined],
     ['plain http', 'http://api.temporalabs.com/v1/chains', undefined],
-    ['a write', `${ORIGIN}/v1/agent/runs`, { method: 'POST', body: '{}' }],
+    ['a write', `${ORIGIN}/v1/agent/interactions`, { method: 'POST', body: '{}' }],
     ['another MCP tool', `${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify({ method: 'tools/call', params: { name: 'withdraw' } }) }],
     ['another MCP method', `${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify({ method: 'resources/read', params: { name: 'products' } }) }],
     ['an MCP call sent elsewhere', `${ORIGIN}/v1/chains`, { method: 'POST', body: JSON.stringify({ method: 'tools/call', params: { name: 'chains' } }) }],

@@ -20,7 +20,7 @@ describe('the API document in spec/', () => {
   it('has the 22 calls, each with its auth', () => {
     const ops = Object.fromEntries(operationsOf(SPEC).map((o) => [o.id, o.auth]))
     expect(Object.keys(ops)).toHaveLength(22)
-    expect(ops).toMatchObject({ products: 'none', sign_in_challenge: 'client', account: 'owner', withdraw: 'owner', submit: 'owner', agent_run: 'client', agent_run_cancel: 'client', agent_run_status: 'client', agent_skills: 'client' })
+    expect(ops).toMatchObject({ products: 'none', sign_in_challenge: 'client', account: 'owner', withdraw: 'owner', submit: 'owner', agent_interaction: 'client', agent_interaction_cancel: 'client', agent_interaction_status: 'client', agent_skills: 'client' })
   })
 
   it('every named shape, every answer and the error body become validators', () => {
@@ -98,6 +98,40 @@ describe('the generator fails closed', () => {
     fails((s) => delete (s.components.responses!.Error as Record<string, unknown>)['x-unknown-codes'], /x-unknown-codes/))
   it('on an error code that names no codes', () =>
     fails((s) => (((s.components.schemas.ApiErrorSchema as Record<string, Record<string, unknown>>).properties!).code = { type: 'string' }), /names no error codes/))
+})
+
+describe('a call that streams (text/event-stream with x-events)', () => {
+  type Content = Record<string, Record<string, unknown>>
+  const content = (s: Spec, path = '/v1/agent/interactions', method: 'get' | 'post' = 'post') =>
+    ((s.paths[path]![method]!.responses as Record<string, Record<string, unknown>>)['200']!.content) as Content
+  const stream = (s: Spec) => content(s)['text/event-stream']!
+  const fails = (mutate: (s: Spec) => void, why: RegExp) => {
+    const s = clone()
+    mutate(s)
+    expect(() => generate(s)).toThrow(why)
+  }
+  it('names its events, each a named shape, in the call table and its type', () => {
+    const op = operationsOf(SPEC).find((o) => o.id === 'agent_interaction')!
+    expect(Object.keys(op.events!)).toEqual(['accepted', 'delta', 'step', 'done', 'error'])
+    const out = generate(SPEC)
+    expect(out['src/generated/spec.ts']).toContain('"events":{"accepted":{"$ref":"#/$defs/AgentStreamAccepted"}')
+    expect(out['src/generated/types.ts']).toContain('events: { accepted: AgentStreamAccepted; delta: AgentStreamDelta; step: AgentStreamStep; done: AgentStreamDone; error: AgentStreamError }')
+    expect(out['llms.txt']).toContain('call `client.agent_interaction_stream` with the same input')
+  })
+  it('a call that does not stream has none', () => {
+    expect(operationsOf(SPEC).filter((o) => o.events).map((o) => o.id)).toEqual(['agent_interaction'])
+  })
+  it('fails on a 200 answer in a media type it does not read', () =>
+    fails((s) => (content(s)['application/xml'] = { schema: { type: 'string' } }), /offers application\/xml/))
+  it('fails on an event stream that names no events', () => fails((s) => delete stream(s)['x-events'], /must name its events in x-events/))
+  it('fails on an event whose shape is not a named one', () =>
+    fails((s) => ((stream(s)['x-events'] as Content).delta = { type: 'object' }), /event delta must be a \$ref to a named shape/))
+  it('fails on an event name that is not a lower-case word', () =>
+    fails((s) => ((stream(s)['x-events'] as Content)['Bad-Name'] = { $ref: '#/components/schemas/AgentStreamDelta' }), /is not a lower-case word/))
+  it('fails when the stream\'s schema is not exactly the events\' shapes', () =>
+    fails((s) => ((stream(s).schema as { oneOf: unknown[] }).oneOf.pop()), /oneOf exactly the shapes x-events names/))
+  it('fails on a stream from a call that is not a POST with a body', () =>
+    fails((s) => (content(s, '/v1/agent/interactions/{interactionId}', 'get')['text/event-stream'] = JSON.parse(JSON.stringify(stream(s)))), /only a POST with a body may stream/))
 })
 
 describe('the type printer fails rather than drop part of a schema', () => {

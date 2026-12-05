@@ -5,6 +5,31 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+### Removed
+
+- **The agent's run calls**, which API 0.2.4 removes: `agent_run`, `agent_run_status` and `agent_run_cancel`, with the
+  `runId` on the error and the `agent_run_in_progress` code. They never answered a caller: no client key held the
+  agent scope while they were in the API.
+
+### Added
+
+- **Generated from API 0.2.4** (`API_VERSION` is `0.2.4`). The agent is asked through one interaction:
+  - `agent_interaction` asks the Tempora agent and answers the whole interaction, or at once with `background: true`.
+    Its body is `parts` (`text`, `data` and `file`) and an `idempotencyKey`; the same key with the same parts answers
+    the same interaction. `agent_interaction_status` reads one by its `interactionId`, and `agent_interaction_cancel`
+    asks one to stop. They move no money.
+  - `agent_interaction_stream` asks the same and yields the answer as server-sent events, each checked against its
+    schema: `accepted`, then `delta` and `step`, then `done` or `error`. It never throws: when it cannot go on, its last
+    item is a failure. A dropped stream is resumed once with the id of its last event (`Last-Event-ID`); a caller can
+    resume it too, with `lastEventId` (`last_event_id` in Python).
+  - The error codes the interaction can answer: `agent_interaction_in_progress`, `file_uri_unsupported`,
+    `file_invalid`, `data_reserved_key`, `last_event_id_invalid`, `file_too_large`, `body_too_large`, `text_too_long`,
+    `file_type_unsupported` and `part_kind_unsupported`; and `interactionId` on the error.
+- **A call's events in the document.** Both generators read a 200 answer's `text/event-stream` content and its
+  `x-events`, and fail on one they do not understand. A call that streams gets a `_stream` method beside its own.
+- The client's own `stream_needs_stream_call`: `agent_interaction` given `stream: true` sends nothing, since it reads a
+  whole answer.
+
 ## [v0.2.3] - 2026-12-05
 
 ### Added
