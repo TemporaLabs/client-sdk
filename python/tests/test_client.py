@@ -193,7 +193,7 @@ class TestTheClient:
     def test_has_exactly_one_method_per_operation_in_the_api_document(self) -> None:
         client, _ = make(lambda _: answer(200, {}))
         assert sorted(vars(client)) == sorted(OPERATIONS)
-        assert len(vars(client)) == 21
+        assert len(vars(client)) == 22
 
 
 class TestTheConfiguredOrigin:

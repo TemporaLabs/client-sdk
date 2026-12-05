@@ -26,14 +26,14 @@ Pin an exact version in both languages.
 ### TypeScript
 
 ```bash
-npm install --save-exact @temporalabs/client@0.2.2
+npm install --save-exact @temporalabs/client@0.2.3
 ```
 
 The package has two entry points: `@temporalabs/client` for the HTTP API and `@temporalabs/client/mcp` for the MCP
 endpoint. Check the install:
 
 ```bash
-node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))"   # prints 0.2.2
+node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))"   # prints 0.2.3
 ```
 
 ### Python
@@ -41,21 +41,21 @@ node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))" 
 Install from this repository at the release tag. With pip:
 
 ```bash
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.2#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.3#subdirectory=python"
 ```
 
 With uv:
 
 ```bash
-uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.2#subdirectory=python"
+uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.3#subdirectory=python"
 ```
 
 In a `requirements.txt`, or under `dependencies` in a `pyproject.toml`, use the same quoted string. Keep the
-`@v0.2.2` tag: without it, pip installs whatever `main` holds at the time. The MCP client is in
+`@v0.2.3` tag: without it, pip installs whatever `main` holds at the time. The MCP client is in
 `temporalabs_client.mcp`. Check the install:
 
 ```bash
-python -c "import temporalabs_client as t; print(t.__version__, t.API_VERSION)"     # prints 0.2.2 0.2.2
+python -c "import temporalabs_client as t; print(t.__version__, t.API_VERSION)"     # prints 0.2.3 0.2.3
 ```
 
 ## Quick start
@@ -152,6 +152,20 @@ Never edit a `generated/` folder by hand: after a change to `spec/`, run `npm ru
 `python scripts/generate.py` in `python/`. The Python tests import the installed package, so reinstall
 (`pip install .`) after a change under `python/src/`. Sign off every commit (`git commit -s`).
 [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
+
+A live check reads the production API with both clients, with no key that controls anything, and writes nothing. No
+push or pull request runs it: start the `Live check` workflow by hand, or run it from a checkout, after the installs
+above:
+
+```bash
+(cd typescript && npm run build && node --experimental-strip-types --no-warnings scripts/live-check.ts)
+(cd python && . .venv/bin/activate && python scripts/live_check.py)
+```
+
+Either script takes `--origin https://<host>[:<port>]` to check another deployment of the API; any other argument is
+refused before anything is sent. The workflow takes no input and always checks production. The checks are listed in
+`cases/live-check.json`, and the last line of a run names the origin, the client, the commit and the time. It sends no
+real key, so a pass does not show that a valid key is admitted.
 
 ## Security
 
