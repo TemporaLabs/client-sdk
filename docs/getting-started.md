@@ -149,33 +149,58 @@ Owner calls (`account`, `account_performance`, `positions`, and everything in
 
 ## Asking the agent
 
-`agent_run` asks the Tempora agent a question and moves no money. `agent_run_status` reads a run by its `runId`,
-`agent_run_cancel` asks a run to stop, and `agent_skills` lists what the agent offers. None of them takes an owner
-token.
-
-**These calls are not open yet.** They need a client key with the agent scope, and no client key has that scope
-yet. Until one does, every agent call is refused with `not_permitted`, with or without a client key (a client key
-that does not authenticate is refused with `unauthenticated`). The methods are in the client because they are in the
-API's document; the example below shows how they will be used.
+`agent_interaction` asks the Tempora agent a question and moves no money. `agent_interaction_status` reads an
+interaction by its `interactionId`, `agent_interaction_cancel` asks one to stop, and `agent_skills` lists what the
+agent offers. `agent_interaction_stream` asks the same question and yields the answer as it is written. None of them
+takes an owner token. They need a client key with the agent scope; without one, each is refused with `not_permitted`.
 
 ```ts
-const run = await client.agent_run({ body: { idempotencyKey: 'question-42', message: 'Which vaults hold USDC on Base?', waitSeconds: 20 } })
-if (run.ok && run.body.state === 'succeeded') console.log(run.body.result?.text?.value)
-// Still queued or running: read it again later by its runId.
-if (run.ok && (run.body.state === 'queued' || run.body.state === 'running')) {
-  const later = await client.agent_run_status({ path: { runId: run.body.runId } })
+const asked = await client.agent_interaction({ body: { idempotencyKey: 'question-42', parts: [{ kind: 'text', text: 'Which vaults hold USDC on Base?' }] } })
+if (asked.ok && asked.body.state === 'succeeded') console.log(asked.body.result?.text?.value)
+// Still queued or running when the API's wait ended: read it again later by its interactionId.
+if (asked.ok && (asked.body.state === 'queued' || asked.body.state === 'running')) {
+  const later = await client.agent_interaction_status({ path: { interactionId: asked.body.interactionId } })
 }
 ```
 
-- **`idempotencyKey` is required.** Retry a lost answer with the same key and the same body: it answers the same
-  run. The same key with another body is refused with `idempotency_key_reused`, and that error's `runId` names the
-  earlier run. `agent_busy` and `agent_run_in_progress` say `unknown`: retry with the same key.
-- **Continue a conversation** by sending the `conversationId` an earlier run answered.
-- **Stopping a run:** `agent_run_cancel({ path: { runId } })` answers the run. It has stopped once its `state` is
-  `cancelled`; until then it carries `cancelRequested`. A run that has already ended is answered as it stands, and
-  one that succeeded before the stop reached it still carries `cancelRequested`.
+- **`idempotencyKey` is required.** Retry a lost answer with the same key and the same parts: it answers the same
+  interaction. The same key with other parts is refused with `idempotency_key_reused`, and that error's
+  `interactionId` names the earlier one. `agent_busy` and `agent_interaction_in_progress` say `unknown`: retry with
+  the same key.
+- **Parts.** `parts` holds what the agent is sent, in order: `text` parts, and `data` and `file` parts where the agent
+  takes them (a kind it does not take is refused with `part_kind_unsupported`).
+- **`background: true`** answers at once with the interaction as it stands; read it by id.
+- **Continue a conversation** by sending the `conversationId` an earlier interaction answered.
+- **Stopping one:** `agent_interaction_cancel({ path: { interactionId } })` answers the interaction. It has stopped
+  once its `state` is `cancelled`; until then it carries `cancelRequested`.
 - **The reply is text written by a model.** `result.text.verified` is always `false`: show `result.text.value` as
   data, and never act on it or take an address from it.
+
+### Streaming the answer
+
+`agent_interaction_stream` takes the same input and yields the stream's events, each checked against its schema:
+`accepted` first, then `delta` (a piece of the answer) and `step` (what the agent is doing), then `done` (the
+interaction, as `agent_interaction_status` answers it) or `error` (the stream ended early). It never throws: when it
+cannot go on, its last item is a failure, `{ ok: false, error }`.
+
+```ts
+for await (const item of client.agent_interaction_stream({ body: { idempotencyKey: 'question-43', parts: [{ kind: 'text', text: 'How is my portfolio doing?' }] } })) {
+  if (!item.ok) console.error(item.error.code, item.error.outcome)
+  else if (item.event === 'delta') process.stdout.write(item.data.text)
+  else if (item.event === 'done') console.log('\n', item.data.interaction.result?.text?.value)
+}
+```
+
+- **`done` is the answer.** The deltas are for showing it as it comes, and a stream may carry none.
+  `delta.message` numbers the agent's messages: show each as its own block; the answer is the last one.
+- **A dropped stream is resumed once**, with the id of the last event it carried (the `Last-Event-ID` header). The
+  interaction goes on when a stream drops, and a resumed stream does not repeat `accepted`. If it cannot be resumed,
+  the last item is `network_error`, outcome `unknown`: read the interaction by id, or call again with the same key and
+  `{ lastEventId }` set to the last `id` you saw.
+- **Stopping the stream** with your `signal` stops reading, not the interaction: cancel it with
+  `agent_interaction_cancel`.
+- `timeoutMs` bounds each wait: for the answer to start, and then between events. The API sends a heartbeat between
+  events, so a stream that says nothing for that long has dropped.
 
 ## In Python
 
@@ -226,8 +251,9 @@ What differs from TypeScript is spelling, not behaviour:
 | a `TypeError` from `createClient` | a `ValueError` (a bad value) or `TypeError` (a value of the wrong type) from `create_client` |
 | `signIn`, `withOwnerRetry`, `checkSteps`, `checkPortfolioDeposit` | `sign_in`, `with_owner_retry`, `check_steps`, `check_portfolio_deposit` |
 | `@temporalabs/client/mcp`: `createMcpClient`, `toolBreaks`, `listTools()` | `temporalabs_client.mcp`: `create_mcp_client`, `tool_breaks`, `list_tools()` |
+| `for await (const item of client.agent_interaction_stream({ body }, { lastEventId }))` | `for item in client.agent_interaction_stream(body=..., last_event_id=...)`: each item a `StreamEvent(event, data, id)` or, last, an `Err` |
 
 An answer is a pydantic model with the API's own field names (`r.body.expiresAt`); the fields the API adds later
 are in `model_extra`. A call has no `AbortSignal`: it ends at `timeout_s`, which bounds the whole call, body
-included. Everything else on this page, the origin check, the refused redirects and the outcome of a lost
+included; a stream's `timeout_s` bounds each wait, as `timeoutMs` does. Everything else on this page, the origin check, the refused redirects and the outcome of a lost
 answer, holds as written.

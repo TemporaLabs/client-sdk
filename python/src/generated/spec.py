@@ -8,7 +8,7 @@ from typing import Any, Final, Literal
 from . import models
 
 # The API version this client was generated from.
-API_VERSION: Final = '0.2.3'
+API_VERSION: Final = '0.2.4'
 # The header that carries the client key.
 CLIENT_KEY_HEADER: Final = 'Tempora-Client-Key'
 # The codes whose error outcome is always `unknown`: a request may have moved.
@@ -26,32 +26,34 @@ class Operation:
     response: Any
     # One answer type per read, for a call whose answer depends on its {read} path value.
     outputs: dict[str, Any] | None
+    # The type of each server-sent event, by name, for a call that can stream.
+    events: dict[str, Any] | None = None
 
 
 # The error body every non-2xx answer carries.
 ERROR_BODY: Final = models.ErrorBody
 # Every call, by its operationId.
 OPERATIONS: Final[dict[str, Operation]] = {
-    'account': Operation(method='GET', path='/v1/accounts/{product}', auth='owner', response=models.AccountAnswer, outputs=None),
-    'account_performance': Operation(method='GET', path='/v1/accounts/{product}/performance', auth='owner', response=models.AccountPerformanceAnswer, outputs=None),
-    'agent_run': Operation(method='POST', path='/v1/agent/runs', auth='client', response=models.AgentRunAnswer, outputs=None),
-    'agent_run_cancel': Operation(method='POST', path='/v1/agent/runs/{runId}/cancel', auth='client', response=models.AgentRunCancelAnswer, outputs=None),
-    'agent_run_status': Operation(method='GET', path='/v1/agent/runs/{runId}', auth='client', response=models.AgentRunStatusAnswer, outputs=None),
-    'agent_skills': Operation(method='GET', path='/v1/agent/skills', auth='client', response=models.AgentSkillsAnswer, outputs=None),
-    'cancel': Operation(method='POST', path='/v1/requests/{requestId}/cancel', auth='owner', response=models.CancelAnswer, outputs=None),
-    'chains': Operation(method='GET', path='/v1/chains', auth='none', response=models.ChainsAnswer, outputs=None),
-    'deposit': Operation(method='POST', path='/v1/deposits', auth='owner', response=models.DepositAnswer, outputs=None),
-    'positions': Operation(method='GET', path='/v1/positions', auth='owner', response=models.PositionsAnswer, outputs=None),
-    'product': Operation(method='GET', path='/v1/products/{id}', auth='none', response=models.ProductAnswer, outputs=None),
-    'product_read': Operation(method='GET', path='/v1/products/{id}/{read}', auth='none', response=models.ProductReadAnswer, outputs={'tvl': models.ProductReadTvlAnswer, 'market': models.ProductReadMarketAnswer, 'tickers': models.ProductReadTickersAnswer, 'reasoning': models.ProductReadReasoningAnswer, 'nav': models.ProductReadNavAnswer}),
-    'products': Operation(method='GET', path='/v1/products', auth='none', response=models.ProductsAnswer, outputs=None),
-    'products_route': Operation(method='GET', path='/v1/products/route', auth='none', response=models.ProductsRouteAnswer, outputs=None),
-    'quote': Operation(method='POST', path='/v1/quotes', auth='owner', response=models.QuoteAnswer, outputs=None),
-    'sign_in_challenge': Operation(method='POST', path='/v1/sign-in/challenge', auth='client', response=models.SignInChallengeAnswer, outputs=None),
-    'sign_in_verify': Operation(method='POST', path='/v1/sign-in/verify', auth='client', response=models.SignInVerifyAnswer, outputs=None),
-    'sign_out': Operation(method='POST', path='/v1/sign-in/revoke', auth='owner', response=models.SignOutAnswer, outputs=None),
-    'status': Operation(method='GET', path='/v1/requests/{requestId}', auth='owner', response=models.StatusAnswer, outputs=None),
-    'status_lookup': Operation(method='GET', path='/v1/requests', auth='owner', response=models.StatusLookupAnswer, outputs=None),
-    'submit': Operation(method='POST', path='/v1/requests/{requestId}/steps/{stepId}', auth='owner', response=models.SubmitAnswer, outputs=None),
-    'withdraw': Operation(method='POST', path='/v1/withdrawals', auth='owner', response=models.WithdrawAnswer, outputs=None),
+    'account': Operation(method='GET', path='/v1/accounts/{product}', auth='owner', response=models.AccountAnswer, outputs=None, events=None),
+    'account_performance': Operation(method='GET', path='/v1/accounts/{product}/performance', auth='owner', response=models.AccountPerformanceAnswer, outputs=None, events=None),
+    'agent_interaction': Operation(method='POST', path='/v1/agent/interactions', auth='client', response=models.AgentInteractionAnswer, outputs=None, events={'accepted': models.AgentStreamAccepted, 'delta': models.AgentStreamDelta, 'step': models.AgentStreamStep, 'done': models.AgentStreamDone, 'error': models.AgentStreamError}),
+    'agent_interaction_cancel': Operation(method='POST', path='/v1/agent/interactions/{interactionId}/cancel', auth='client', response=models.AgentInteractionCancelAnswer, outputs=None, events=None),
+    'agent_interaction_status': Operation(method='GET', path='/v1/agent/interactions/{interactionId}', auth='client', response=models.AgentInteractionStatusAnswer, outputs=None, events=None),
+    'agent_skills': Operation(method='GET', path='/v1/agent/skills', auth='client', response=models.AgentSkillsAnswer, outputs=None, events=None),
+    'cancel': Operation(method='POST', path='/v1/requests/{requestId}/cancel', auth='owner', response=models.CancelAnswer, outputs=None, events=None),
+    'chains': Operation(method='GET', path='/v1/chains', auth='none', response=models.ChainsAnswer, outputs=None, events=None),
+    'deposit': Operation(method='POST', path='/v1/deposits', auth='owner', response=models.DepositAnswer, outputs=None, events=None),
+    'positions': Operation(method='GET', path='/v1/positions', auth='owner', response=models.PositionsAnswer, outputs=None, events=None),
+    'product': Operation(method='GET', path='/v1/products/{id}', auth='none', response=models.ProductAnswer, outputs=None, events=None),
+    'product_read': Operation(method='GET', path='/v1/products/{id}/{read}', auth='none', response=models.ProductReadAnswer, outputs={'tvl': models.ProductReadTvlAnswer, 'market': models.ProductReadMarketAnswer, 'tickers': models.ProductReadTickersAnswer, 'reasoning': models.ProductReadReasoningAnswer, 'nav': models.ProductReadNavAnswer}, events=None),
+    'products': Operation(method='GET', path='/v1/products', auth='none', response=models.ProductsAnswer, outputs=None, events=None),
+    'products_route': Operation(method='GET', path='/v1/products/route', auth='none', response=models.ProductsRouteAnswer, outputs=None, events=None),
+    'quote': Operation(method='POST', path='/v1/quotes', auth='owner', response=models.QuoteAnswer, outputs=None, events=None),
+    'sign_in_challenge': Operation(method='POST', path='/v1/sign-in/challenge', auth='client', response=models.SignInChallengeAnswer, outputs=None, events=None),
+    'sign_in_verify': Operation(method='POST', path='/v1/sign-in/verify', auth='client', response=models.SignInVerifyAnswer, outputs=None, events=None),
+    'sign_out': Operation(method='POST', path='/v1/sign-in/revoke', auth='owner', response=models.SignOutAnswer, outputs=None, events=None),
+    'status': Operation(method='GET', path='/v1/requests/{requestId}', auth='owner', response=models.StatusAnswer, outputs=None, events=None),
+    'status_lookup': Operation(method='GET', path='/v1/requests', auth='owner', response=models.StatusLookupAnswer, outputs=None, events=None),
+    'submit': Operation(method='POST', path='/v1/requests/{requestId}/steps/{stepId}', auth='owner', response=models.SubmitAnswer, outputs=None, events=None),
+    'withdraw': Operation(method='POST', path='/v1/withdrawals', auth='owner', response=models.WithdrawAnswer, outputs=None, events=None),
 }

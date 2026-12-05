@@ -15,7 +15,7 @@ const BARE_ORIGIN = /^https:\/\/(?:[a-z0-9-]+\.)*[a-z][a-z0-9-]*(?::[1-9][0-9]{0
 const USAGE = 'usage: live-check [--origin https://<host>[:<port>]]'
 const MCP_READS = ['products', 'chains']
 const WRONG_KEY = 'not-a-real-key'
-const NO_SUCH_RUN = '00000000-0000-4000-8000-000000000000'
+const NO_SUCH_INTERACTION = '00000000-0000-4000-8000-000000000000'
 
 export type Check = { name: string; passed: boolean; detail: string }
 type Library = { createClient: typeof createClient; createMcpClient: typeof createMcpClient }
@@ -81,7 +81,7 @@ export async function liveCheck(library: Library, send: typeof fetch = fetch, or
     products,
     product,
     refused('agent_skills, no key', await api.agent_skills({}), NOT_PERMITTED),
-    refused('agent_run_status, no key', await api.agent_run_status({ path: { runId: NO_SUCH_RUN } }), NOT_PERMITTED),
+    refused('agent_interaction_status, no key', await api.agent_interaction_status({ path: { interactionId: NO_SUCH_INTERACTION } }), NOT_PERMITTED),
     refused('agent_skills, wrong key', await wrong.agent_skills({}), UNAUTHENTICATED),
     read('mcp products', await mcp.products({}), (b) => b.products.length > 0),
     read('mcp chains', await mcp.chains({}), (b) => b.chains.length > 0),

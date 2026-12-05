@@ -69,6 +69,7 @@ Some errors come from the client, not the API:
 | `unreadable_answer` | An answer arrived but did not match the API document's schema, or an error body could not be read. The HTTP client keeps the answer's `traceId`, and, on an error status, its `retryAfter`. The MCP client keeps both when the answer is not the endpoint's at all (a gateway's raw 429 or 503, a page instead of JSON), so that wait is kept too. It carries neither when a tool result marked as an error has a body it cannot read. | `unknown` on a write, `failed` on a read | the answer's status |
 | `wrong_origin` | The call's URL would have left `baseUrl`'s origin. Nothing was sent. | `failed` | `0` |
 | `invalid_path_value` | A path value was missing, empty, not a string, `.` or `..`, or could not be written into a URL. Nothing was sent. | `failed` | `0` |
+| `stream_needs_stream_call` | `agent_interaction` was given `stream: true`. That call reads a whole JSON answer; to stream, call `agent_interaction_stream` with the same input. Nothing was sent. | `failed` | `0` |
 | `challenge_refused` | `signIn`'s `check` refused the challenge. Nothing was signed. | `failed` | `0` |
 | `signing_failed` | The owner did not sign the challenge. Nothing was verified. | `failed` | `0` |
 | `unsupported_token_type` | The API issued a token that is not a Bearer token, the only kind the client sends. | `failed` | `0` |
@@ -106,14 +107,16 @@ an `until`, wait until then.
 
 ## Every code in the API document
 
-`invalid_input`, `invalid_wallet_view`, `invalid_nonce`, `unauthenticated`, `wallet_proof_required`,
-`challenge_invalid`, `challenge_other_site`, `signed_by_other_wallet`, `signature_not_owner`,
-`unknown_origin`, `gate_failed`, `not_invited`, `unknown_product`, `not_found`, `no_account`,
-`already_enrolled`, `account_updating`, `agent_run_in_progress`, `idempotency_key_reused`, `transfer_claimed`, `upstream_refused`, `authorization_rejected`,
-`authorization_other_account`, `pays_someone_else`, `transfer_mismatch`, `nothing_to_withdraw`,
-`request_expired`, `rate_limited`, `agent_busy`, `enrolment_check_failed`, `internal_error`, `upstream_in_progress`,
-`upstream_unavailable`, `upstream_unreadable`, `unexpected_answer`, `unknown_agent`, `live_key_missing`,
-`upstream_not_sent`, `reasoning_unreadable`, `upstream_timeout`, `not_permitted`.
+`invalid_input`, `invalid_wallet_view`, `invalid_nonce`, `file_uri_unsupported`, `file_invalid`,
+`data_reserved_key`, `last_event_id_invalid`, `unauthenticated`, `wallet_proof_required`, `challenge_invalid`,
+`challenge_other_site`, `signed_by_other_wallet`, `signature_not_owner`, `unknown_origin`, `not_permitted`,
+`gate_failed`, `not_invited`, `unknown_product`, `not_found`, `no_account`, `already_enrolled`, `account_updating`,
+`agent_interaction_in_progress`, `idempotency_key_reused`, `transfer_claimed`, `upstream_refused`,
+`authorization_rejected`, `authorization_other_account`, `pays_someone_else`, `transfer_mismatch`,
+`nothing_to_withdraw`, `request_expired`, `file_too_large`, `body_too_large`, `text_too_long`,
+`file_type_unsupported`, `part_kind_unsupported`, `rate_limited`, `agent_busy`, `enrolment_check_failed`,
+`internal_error`, `upstream_in_progress`, `upstream_unavailable`, `upstream_unreadable`, `unexpected_answer`,
+`unknown_agent`, `live_key_missing`, `upstream_not_sent`, `reasoning_unreadable`, `upstream_timeout`.
 
 The document does not describe each code or say which calls return it. Three need a note:
 
@@ -122,6 +125,9 @@ The document does not describe each code or say which calls return it. Three nee
   kept).
 - A `not_found` for an `operationId` means none was found just now, not that the withdrawal is gone.
 
-The agent calls (`agent_run`, `agent_run_status`, `agent_skills`) need a client key with the agent scope, and no
-client key has that scope yet, so for now each one is refused with `not_permitted`, with or without a client key (a
-client key that does not authenticate is refused with `unauthenticated`).
+The agent calls (`agent_interaction` and its `_stream` method, `agent_interaction_status`, `agent_interaction_cancel`,
+`agent_skills`) need a client key with the agent scope. Without one, each is refused with `not_permitted` (a client key
+that does not authenticate is refused with `unauthenticated`). A stream that ends early says so in its last item: an
+`error` event (`stream_lost`, `stream_timeout` or `replay_gap`, always outcome `unknown`), or, when the connection
+drops and one resume does not finish it, the client's own `network_error`, outcome `unknown`. Either way, read the
+interaction by its `interactionId` for how it ended.

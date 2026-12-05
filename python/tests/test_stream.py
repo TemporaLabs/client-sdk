@@ -1,0 +1,130 @@
+"""agent_interaction_stream: the shared cases (cases/stream.json), and what only a live stream can show."""
+
+from __future__ import annotations
+
+import json
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from temporalabs_client import Err, create_client
+from temporalabs_client._stream import StreamEvent
+
+CASES = json.loads((Path(__file__).parents[2] / "cases" / "stream.json").read_text(encoding="utf-8"))["cases"]
+BODY = {"parts": [{"kind": "text", "text": "Hello?"}], "idempotencyKey": "k-1"}
+ORIGIN = "https://api.example.com"
+
+
+def pieces(text: str) -> Iterator[bytes]:
+    data = text.encode("utf-8")
+    for at in range(0, len(data), 7):
+        yield data[at : at + 7]
+
+
+def stub(answers: list[dict[str, Any]]) -> tuple[list[httpx.Request], httpx.Client]:
+    seen: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        a = answers[len(seen) - 1]
+        headers = {"content-type": a["contentType"], "x-trace-id": "t-1"}
+        if "retryAfter" in a:
+            headers["retry-after"] = a["retryAfter"]
+        return httpx.Response(a["status"], headers=headers, content=pieces(a["body"]))
+
+    return seen, httpx.Client(transport=httpx.MockTransport(handle))
+
+
+def shown(item: StreamEvent | Err) -> dict[str, Any]:
+    if isinstance(item, StreamEvent):
+        return {"event": item.event, **({"id": item.id} if item.id is not None else {})}
+    failure: dict[str, Any] = {"status": item.status, "code": item.error.code, "outcome": item.error.outcome}
+    if item.retry_after is not None:
+        failure["retryAfter"] = item.retry_after
+    return {"failure": failure}
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
+def test_the_shared_cases(case: dict[str, Any]) -> None:
+    seen, http = stub(case["answers"])
+    client = create_client(ORIGIN, client_key="k", http=http)
+    items = list(client.agent_interaction_stream(body=BODY, last_event_id=case.get("lastEventId")))
+    assert [shown(i) for i in items] == case["items"]
+    assert [r.headers.get("last-event-id") for r in seen] == case["sent"]
+    for r in seen:
+        assert (str(r.url), r.method) == (f"{ORIGIN}/v1/agent/interactions", "POST")
+        assert json.loads(r.content) == {**BODY, "stream": True}
+        assert r.headers["accept"] == "text/event-stream"
+        assert r.headers["content-type"] == "application/json"
+        assert r.headers["tempora-client-key"] == "k"
+
+
+def test_yields_each_events_data_checked() -> None:
+    _, http = stub(CASES[0]["answers"])
+    items = list(create_client(ORIGIN, http=http).agent_interaction_stream(body=BODY))
+    deltas = [i.data.text for i in items if isinstance(i, StreamEvent) and i.event == "delta"]
+    assert "".join(deltas) == "Hello there"
+    last = items[-1]
+    assert isinstance(last, StreamEvent) and last.event == "done"
+    assert last.data.interaction.result.text.value == "Hello there"
+
+
+def test_a_silent_stream_has_dropped_and_is_resumed_after_its_last_id() -> None:
+    seen: list[str | None] = []
+    hold = threading.Event()
+    accepted = json.dumps(
+        {
+            "interactionId": "i-1",
+            "conversationId": "c-1",
+            "clientRef": "r-1",
+            "expiresAt": "2026-12-05T00:00:00Z",
+        }
+    )
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("last-event-id"))
+        first = len(seen) == 1
+
+        def body() -> Iterator[bytes]:
+            yield f"id: i-1.0\nevent: accepted\ndata: {accepted}\n\n".encode()
+            if first:
+                hold.wait(5)  # says nothing more
+                return
+            yield b'event: error\ndata: {"code":"stream_timeout","message":"x","outcome":"unknown"}\n\n'
+
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body())
+
+    client = create_client(ORIGIN, http=httpx.Client(transport=httpx.MockTransport(handle)), timeout_s=0.2)
+    try:
+        items = list(client.agent_interaction_stream(body=BODY))
+    finally:
+        hold.set()
+    assert [i.event if isinstance(i, StreamEvent) else i.error.code for i in items] == ["accepted", "error"]
+    assert seen == [None, "i-1.0"]
+
+
+def test_no_answer_at_all_is_a_network_error_outcome_unknown() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused")
+
+    client = create_client(ORIGIN, http=httpx.Client(transport=httpx.MockTransport(handle)))
+    items = list(client.agent_interaction_stream(body=BODY))
+    assert len(items) == 1 and isinstance(items[0], Err)
+    assert (items[0].status, items[0].error.code, items[0].error.outcome) == (0, "network_error", "unknown")
+
+
+def test_the_whole_call_never_asks_for_a_stream() -> None:
+    sent: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(200, json={})
+
+    client = create_client(ORIGIN, http=httpx.Client(transport=httpx.MockTransport(handle)))
+    r = client.agent_interaction(body={**BODY, "stream": True})
+    assert isinstance(r, Err)
+    assert (r.status, r.error.code, r.error.outcome) == (0, "stream_needs_stream_call", "failed")
+    assert sent == []

@@ -100,10 +100,12 @@ describe('the client', () => {
     expect(await client.cancel({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: false, status: 409, error: { outcome: 'unknown' } })
   })
 
-  it('has exactly one method per operation in the API document', () => {
+  it('has exactly one method per operation in the API document, and a _stream method per call that streams', () => {
     const { client } = make(() => answer(200, {}))
-    expect(Object.keys(client).sort()).toEqual(Object.keys(OPERATIONS).sort())
-    expect(Object.keys(client)).toHaveLength(22)
+    const streams = Object.entries(OPERATIONS).filter(([, op]) => 'events' in op).map(([n]) => `${n}_stream`)
+    expect(streams).toEqual(['agent_interaction_stream'])
+    expect(Object.keys(client).sort()).toEqual([...Object.keys(OPERATIONS), ...streams].sort())
+    expect(Object.keys(client)).toHaveLength(23)
   })
 
   it('takes exactly one lookup key', () => {
