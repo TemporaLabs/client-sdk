@@ -4941,8 +4941,7 @@
         "security": [
           {
             "clientKey": []
-          },
-          {}
+          }
         ],
         "requestBody": {
           "required": true,
@@ -5055,8 +5054,7 @@
         "security": [
           {
             "clientKey": []
-          },
-          {}
+          }
         ],
         "parameters": [
           {
@@ -5123,8 +5121,7 @@
         "security": [
           {
             "clientKey": []
-          },
-          {}
+          }
         ],
         "parameters": [
           {
