@@ -20,7 +20,7 @@ follows one call end to end.
 ## Before you open a pull request
 
 Work with the Node.js version in `typescript/.nvmrc` (26.13.1). The generator and checks run TypeScript directly with
-`--experimental-strip-types`. The `engines` range in `typescript/package.json` (26 or later) is for the published client.
+`--experimental-strip-types`. The `engines` range in `typescript/package.json` (22.12 or later) is for the published client.
 
 `npm run check`, run in `typescript/`, must pass. It runs the source and generation checks, the typecheck, the
 tests (one worker), the public-text scan, the package check, and that each package folder's `LICENSE` and
