@@ -30,7 +30,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
   "pytest==9.2.0",
-  "ruff==0.17.5",
+  "ruff==0.17.6",
   "mypy==2.4.1",
   "pydantic==2.14.4",
   "build==1.6.1",
