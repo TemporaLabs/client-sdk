@@ -193,8 +193,10 @@ const refused = (e: unknown, depth = 0): boolean => {
   return refused(v.cause, depth + 1)
 }
 /** A call that got no answer. A refused connection and the client's timeout say so, so a caller can tell nothing listening from no answer in time. Its outcome follows the method (see `local`) either way. */
-export const noAnswer = (method: string, name: string, cause?: unknown): ApiError => {
-  if (typeof cause === 'object' && cause !== null && (cause as { name?: unknown }).name === 'TimeoutError') return local(method, 'network_error', `The ${name} call got no answer before the timeout.`)
+export const noAnswer = (method: string, name: string, cause?: unknown, caller?: AbortSignal): ApiError => {
+  // A caller's own `AbortSignal.timeout` also rejects with a TimeoutError, which is not the client's timeout.
+  const theirs = caller?.aborted === true && caller.reason === cause
+  if (!theirs && typeof cause === 'object' && cause !== null && (cause as { name?: unknown }).name === 'TimeoutError') return local(method, 'network_error', `The ${name} call got no answer before the timeout.`)
   if (refused(cause)) return local(method, 'network_error', `The ${name} call could not connect: the connection was refused.`)
   return local(method, 'network_error', `The ${name} call got no answer.`)
 }

@@ -209,6 +209,25 @@ describe('createMcpClient', () => {
     expect(await make(rpc(200)).client.products({})).toEqual({ ok: false, status: 200, error: expect.objectContaining({ code: 'unreadable_answer' }), traceId: 't-rpc' })
   })
 
+  it('an unreadable tool error keeps the trace id, and the wait only on an error status', async () => {
+    const result = { content: [{ type: 'text', text: 'not json' }], isError: true }
+    const at = (status: number) => () => new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result }), { status, headers: { 'content-type': 'application/json', 'retry-after': '30', 'x-trace-id': 't-tool' } })
+    expect(await make(at(429)).client.products({})).toEqual({ ok: false, status: 429, error: expect.objectContaining({ code: 'unreadable_answer' }), traceId: 't-tool', retryAfter: 30 })
+    expect(await make(at(200)).client.products({})).toEqual({ ok: false, status: 200, error: expect.objectContaining({ code: 'unreadable_answer' }), traceId: 't-tool' })
+  })
+
+  it("a caller's own timeout is not reported as the client's", async () => {
+    // As a real fetch does: it ends only when the signal it was given aborts, with that signal's reason.
+    const hangs = (async (_: unknown, init: RequestInit) => new Promise<Response>((_ok, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason)))) as unknown as typeof fetch
+    const client = createMcpClient({ url: 'https://mcp.example.com/mcp', fetch: hangs })
+    const mine = await client.products({}, { signal: AbortSignal.timeout(5) })
+    expect(mine).toMatchObject({ ok: false, error: { code: 'network_error', message: 'The products call got no answer.' } })
+    const listed = await client.listTools({ signal: AbortSignal.timeout(5) })
+    expect(listed).toMatchObject({ error: { message: 'The tool list call got no answer.' } })
+    const theirs = createMcpClient({ url: 'https://mcp.example.com/mcp', fetch: hangs, timeoutMs: 5 })
+    expect(await theirs.products({}, { signal: AbortSignal.timeout(60_000) })).toMatchObject({ error: { message: 'The products call got no answer before the timeout.' } })
+  })
+
   it('an unreadable 2xx answer keeps its trace id but never a wait', async () => {
     const { client } = make(() => new Response('<p>ok</p>', { status: 200, headers: { 'content-type': 'text/html', 'retry-after': '30', 'x-trace-id': 't-ok' } }))
     expect(await client.products({})).toEqual({ ok: false, status: 200, error: expect.objectContaining({ code: 'unreadable_answer' }), traceId: 't-ok' })

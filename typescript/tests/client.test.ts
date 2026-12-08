@@ -431,6 +431,15 @@ describe('a fetch that resolves to something that is not a response', () => {
   })
 })
 
+describe("a caller's own timeout", () => {
+  it("is not reported as the client's", async () => {
+    const hangs = (async (_: unknown, init: RequestInit) => new Promise<Response>((_ok, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason)))) as unknown as typeof fetch
+    const client = createClient({ baseUrl: 'https://api.example.com', fetch: hangs })
+    const r = await client.products({}, { signal: AbortSignal.timeout(5) })
+    expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', message: 'The products call got no answer.' } })
+  })
+})
+
 describe('a body that never ends', () => {
   // A given fetch that ignores the abort signal and answers with a body that never closes: the timeout still ends the call.
   const endless = (async () => new Response(new ReadableStream({ start() {} }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof globalThis.fetch
