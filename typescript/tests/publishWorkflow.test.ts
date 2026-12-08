@@ -76,6 +76,17 @@ describe('the publish workflow', () => {
     expect(guarded).toHaveLength(calls.length)
   })
 
+  it('lets no release-tag step, and neither job, be skipped or fail without failing the run', () => {
+    const calling = [...steps(verifyJob), ...all].filter((s) => /node \S*release-tag\.mjs /.test(s))
+    expect(calling).toHaveLength(3)
+    for (const step of calling) expect(step).not.toMatch(/^ {6}(- | {2})(if|continue-on-error):/m)
+    for (const body of [verifyJob, publish]) expect(body).not.toMatch(/^ {4}continue-on-error:/m)
+  })
+
+  it('titles each run with its tag and whether it publishes', () => {
+    expect(workflow).toMatch(/\nrun-name: "publish \$\{\{ inputs\.tag \}\} \(\$\{\{ inputs\.dry_run && 'dry run' \|\| 'real publish' \}\}\)"\n/)
+  })
+
   it('publishes one run at a time and never cancels a publish under way', () => {
     expect(publish).toMatch(/\n {4}concurrency:\n {6}group: npm-publish\n {6}cancel-in-progress: false\n/)
   })

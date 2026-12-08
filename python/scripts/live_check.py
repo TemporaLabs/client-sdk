@@ -39,6 +39,14 @@ class Check:
     detail: str
 
 
+def _opens(origin: str) -> bool:
+    """Whether httpx can read the host, which it cannot for a label that is not valid punycode."""
+    try:
+        return bool(httpx.URL(origin).host)
+    except (httpx.InvalidURL, UnicodeError):
+        return False
+
+
 def origin_from(args: list[str]) -> str:
     """The origin the arguments name: production with no argument, and otherwise exactly
     `--origin <bare origin>`. Anything else raises, so a mistyped argument never becomes a production run."""
@@ -47,7 +55,7 @@ def origin_from(args: list[str]) -> str:
     if len(args) == 2 and args[0] == "--origin":
         found = BARE_ORIGIN.fullmatch(args[1])
         # 443 is the default, which a bare origin leaves out.
-        if found and (found[1] is None or (int(found[1]) <= 65535 and found[1] != "443")):
+        if found and (found[1] is None or (int(found[1]) <= 65535 and found[1] != "443")) and _opens(args[1]):
             return args[1]
     raise ValueError(USAGE)
 
@@ -124,7 +132,7 @@ def summary(checks: list[Check], *, origin: str, client: str, api: str, commit: 
     """The line that says what a run proves: where it went, with which build, and when."""
     passed = sum(c.passed for c in checks)
     return (
-        f"{passed}/{len(checks)} passed against {origin}; client {client} (API {api}), "
+        f"{passed}/{len(checks)} passed against {origin}; client {client} (spec {api}), "
         f"commit {commit}, {at.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"
     )
 

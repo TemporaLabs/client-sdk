@@ -94,7 +94,7 @@ export type Run = { origin: string; client: string; api: string; commit: string;
 export function summary(checks: Check[], run: Run): string {
   const passed = checks.filter((c) => c.passed).length
   const at = run.at.toISOString().replace(/\.\d{3}Z$/, 'Z')
-  return `${passed}/${checks.length} passed against ${run.origin}; client ${run.client} (API ${run.api}), commit ${run.commit}, ${at}`
+  return `${passed}/${checks.length} passed against ${run.origin}; client ${run.client} (spec ${run.api}), commit ${run.commit}, ${at}`
 }
 
 type Built = Library & { API_VERSION: string }

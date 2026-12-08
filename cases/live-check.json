@@ -40,7 +40,8 @@
       " https://api.example.com",
       "https://api.example.com\n",
       "https://api.example.com\\@evil.example.com",
-      "https://api%2eexample.com"
+      "https://api%2eexample.com",
+      "https://xn--a.example.com"
     ]
   }
 }
