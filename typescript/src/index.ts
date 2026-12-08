@@ -74,7 +74,7 @@ function call(opts: ClientOptions, name: string, op: Op) {
     try {
       res = await send(opts, url, op.method, headers, body, o.signal)
     } catch (e) {
-      return { ok: false, status: 0, error: noAnswer(op.method, name, e) } as const
+      return { ok: false, status: 0, error: noAnswer(op.method, name, e, o.signal) } as const
     }
     const traceId = res.headers.get(TRACE_HEADER) ?? undefined
     const json: unknown = await res.json().catch(() => undefined)

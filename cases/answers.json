@@ -2191,6 +2191,6 @@
    {"body":null,"error":null},
    {"body":{"error":{"code":"x","message":"x.","outcome":"failed"},"also":1},"error":{"code":"x","outcome":"failed"}},
    {"body":{"error":{"code":"agent_interaction_in_progress","message":"x.","outcome":"unknown","interactionId":"i-1"}},"error":{"code":"agent_interaction_in_progress","outcome":"unknown"}},
-   {"body":{"error":{"code":"idempotency_key_reused","message":"x.","outcome":"failed","runId":"run-1"}},"error":{"code":"idempotency_key_reused","outcome":"failed"}}
+   {"body":{"error":{"code":"idempotency_key_reused","message":"x.","outcome":"refused","runId":"run-1"}},"error":{"code":"idempotency_key_reused","outcome":"refused"}}
  ]
 }

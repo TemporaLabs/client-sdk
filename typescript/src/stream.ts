@@ -117,7 +117,7 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
         res = await (opts.fetch ?? fetch)(url, { method: op.method, headers, body, redirect: 'error', signal })
       } catch (e) {
         // The interaction may have started: the key repeats it, and `lastEventId` resumes it.
-        return yield { ok: false, status: 0, error: noAnswer(op.method, name, e) }
+        return yield { ok: false, status: 0, error: noAnswer(op.method, name, e, o.signal) }
       } finally {
         clearTimeout(connectTimer)
       }
