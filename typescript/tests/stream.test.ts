@@ -69,6 +69,31 @@ describe('agent_interaction_stream', () => {
     expect(done?.ok && done.event === 'done' && done.data.interaction.result?.text?.value).toBe('Hello there')
   })
 
+  it('a stream whose events keep coming is not cut when it runs past timeoutMs', async () => {
+    const events = cases[0]!.answers[0]!.body.split('\n\n').filter((e) => e !== '')
+    const fetch = (async (_url: string | URL, init?: RequestInit) => {
+      const enc = new TextEncoder()
+      let at = 0
+      // Like the real fetch: the request's signal ends the body as well as the wait for the headers.
+      const body = new ReadableStream<Uint8Array>({
+        async pull(c) {
+          if (at >= events.length) return c.close()
+          await new Promise((r) => setTimeout(r, 40))
+          if (init?.signal?.aborted) return c.error(init.signal.reason)
+          c.enqueue(enc.encode(`${events[at++]}\n\n`))
+        },
+      })
+      return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    }) as unknown as typeof globalThis.fetch
+    const client = createClient({ baseUrl: 'https://api.example.com', fetch, timeoutMs: 100 })
+    const started = Date.now()
+    const items = await collect(client.agent_interaction_stream({ body: BODY }))
+    expect(Date.now() - started).toBeGreaterThan(100)
+    expect(items.every((i) => i.ok)).toBe(true)
+    const last = items.at(-1)
+    expect(last?.ok && last.event).toBe('done')
+  })
+
   it('a stream that says nothing for longer than timeoutMs has dropped, and is resumed after its last id', async () => {
     const seen: (string | undefined)[] = []
     const fetch = (async (_url: string | URL, init?: RequestInit) => {
