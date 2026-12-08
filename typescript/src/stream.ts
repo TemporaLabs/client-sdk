@@ -108,13 +108,18 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
       if (lastId !== undefined) headers['last-event-id'] = lastId
       if (!headersSafe(headers)) return yield { ok: false, status: 0, error: unsentHeader(name) }
       let res: Response
+      // The timeout bounds only the wait for the answer's headers. Once they arrive it is cleared, and the wait between
+      // events is bounded by `readEvents`, so a stream that keeps sending is never cut.
+      const connect = new AbortController()
+      const connectTimer = setTimeout(() => connect.abort(new DOMException('no answer in time', 'TimeoutError')), opts.timeoutMs ?? DEFAULT_IDLE_MS)
       try {
-        const timeout = AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_IDLE_MS)
-        const signal = o.signal ? AbortSignal.any([o.signal, timeout]) : timeout
+        const signal = o.signal ? AbortSignal.any([o.signal, connect.signal]) : connect.signal
         res = await (opts.fetch ?? fetch)(url, { method: op.method, headers, body, redirect: 'error', signal })
       } catch (e) {
         // The interaction may have started: the key repeats it, and `lastEventId` resumes it.
         return yield { ok: false, status: 0, error: noAnswer(op.method, name, e) }
+      } finally {
+        clearTimeout(connectTimer)
       }
       const traceId = res.headers.get(TRACE_HEADER) ?? undefined
       if (!res.ok) {

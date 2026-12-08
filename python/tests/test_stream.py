@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -70,6 +71,27 @@ def test_yields_each_events_data_checked() -> None:
     last = items[-1]
     assert isinstance(last, StreamEvent) and last.event == "done"
     assert last.data.interaction.result.text.value == "Hello there"
+
+
+def test_a_stream_whose_events_keep_coming_is_not_cut_when_it_runs_past_the_timeout() -> None:
+    events = [e for e in CASES[0]["answers"][0]["body"].split("\n\n") if e != ""]
+
+    class Slow(httpx.SyncByteStream):
+        def __iter__(self) -> Iterator[bytes]:
+            for e in events:
+                time.sleep(0.08)
+                yield f"{e}\n\n".encode()
+
+    def handle(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, stream=Slow())
+
+    client = create_client(ORIGIN, http=httpx.Client(transport=httpx.MockTransport(handle)), timeout_s=0.2)
+    started = time.monotonic()
+    items = list(client.agent_interaction_stream(body=BODY))
+    assert time.monotonic() - started > 0.2
+    assert all(isinstance(i, StreamEvent) for i in items)
+    last = items[-1]
+    assert isinstance(last, StreamEvent) and last.event == "done"
 
 
 def test_a_silent_stream_has_dropped_and_is_resumed_after_its_last_id() -> None:

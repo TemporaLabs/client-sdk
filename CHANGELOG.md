@@ -5,6 +5,13 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+### Fixed
+
+- **A stream is no longer cut while events keep coming** (TypeScript). `agent_interaction_stream` put `timeoutMs` on
+  the whole request, so a stream that ran longer than it ended mid-body even though events were arriving. The timeout
+  now bounds only the wait for the answer to start; once it has, a stream is dropped only when it says nothing for
+  `timeoutMs`, and is then resumed as before. The Python client already behaved this way.
+
 ## [v0.2.4] - 2026-12-05
 
 ### Removed
