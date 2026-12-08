@@ -11,6 +11,10 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   the whole request, so a stream that ran longer than it ended mid-body even though events were arriving. The timeout
   now bounds only the wait for the answer to start; once it has, a stream is dropped only when it says nothing for
   `timeoutMs`, and is then resumed as before. The Python client already behaved this way.
+- **The MCP client keeps the trace id on a tool error it cannot read** (both languages), and on an error status the
+  `Retry-After` wait, as it does for any other unreadable answer.
+- **A timeout from your own `signal` is no longer reported as the client's** (TypeScript). The `network_error` message
+  now says only that the call got no answer.
 
 ## [v0.2.4] - 2026-12-05
 

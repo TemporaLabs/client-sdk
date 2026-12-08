@@ -59,6 +59,14 @@ describe('agent_interaction_stream: the shared cases (cases/stream.json)', () =>
 })
 
 describe('agent_interaction_stream', () => {
+  it("does not report the caller's own timeout as the client's", async () => {
+    const hangs = (async (_: unknown, init: RequestInit) => new Promise<Response>((_ok, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason)))) as unknown as typeof fetch
+    const client = createClient({ baseUrl: 'https://api.example.com', fetch: hangs })
+    const items: unknown[] = []
+    for await (const item of client.agent_interaction_stream({ body: BODY }, { signal: AbortSignal.timeout(5) })) items.push(item)
+    expect(items).toMatchObject([{ ok: false, status: 0, error: { code: 'network_error', message: 'The agent_interaction call got no answer.' } }])
+  })
+
   it('yields each event\'s data, checked against its schema', async () => {
     const c = cases[0]!
     const client = createClient({ baseUrl: 'https://api.example.com', fetch: stub(c.answers).fetch })

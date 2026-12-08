@@ -7,6 +7,7 @@ import json
 import math
 import re
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from types import MappingProxyType
 from typing import Any, Final
 
@@ -244,7 +245,7 @@ def _call_tool(
                 status = int(said)
             wait = _seconds(_get(v, "retryAfter"))
             if api is None:
-                return Err(status=status, error=_unreadable(op.method, name))
+                return replace(_unreadable_at(res, _unreadable(op.method, name)), status=status)
             return Err(status=status, error=api, trace_id=api.traceId, retry_after=wait)
         if not res.ok:
             return _unreadable_at(res, _unreadable(op.method, name))
