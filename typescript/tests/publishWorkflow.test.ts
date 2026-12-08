@@ -76,7 +76,7 @@ describe('the publish workflow', () => {
     expect(guarded).toHaveLength(calls.length)
   })
 
-  it('lets no release-tag step, and neither job, be skipped or fail without failing the run', () => {
+  it('lets no release-tag step be skipped, and neither it nor its job fail without failing the run', () => {
     const calling = [...steps(verifyJob), ...all].filter((s) => /node \S*release-tag\.mjs /.test(s))
     expect(calling).toHaveLength(3)
     for (const step of calling) expect(step).not.toMatch(/^ {6}(- | {2})(if|continue-on-error):/m)

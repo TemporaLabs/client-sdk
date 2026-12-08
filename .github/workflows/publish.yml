@@ -31,7 +31,7 @@
 # Every action is pinned to a full commit SHA, with its release in a comment.
 
 name: publish
-# A dispatched run's title states both inputs, so the list of runs shows which one published.
+# A dispatched run's title states both inputs, so the list of runs shows which one asked to publish.
 run-name: "publish ${{ inputs.tag }} (${{ inputs.dry_run && 'dry run' || 'real publish' }})"
 
 on:

@@ -21,8 +21,9 @@ from temporalabs_client import API_VERSION, Err, Ok, __version__, create_client
 from temporalabs_client.mcp import create_mcp_client
 
 ORIGIN = "https://api.temporalabs.com"
-# A bare https origin with a host name: no user, path, query or fragment.
-BARE_ORIGIN = re.compile(r"https://(?:[a-z0-9-]+\.)*[a-z][a-z0-9-]*(?::([1-9][0-9]{0,4}))?")
+# A bare https origin with a host name: no user, path, query or fragment, and no punycode (`xn--`) label.
+# Which of those a URL library accepts differs between runtimes and versions, so none is.
+BARE_ORIGIN = re.compile(r"https://(?:(?!xn--)[a-z0-9-]+\.)*(?!xn--)[a-z][a-z0-9-]*(?::([1-9][0-9]{0,4}))?")
 USAGE = "usage: live_check.py [--origin https://<host>[:<port>]]"
 MCP_READS = ("products", "chains")
 WRONG_KEY = "not-a-real-key"
@@ -39,14 +40,6 @@ class Check:
     detail: str
 
 
-def _opens(origin: str) -> bool:
-    """Whether httpx can read the host, which it cannot for a label that is not valid punycode."""
-    try:
-        return bool(httpx.URL(origin).host)
-    except (httpx.InvalidURL, UnicodeError):
-        return False
-
-
 def origin_from(args: list[str]) -> str:
     """The origin the arguments name: production with no argument, and otherwise exactly
     `--origin <bare origin>`. Anything else raises, so a mistyped argument never becomes a production run."""
@@ -55,7 +48,7 @@ def origin_from(args: list[str]) -> str:
     if len(args) == 2 and args[0] == "--origin":
         found = BARE_ORIGIN.fullmatch(args[1])
         # 443 is the default, which a bare origin leaves out.
-        if found and (found[1] is None or (int(found[1]) <= 65535 and found[1] != "443")) and _opens(args[1]):
+        if found and (found[1] is None or (int(found[1]) <= 65535 and found[1] != "443")):
             return args[1]
     raise ValueError(USAGE)
 
