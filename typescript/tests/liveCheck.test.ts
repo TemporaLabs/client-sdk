@@ -161,7 +161,7 @@ describe('the origin option', () => {
     expect(await run(['--origin', OTHER])).toBe(0)
     expect(seen).toHaveLength(CHECKS.length)
     expect(seen.map((r) => new URL(r.url).origin)).toEqual(CHECKS.map(() => OTHER))
-    expect(lines.at(-1)).toMatch(new RegExp(`^8/8 passed against ${OTHER}; client \\d+\\.\\d+\\.\\d+ \\(API ${API_VERSION}\\), commit [0-9a-f]{40}(-dirty)?, \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$`))
+    expect(lines.at(-1)).toMatch(new RegExp(`^8/8 passed against ${OTHER}; client \\d+\\.\\d+\\.\\d+ \\(spec ${API_VERSION}\\), commit [0-9a-f]{40}(-dirty)?, \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$`))
   })
 
   it('exits 1 when a check fails', async () => {
@@ -184,7 +184,7 @@ describe('the record of a run', () => {
   it('names the count, the origin, the client, the commit and the time', () => {
     const checks = [{ name: 'a', passed: true, detail: '' }, { name: 'b', passed: false, detail: '' }]
     const ran = { origin: 'https://api.example.com', client: '9.9.9', api: '8.8.8', commit: 'abc-dirty', at: new Date('2026-01-02T03:04:05.678Z') }
-    expect(summary(checks, ran)).toBe('1/2 passed against https://api.example.com; client 9.9.9 (API 8.8.8), commit abc-dirty, 2026-01-02T03:04:05Z')
+    expect(summary(checks, ran)).toBe('1/2 passed against https://api.example.com; client 9.9.9 (spec 8.8.8), commit abc-dirty, 2026-01-02T03:04:05Z')
   })
 
   it('is started when the script is run through a linked path, and not when it is imported', () => {
@@ -221,6 +221,10 @@ describe('the live check workflow', () => {
     expect(block('permissions')).toBe('permissions:\n  contents: read')
     expect(code.match(/uses: actions\/checkout@/g)).toHaveLength(2)
     expect(code.match(/persist-credentials: false/g)).toHaveLength(2)
+  })
+
+  it('lets no job or step be skipped or fail without failing the run', () => {
+    expect(code).not.toMatch(/continue-on-error|^\s*(- )?if:/m)
   })
 
   it('runs both clients, with no argument and no input', () => {
