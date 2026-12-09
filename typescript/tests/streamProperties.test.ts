@@ -113,14 +113,19 @@ describe('readEvents, for streams made from a seed', () => {
 
 const STARTED = { interactionId: 'i-1', conversationId: 'c-1', clientRef: 'r-1', expiresAt: '2026-12-05T00:00:00Z' }
 const RESULT = { text: { value: 'ab', verified: false }, data: {} }
-// One interaction, each event with an id of its own, so that a resume can name where it stopped.
+// One interaction as the API streams it: a whole event takes the next id, and a piece of the answer (`delta`) repeats
+// the id before it, because pieces are never replayed.
+const wire = (seq: number, event: string, data: object) => ({ seq, event, text: `id: i-1.${seq}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n` })
 const WIRE = [
-  ['accepted', STARTED],
-  ['delta', { text: 'a', message: 0 }],
-  ['step', { step: 'tool_started', stepId: '0123456789abcdef', label: 'Working é' }],
-  ['delta', { text: 'b', message: 0 }],
-  ['done', { interaction: { ...STARTED, state: 'succeeded', policyRevision: null, result: RESULT } }],
-].map(([event, data], n) => ({ id: `i-1.${n}`, event: event as string, text: `id: i-1.${n}\nevent: ${event as string}\ndata: ${JSON.stringify(data)}\n\n` }))
+  wire(0, 'accepted', STARTED),
+  wire(0, 'delta', { text: 'a', message: 0 }),
+  wire(1, 'step', { step: 'tool_started', stepId: '0123456789abcdef', label: 'Working é' }),
+  wire(1, 'delta', { text: 'b', message: 0 }),
+  wire(2, 'done', { interaction: { ...STARTED, state: 'succeeded', policyRevision: null, result: RESULT } }),
+]
+
+/** What a resume after `seq` sends: `accepted` again under that id, then the whole events after it. */
+const after = (seq: number) => [wire(seq, 'accepted', STARTED), ...WIRE.filter((e) => e.seq > seq && e.event !== 'delta')]
 
 const BODY = { parts: [{ kind: 'text' as const, text: 'Hello?' }], idempotencyKey: 'k-1' }
 
@@ -141,19 +146,21 @@ describe('agent_interaction_stream, for every place a stream can break', () => {
   const bytes = bytesOf(WIRE.map((e) => e.text).join(''))
   const names = WIRE.map((e) => e.event)
 
-  it('resumed after the last id it read, the caller sees each event once; with no id yet, one failure and no resend', async () => {
+  it('resumed after the last id it read, each whole event is seen once and no piece twice; with no id yet, one failure and no resend', async () => {
     for (let end = 0; end <= bytes.length; end++) {
       // The events wholly inside the first `end` bytes.
       let whole = 0
       for (let size = 0; whole < WIRE.length && (size += bytesOf(WIRE[whole]!.text).length) <= end; ) whole++
-      const got = await call((request, lastEventId) => {
-        if (request === 1) return bytes.slice(0, end)
-        // The API opens a resumed stream with `accepted` again, then sends what follows the id.
-        const from = WIRE.findIndex((e) => e.id === lastEventId) + 1
-        return bytesOf([WIRE[0]!, ...WIRE.slice(Math.max(from, 1))].map((e) => e.text).join(''))
-      })
+      const got = await call((request, lastEventId) =>
+        request === 1 ? bytes.slice(0, end) : bytesOf(after(Number(lastEventId?.split('.')[1])).map((e) => e.text).join('')),
+      )
+      const last = WIRE[whole - 1]
       const expected =
-        whole === 0 ? { items: ['network_error'], sent: [undefined] } : whole === WIRE.length ? { items: names, sent: [undefined] } : { items: names, sent: [undefined, WIRE[whole - 1]!.id] }
+        last === undefined
+          ? { items: ['network_error'], sent: [undefined] }
+          : whole === WIRE.length
+            ? { items: names, sent: [undefined] }
+            : { items: [...names.slice(0, whole), ...after(last.seq).slice(1).map((e) => e.event)], sent: [undefined, `i-1.${last.seq}`] }
       expect({ end, ...got }).toEqual({ end, ...expected })
     }
   })

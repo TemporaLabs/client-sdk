@@ -106,19 +106,32 @@ STARTED = {
     "expiresAt": "2026-12-05T00:00:00Z",
 }
 RESULT = {"text": {"value": "ab", "verified": False}, "data": {}}
-# One interaction, each event with an id of its own, so that a resume can name where it stopped.
-EVENTS: list[tuple[str, dict[str, Any]]] = [
-    ("accepted", STARTED),
-    ("delta", {"text": "a", "message": 0}),
-    ("step", {"step": "tool_started", "stepId": "0123456789abcdef", "label": "Working é"}),
-    ("delta", {"text": "b", "message": 0}),
-    ("done", {"interaction": {**STARTED, "state": "succeeded", "policyRevision": None, "result": RESULT}}),
-]
+
+
+def wire(seq: int, event: str, data: dict[str, Any]) -> tuple[int, str, bytes]:
+    text = f"id: i-1.{seq}\nevent: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+    return seq, event, text.encode()
+
+
+# One interaction as the API streams it: a whole event takes the next id, and a piece of the answer (`delta`)
+# repeats the id before it, because pieces are never replayed.
+DONE = {"interaction": {**STARTED, "state": "succeeded", "policyRevision": None, "result": RESULT}}
 WIRE = [
-    f"id: i-1.{n}\nevent: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode()
-    for n, (event, data) in enumerate(EVENTS)
+    wire(0, "accepted", STARTED),
+    wire(0, "delta", {"text": "a", "message": 0}),
+    wire(1, "step", {"step": "tool_started", "stepId": "0123456789abcdef", "label": "Working é"}),
+    wire(1, "delta", {"text": "b", "message": 0}),
+    wire(2, "done", DONE),
 ]
-NAMES = [event for event, _ in EVENTS]
+NAMES = [event for _, event, _ in WIRE]
+
+
+def after(seq: int) -> list[tuple[int, str, bytes]]:
+    """What a resume after `seq` sends: `accepted` again under that id, then the whole events after it."""
+    later = [e for e in WIRE if e[0] > seq and e[1] != "delta"]
+    return [wire(seq, "accepted", STARTED), *later]
+
+
 BODY = {"parts": [{"kind": "text", "text": "Hello?"}], "idempotencyKey": "k-1"}
 
 
@@ -143,26 +156,25 @@ def call(body_for: Callable[[int, str | None], bytes]) -> tuple[list[str], list[
     return items, sent
 
 
-def test_resumed_after_the_last_id_the_caller_sees_each_event_once() -> None:
-    data = b"".join(WIRE)
+def test_resumed_after_the_last_id_each_whole_event_is_seen_once_and_no_piece_twice() -> None:
+    data = b"".join(text for _, _, text in WIRE)
     for end in range(len(data) + 1):
         # The events wholly inside the first `end` bytes.
-        whole = sum(1 for n in range(len(WIRE)) if len(b"".join(WIRE[: n + 1])) <= end)
+        whole = sum(1 for n in range(len(WIRE)) if len(b"".join(t for _, _, t in WIRE[: n + 1])) <= end)
 
         def body_for(request: int, last_event_id: str | None, end: int = end) -> bytes:
             if request == 1:
                 return data[:end]
-            # The API opens a resumed stream with `accepted` again, then sends what follows the id.
             assert last_event_id is not None
-            after = int(last_event_id.rsplit(".", 1)[1]) + 1
-            return b"".join([WIRE[0], *WIRE[max(after, 1) :]])
+            return b"".join(text for _, _, text in after(int(last_event_id.rsplit(".", 1)[1])))
 
         if whole == 0:
             expected: tuple[list[str], list[str | None]] = (["network_error"], [None])
         elif whole == len(WIRE):
             expected = (NAMES, [None])
         else:
-            expected = (NAMES, [None, f"i-1.{whole - 1}"])
+            seq = WIRE[whole - 1][0]
+            expected = ([*NAMES[:whole], *(e for _, e, _ in after(seq)[1:])], [None, f"i-1.{seq}"])
         assert (end, call(body_for)) == (end, expected)
 
 
@@ -173,7 +185,7 @@ def test_whatever_arrives_it_ends_with_one_last_item_and_resumes_at_most_once() 
         def junk(request: int, last_event_id: str | None, r: random.Random = r) -> bytes:
             odd = [b"\n\n", b"data: {\n\n", b"event: delta\ndata: 1\n\n", b"id: x\nevent: done\n", b"\r"]
             parts = [
-                r.choice(WIRE) if r.random() < 0.6 else r.choice([word(r, 12).encode(), *odd])
+                r.choice(WIRE)[2] if r.random() < 0.6 else r.choice([word(r, 12).encode(), *odd])
                 for _ in range(r.randrange(8))
             ]
             everything = b"".join(parts)
