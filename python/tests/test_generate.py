@@ -3,6 +3,7 @@ own: the pattern translation, the formats it checks and the Python names it prin
 
 from __future__ import annotations
 
+import ast
 import copy
 import importlib.util
 import json
@@ -656,3 +657,10 @@ class TestACallThatStreams:
             ),
             "only a POST with a body may stream",
         )
+
+
+class TestNoShapeTakesANameTheModelsModuleImports:
+    def test_the_reserved_names_are_exactly_what_models_py_imports(self) -> None:
+        tree = ast.parse((PACKAGE / "src" / "generated" / "models.py").read_text(encoding="utf-8"))
+        imported = {a.asname or a.name for n in tree.body if isinstance(n, ast.ImportFrom) for a in n.names}
+        assert imported == gen.IMPORTED
