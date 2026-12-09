@@ -383,3 +383,57 @@ describe('check-source and the tool list', () => {
     }
   })
 })
+
+describe('check-source and the API release tag', () => {
+  const scratch = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'client-tag-'))
+    for (const rel of ['spec', 'scripts']) fs.cpSync(path.join(repo, rel), path.join(dir, rel), { recursive: true })
+    return dir
+  }
+  const run = (dir: string) => spawnSync(process.execPath, [path.join(dir, 'scripts', 'check-source.mjs')], { encoding: 'utf8' })
+  const recordTag = (dir: string, line: string) => {
+    const source = path.join(dir, 'spec', 'SOURCE')
+    fs.writeFileSync(source, fs.readFileSync(source, 'utf8').replace(/^api-tag: .*\n/m, line))
+  }
+  const version = /^api-version: (\S+)$/m.exec(fs.readFileSync(path.join(repo, 'spec', 'SOURCE'), 'utf8'))![1]!
+
+  it('passes as recorded, with the tag a release or a pre-release of the recorded version', () => {
+    const dir = scratch()
+    try {
+      expect(run(dir).status).toBe(0)
+      for (const tag of [`v${version}`, `v${version}-alpha`, `v${version}-rc.1`]) {
+        recordTag(dir, `api-tag: ${tag}\n`)
+        expect({ tag, status: run(dir).status }).toEqual({ tag, status: 0 })
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true })
+    }
+  })
+
+  it('fails without a tag', () => {
+    const dir = scratch()
+    try {
+      recordTag(dir, '')
+      const r = run(dir)
+      expect(r.status).toBe(1)
+      expect(r.stderr).toMatch(/spec\/SOURCE has no api-tag/)
+    } finally {
+      fs.rmSync(dir, { recursive: true })
+    }
+  })
+
+  it('fails on a tag that does not name the recorded version', () => {
+    const dir = scratch()
+    try {
+      const [major, minor, patch] = version.split('.').map(Number) as [number, number, number]
+      for (const tag of [`v${major}.${minor}.${patch + 1}-alpha`, `v${major}.${minor}.${patch}0`, `v${version}x`, `${version}`, 'v0.2', 'main', 'latest', `v${version}-`]) {
+        recordTag(dir, `api-tag: ${tag}\n`)
+        const r = run(dir)
+        expect({ tag, status: r.status }).toEqual({ tag, status: 1 })
+        expect(r.stderr).toMatch(/does not name api-version/)
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true })
+    }
+  })
+})

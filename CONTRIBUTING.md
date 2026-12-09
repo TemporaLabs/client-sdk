@@ -6,7 +6,7 @@ Thanks for considering a contribution. These clients are licensed under the Apac
 ## How the clients are made
 
 Most of each client is generated. `spec/openapi.json` is a copy of the Tempora API's own OpenAPI
-document, taken at a release, and `spec/SOURCE` records its API version and sha256.
+document, taken at a release, and `spec/SOURCE` records its API version, release tag and sha256.
 `npm run generate`, run in `typescript/`, writes `typescript/src/generated/` and `typescript/llms.txt` from it, and
 `python scripts/generate.py`, run in `python/`, writes `python/src/generated/`. Never edit those by hand: CI
 regenerates them and fails on any difference.
