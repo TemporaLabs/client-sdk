@@ -868,3 +868,21 @@ class TestEveryWithdrawalRefusalIsItsOwn:
         assert check_portfolio_withdrawal(steps, {**withdraw, **over}) == PortfolioWithdrawalCheck(
             ok=False, step=step, reason=reason
         )
+
+
+class TestTheExpiryBoundsAreExact:
+    """An authorization expiring exactly now has expired; one expiring exactly at the longest lifetime is
+    admitted. Now is a whole number of seconds here, so each bound is met exactly."""
+
+    @pytest.mark.parametrize(
+        ("after_now", "reason"),
+        [
+            (0, "it has expired"),
+            (1, "ok"),
+            (3_600, "ok"),
+            (3_601, "it stays valid for more than 3600 seconds"),
+        ],
+    )
+    def test_the_bound(self, after_now: int, reason: str) -> None:
+        auth = transfer_auth({}, {"expiresAt": NOW // 1_000 + after_now})
+        assert reason_of(check_portfolio_withdrawal([batch(auth)], withdraw)) == reason

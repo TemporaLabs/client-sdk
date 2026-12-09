@@ -391,3 +391,16 @@ describe('every withdrawal refusal is its own', () => {
     expect(checkPortfolioWithdrawal(steps as never, { ...withdraw, ...over } as PortfolioWithdrawalIntent)).toEqual({ ok: false, step, reason })
   })
 })
+
+describe('the expiry bounds are exact', () => {
+  // An authorization expiring exactly now has expired; one expiring exactly at the longest lifetime is admitted. Now is a
+  // whole number of seconds here, so each bound is met exactly.
+  it.each([
+    [0, 'it has expired'],
+    [1, 'ok'],
+    [3_600, 'ok'],
+    [3_601, 'it stays valid for more than 3600 seconds'],
+  ])('%i seconds after now: %s', (afterNow, reason) => {
+    expect(reasonOf(checkPortfolioWithdrawal([batch(transferAuth({}, { expiresAt: NOW / 1_000 + afterNow }))], withdraw))).toBe(reason)
+  })
+})
