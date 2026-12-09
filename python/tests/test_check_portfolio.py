@@ -675,3 +675,196 @@ class TestPortfolioChainsAndAddressesNeverLooserThanTheApi:
         low = USDT_ADDR.lower()
         r = check_portfolio_deposit([send(low, TRANSFER)], {**deposit, "tokenAddress": low})
         assert r == PortfolioDepositCheck(ok=True)
+
+
+def _flip_case(address: str) -> str:
+    """The address with its first letter's case flipped: mixed case with a wrong checksum."""
+    i = next(i for i, ch in enumerate(address) if i > 1 and ch.isalpha())
+    return address[:i] + address[i].swapcase() + address[i + 1 :]
+
+
+def _pending(plan: dict[str, Any]) -> dict[str, Any]:
+    return {"kind": "sign_typed_data", "chainId": CHAIN, "plan": plan}
+
+
+_NOT_THE_FORM = "it is not in the form the provider's withdrawal authorization takes"
+_NOT_A_TOKEN = (
+    "it names an asset that is not a token on eip155:56, "
+    "or an amount that is not a whole number of units above zero"
+)
+_OTHER_TOKEN = "eip155:1/erc20:0x1234567890123456789012345678901234567890"
+
+
+class TestEveryWithdrawalRefusalIsItsOwn:
+    """One input per refusal that no other refusal catches with the same answer: the step and reason."""
+
+    CASES: ClassVar[list[tuple[str, list[dict[str, Any]], dict[str, Any], int | None, str]]] = [
+        (
+            "plan assets an empty object",
+            [_pending({"liquidate": False, "assets": {}}), batch(transfer_auth())],
+            {},
+            0,
+            "its plan cannot be read",
+        ),
+        (
+            "plan asset id unreadable",
+            [
+                _pending({"liquidate": False, "assets": [{"assetId": "x", "amountRaw": "1"}]}),
+                batch(transfer_auth()),
+            ],
+            {},
+            0,
+            "its plan cannot be read",
+        ),
+        (
+            "plan amount a number",
+            [
+                _pending({"liquidate": False, "assets": [{"assetId": USDT, "amountRaw": 1}]}),
+                batch(transfer_auth()),
+            ],
+            {},
+            0,
+            "its plan cannot be read",
+        ),
+        (
+            "plan amount not digits",
+            [
+                _pending({"liquidate": False, "assets": [{"assetId": USDT, "amountRaw": "1.5"}]}),
+                batch(transfer_auth()),
+            ],
+            {},
+            0,
+            "its plan cannot be read",
+        ),
+        ("expiry a fraction", [batch(transfer_auth({}, {"expiresAt": EXPIRES + 0.5}))], {}, 0, _NOT_THE_FORM),
+        ("expiry not finite", [batch(transfer_auth({}, {"expiresAt": math.inf}))], {}, 0, _NOT_THE_FORM),
+        ("expiry not digits", [batch(transfer_auth({}, {"expiresAt": "soon"}))], {}, 0, _NOT_THE_FORM),
+        ("expiry zero", [batch(transfer_auth({}, {"expiresAt": 0}))], {}, 0, _NOT_THE_FORM),
+        (
+            "smart account not an address",
+            [batch(transfer_auth())],
+            {"smartAccount": "0x77"},
+            None,
+            "the smart account is not an address",
+        ),
+        (
+            "chain not served",
+            [batch(transfer_auth())],
+            {"chain": "eip155:999999"},
+            None,
+            'the chain "eip155:999999" is not an EVM chain the API serves',
+        ),
+        (
+            "settlement not an asset id",
+            [batch(transfer_auth())],
+            {"settlementAssetId": "usdt"},
+            None,
+            "the settlement asset is not an asset id",
+        ),
+        ("no steps", [], {}, None, "a withdrawal with no steps has nothing to check"),
+        (
+            "lifetime a string",
+            [batch(transfer_auth())],
+            {"maxLifetimeSeconds": "60"},
+            None,
+            "the longest lifetime is not a finite number of seconds above zero",
+        ),
+        (
+            "step on another chain",
+            [{**batch(transfer_auth()), "chainId": "eip155:1"}],
+            {},
+            0,
+            "the step is on chain eip155:1, not eip155:56",
+        ),
+        (
+            "typed data null",
+            [{**batch(transfer_auth()), "payload": {"typedData": None}}],
+            {},
+            0,
+            _NOT_THE_FORM,
+        ),
+        (
+            "typed data a list of its field names",
+            [
+                {
+                    **batch(transfer_auth()),
+                    "payload": {"typedData": ["domain", "types", "primaryType", "message"]},
+                }
+            ],
+            {},
+            0,
+            _NOT_THE_FORM,
+        ),
+        (
+            "domain chain id a string",
+            [batch(transfer_auth({"domain": {**DOMAIN_1, "chainId": "56"}}))],
+            {},
+            0,
+            "it is for chain 56, not eip155:56",
+        ),
+        (
+            "verifying contract with a wrong checksum",
+            [batch(transfer_auth({"domain": {**DOMAIN_1, "verifyingContract": _flip_case(USDT_ADDR)}}))],
+            {"smartAccount": USDT_ADDR},
+            0,
+            f"it would take funds from {_flip_case(USDT_ADDR)}, not the smart account {USDT_ADDR}",
+        ),
+        (
+            "recipient with a wrong checksum",
+            [batch(transfer_auth({}, {"recipientAccountId": f"eip155:56:{_flip_case(OWNER)}"}))],
+            {},
+            0,
+            f"it would pay eip155:56:{_flip_case(OWNER)}, not the owner {OWNER} on eip155:56",
+        ),
+        ("nonce a number", [batch(transfer_auth({}, {"nonce": 5}))], {}, 0, _NOT_THE_FORM),
+        ("nonce a one-element list", [batch(transfer_auth({}, {"nonce": [NONCE]}))], {}, 0, _NOT_THE_FORM),
+        (
+            "no assets, planned as none",
+            [batch(transfer_auth({}, {"assets": []}))],
+            {},
+            0,
+            "it names no asset",
+        ),
+        ("asset entry a string", [batch(transfer_auth({}, {"assets": ["x"]}))], {}, 0, _NOT_THE_FORM),
+        ("asset entry null", [batch(transfer_auth({}, {"assets": [None]}))], {}, 0, _NOT_THE_FORM),
+        (
+            "asset on another chain, planned",
+            [batch(sale_auth({"assets": [{"assetId": _OTHER_TOKEN, "amountRaw": "400"}]}))],
+            {},
+            0,
+            _NOT_A_TOKEN,
+        ),
+        (
+            "asset amount a number",
+            [batch(transfer_auth({}, {"assets": [{"assetId": USDT, "amountRaw": 5}]}))],
+            {},
+            0,
+            _NOT_A_TOKEN,
+        ),
+        (
+            "asset named twice",
+            [
+                batch(
+                    sale_auth(
+                        {
+                            "assets": [
+                                {"assetId": TOKEN, "amountRaw": "1"},
+                                {"assetId": TOKEN, "amountRaw": "2"},
+                            ]
+                        }
+                    )
+                )
+            ],
+            {},
+            0,
+            "it names the same asset twice",
+        ),
+    ]
+
+    @pytest.mark.parametrize(("name", "steps", "over", "step", "reason"), CASES, ids=[c[0] for c in CASES])
+    def test_refuses_with_its_own_reason(
+        self, name: str, steps: list[dict[str, Any]], over: dict[str, Any], step: int | None, reason: str
+    ) -> None:
+        assert check_portfolio_withdrawal(steps, {**withdraw, **over}) == PortfolioWithdrawalCheck(
+            ok=False, step=step, reason=reason
+        )

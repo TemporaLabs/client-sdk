@@ -345,3 +345,49 @@ describe('portfolio chains and addresses: never looser than the API', () => {
     expect(checkPortfolioDeposit([send(USDT_ADDR.toLowerCase(), TRANSFER)], { ...deposit, tokenAddress: USDT_ADDR.toLowerCase() })).toEqual({ ok: true, pending: [] })
   })
 })
+
+describe('every withdrawal refusal is its own', () => {
+  // One input per refusal that no other refusal catches with the same answer: the step and the reason.
+  const flipCase = (address: string) => {
+    const i = [...address].findIndex((ch, k) => k > 1 && /[a-f]/i.test(ch))
+    const c = address[i]!
+    return address.slice(0, i) + (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()) + address.slice(i + 1)
+  }
+  const pending = (plan: Json) => ({ kind: 'sign_typed_data', chainId: CHAIN, plan })
+  const domain1 = { name: 'Glider Withdrawal Authorization', version: '1', chainId: 56, verifyingContract: SA }
+  const notTheForm = "it is not in the form the provider's withdrawal authorization takes"
+  const notAToken = 'it names an asset that is not a token on eip155:56, or an amount that is not a whole number of units above zero'
+  const otherToken = 'eip155:1/erc20:0x1234567890123456789012345678901234567890'
+  const cases: [string, Json[], Json, number | null, string][] = [
+    ['plan assets an empty object', [pending({ liquidate: false, assets: {} }), batch(transferAuth())], {}, 0, 'its plan cannot be read'],
+    ['plan asset id unreadable', [pending({ liquidate: false, assets: [{ assetId: 'x', amountRaw: '1' }] }), batch(transferAuth())], {}, 0, 'its plan cannot be read'],
+    ['plan amount a number', [pending({ liquidate: false, assets: [{ assetId: USDT, amountRaw: 1 }] }), batch(transferAuth())], {}, 0, 'its plan cannot be read'],
+    ['plan amount not digits', [pending({ liquidate: false, assets: [{ assetId: USDT, amountRaw: '1.5' }] }), batch(transferAuth())], {}, 0, 'its plan cannot be read'],
+    ['expiry a fraction', [batch(transferAuth({}, { expiresAt: EXPIRES + 0.5 }))], {}, 0, notTheForm],
+    ['expiry not finite', [batch(transferAuth({}, { expiresAt: Infinity }))], {}, 0, notTheForm],
+    ['expiry not digits', [batch(transferAuth({}, { expiresAt: 'soon' }))], {}, 0, notTheForm],
+    ['expiry zero', [batch(transferAuth({}, { expiresAt: 0 }))], {}, 0, notTheForm],
+    ['smart account not an address', [batch(transferAuth())], { smartAccount: '0x77' }, null, 'the smart account is not an address'],
+    ['chain not served', [batch(transferAuth())], { chain: 'eip155:999999' }, null, 'the chain "eip155:999999" is not an EVM chain the API serves'],
+    ['settlement not an asset id', [batch(transferAuth())], { settlementAssetId: 'usdt' }, null, 'the settlement asset is not an asset id'],
+    ['no steps', [], {}, null, 'a withdrawal with no steps has nothing to check'],
+    ['lifetime a string', [batch(transferAuth())], { maxLifetimeSeconds: '60' }, null, 'the longest lifetime is not a finite number of seconds above zero'],
+    ['step on another chain', [{ ...batch(transferAuth()), chainId: 'eip155:1' }], {}, 0, 'the step is on chain eip155:1, not eip155:56'],
+    ['typed data null', [{ ...batch(transferAuth()), payload: { typedData: null } }], {}, 0, notTheForm],
+    ['typed data a list of its field names', [{ ...batch(transferAuth()), payload: { typedData: ['domain', 'types', 'primaryType', 'message'] } }], {}, 0, notTheForm],
+    ['domain chain id a string', [batch(transferAuth({ domain: { ...domain1, chainId: '56' } }))], {}, 0, 'it is for chain 56, not eip155:56'],
+    ['verifying contract with a wrong checksum', [batch(transferAuth({ domain: { ...domain1, verifyingContract: flipCase(USDT_ADDR) } }))], { smartAccount: USDT_ADDR }, 0, `it would take funds from ${flipCase(USDT_ADDR)}, not the smart account ${USDT_ADDR}`],
+    ['recipient with a wrong checksum', [batch(transferAuth({}, { recipientAccountId: `eip155:56:${flipCase(OWNER)}` }))], {}, 0, `it would pay eip155:56:${flipCase(OWNER)}, not the owner ${OWNER} on eip155:56`],
+    ['nonce a number', [batch(transferAuth({}, { nonce: 5 }))], {}, 0, notTheForm],
+    ['nonce a one-element list', [batch(transferAuth({}, { nonce: [NONCE] }))], {}, 0, notTheForm],
+    ['no assets, planned as none', [batch(transferAuth({}, { assets: [] }))], {}, 0, 'it names no asset'],
+    ['asset entry a string', [batch(transferAuth({}, { assets: ['x'] }))], {}, 0, notTheForm],
+    ['asset entry null', [batch(transferAuth({}, { assets: [null] }))], {}, 0, notTheForm],
+    ['asset on another chain, planned', [batch(saleAuth({ assets: [{ assetId: otherToken, amountRaw: '400' }] }))], {}, 0, notAToken],
+    ['asset amount a number', [batch(transferAuth({}, { assets: [{ assetId: USDT, amountRaw: 5 }] }))], {}, 0, notAToken],
+    ['asset named twice', [batch(saleAuth({ assets: [{ assetId: TOKEN, amountRaw: '1' }, { assetId: TOKEN, amountRaw: '2' }] }))], {}, 0, 'it names the same asset twice'],
+  ]
+  it.each(cases)('%s', (_name, steps, over, step, reason) => {
+    expect(checkPortfolioWithdrawal(steps as never, { ...withdraw, ...over } as PortfolioWithdrawalIntent)).toEqual({ ok: false, step, reason })
+  })
+})
