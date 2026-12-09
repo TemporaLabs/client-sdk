@@ -5,6 +5,14 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+### Changed
+
+- **A `uri` answer whose host is an internationalised domain name is refused** (both languages): any label in the
+  `xn--` form, or written in Unicode, which a URL parser turns into that form. The two clients, and the URL parsers of
+  different Node.js versions, disagreed on which of these hosts are valid; no API answer holds one, so both clients now
+  refuse them all, and judge every host alike. A host of a scheme whose host is not a domain (`foo://xn--abc`) is
+  unchanged.
+
 ### Fixed
 
 - **A stream is no longer cut while events keep coming** (TypeScript). `agent_interaction_stream` put `timeoutMs` on
