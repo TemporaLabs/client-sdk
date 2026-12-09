@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// spec/SOURCE names the API version spec/openapi.json was copied at and that file's sha256. Fails when the copy no
-// longer matches, so an edited or half-updated copy cannot pass for the API's own.
+// spec/SOURCE names the API version spec/openapi.json was copied at, the API release tag both copies were taken from,
+// and each file's sha256. Fails when a copy no longer matches, so an edited or half-updated copy cannot pass for the
+// API's own.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,6 +18,10 @@ const fail = (why) => {
 }
 if (!want || !/^[0-9a-f]{64}$/.test(want)) fail('spec/SOURCE has no sha256')
 if (!version) fail('spec/SOURCE has no api-version')
+const tag = field('api-tag')
+if (!tag) fail('spec/SOURCE has no api-tag')
+// The tag is the version with a `v` before it, and, for a pre-release, a suffix after a hyphen: `v0.2.4-alpha`.
+if (!new RegExp(`^v${version.replace(/[.]/g, '[.]')}(-[0-9A-Za-z.]+)?$`).test(tag)) fail(`spec/SOURCE says api-tag ${tag}, which does not name api-version ${version}`)
 const have = createHash('sha256').update(spec).digest('hex')
 if (have !== want) fail(`spec/openapi.json is ${have}, spec/SOURCE says ${want}`)
 const info = JSON.parse(spec.toString('utf8')).info
@@ -34,4 +39,4 @@ if (existsSync(toolsFile)) {
 } else if (wantTools) {
   fail('spec/tools.json is missing, and spec/SOURCE records a tools-sha256')
 }
-console.log(`check-source: spec/openapi.json is the API ${version} document, as recorded${existsSync(toolsFile) ? ', with its tool list' : ''}`)
+console.log(`check-source: spec/openapi.json is the API ${version} document from ${tag}, as recorded${existsSync(toolsFile) ? ', with its tool list' : ''}`)
