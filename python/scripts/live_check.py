@@ -21,8 +21,9 @@ from temporalabs_client import API_VERSION, Err, Ok, __version__, create_client
 from temporalabs_client.mcp import create_mcp_client
 
 ORIGIN = "https://api.temporalabs.com"
-# A bare https origin with a host name: no user, path, query or fragment.
-BARE_ORIGIN = re.compile(r"https://(?:[a-z0-9-]+\.)*[a-z][a-z0-9-]*(?::([1-9][0-9]{0,4}))?")
+# A bare https origin with a host name: no user, path, query or fragment, and no punycode (`xn--`) label.
+# Which of those a URL library accepts differs between runtimes and versions, so none is.
+BARE_ORIGIN = re.compile(r"https://(?:(?!xn--)[a-z0-9-]+\.)*(?!xn--)[a-z][a-z0-9-]*(?::([1-9][0-9]{0,4}))?")
 USAGE = "usage: live_check.py [--origin https://<host>[:<port>]]"
 MCP_READS = ("products", "chains")
 WRONG_KEY = "not-a-real-key"
@@ -124,7 +125,7 @@ def summary(checks: list[Check], *, origin: str, client: str, api: str, commit: 
     """The line that says what a run proves: where it went, with which build, and when."""
     passed = sum(c.passed for c in checks)
     return (
-        f"{passed}/{len(checks)} passed against {origin}; client {client} (API {api}), "
+        f"{passed}/{len(checks)} passed against {origin}; client {client} (spec {api}), "
         f"commit {commit}, {at.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"
     )
 

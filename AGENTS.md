@@ -21,7 +21,7 @@ Copy no fact from prose. Read it from its source.
 | Fact | Its source |
 |---|---|
 | Every call, its method, path, auth, inputs and answer shape | `spec/openapi.json`, a copy of the API's own document |
-| Which API version that copy is, and its sha256 | `spec/SOURCE` (checked by `scripts/check-source.mjs`) |
+| Which API version and release tag that copy is, and its sha256 | `spec/SOURCE` (checked by `scripts/check-source.mjs`) |
 | The MCP tools the API publishes | `spec/tools.json`, a copy of the API's tool list, with its sha256 as `tools-sha256` in `spec/SOURCE` |
 | The generated types, answer schemas, `API_VERSION`, `CLIENT_KEY_HEADER`, the always-`unknown` codes | `typescript/src/generated/types.ts` and `typescript/src/generated/spec.ts`, written by `typescript/scripts/generate.ts`; `python/src/generated/models.py`, `spec.py` and `operations.py`, written by `python/scripts/generate.py`; never edited by hand |
 | The list of calls and error codes for readers and LLMs | `typescript/llms.txt`, also generated |
@@ -48,7 +48,8 @@ Each of these fails a check or breaks a caller when ignored.
 1. **Generated, never hand-edited.** `typescript/src/generated/` and `typescript/llms.txt` come from `npm run generate`,
    and `python/src/generated/` from `python scripts/generate.py`. `npm run check:generated` and
    `python scripts/generate.py --check` fail on any difference. See [the pipeline](docs/how-it-is-made.md).
-2. **The API document is a copy, refreshed only at an API release**, with `spec/SOURCE` updated in the
+2. **The API document is a copy, refreshed only at an API release**, taken from that release's tag alone (`api-tag`
+   in `spec/SOURCE`, with the tag and both hashes in the pull request), with `spec/SOURCE` updated in the
    same change (`npm run check:source`), and both packages regenerated from it. A wrong or missing shape is fixed in
    the API, never here.
 3. **The generator fails closed.** A document it does not understand is an error, never a partial client.

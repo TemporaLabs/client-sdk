@@ -9,11 +9,9 @@ into another type. Not part of the public interface.
 
 from __future__ import annotations
 
-import encodings.idna
 import ipaddress
 import math
 import re
-import unicodedata
 from collections.abc import Callable
 from typing import Any, ClassVar
 
@@ -327,47 +325,23 @@ def _host_port_ok(host_port: str, *, special: bool) -> bool:
     return _domain_ok(host)
 
 
-# The characters a URL parser reads as the dot between labels (Unicode UTS 46).
-_LABEL_DOTS = (".", "\u3002", "\uff0e", "\uff61")
-
-
-def _label_text_ok(text: str) -> bool:
-    """Whether a decoded label is text one host label may hold: none of the characters a URL parser reads
-    as a dot, and, once its compatibility forms are folded (fullwidth to ASCII, as the URL parser does), no
-    forbidden host character. A fullwidth solidus would otherwise show a label as a path."""
-    if any(dot in text for dot in _LABEL_DOTS):
-        return False
-    folded = unicodedata.normalize("NFKC", text)
-    return not any(ch in _FORBIDDEN_DOMAIN or ch == "." for ch in folded)
-
-
 def _domain_ok(host: str) -> bool:
     try:
         decoded = _percent_decode(host).decode("utf-8")
     except UnicodeDecodeError:
         return False
-    try:
-        if decoded.isascii():
-            ascii_host = decoded.lower()
-            for label in ascii_host.split("."):
-                if label.startswith("xn--"):
-                    # A punycode label must decode to something, and to text a host may hold: an empty, plain
-                    # ASCII or control-character decoding is refused, as the WHATWG URL parser refuses it, and
-                    # so is one holding a full stop, which the parser would read as two labels.
-                    unicode = label[4:].encode("ascii").decode("punycode")
-                    if unicode == "" or unicode.isascii() or not _label_text_ok(unicode):
-                        return False
-                    encodings.idna.ToASCII(unicode)
-        else:
-            ascii_host = ".".join(
-                label.encode("idna").decode("ascii") if label and not label.isascii() else label.lower()
-                for label in decoded.split(".")
-            )
-    except ValueError:  # UnicodeError is a ValueError
+    # The host is judged as written: one holding a character outside ASCII, or a label in the
+    # internationalised form (`xn--`), is refused. URL parsers map such hosts by different tables and
+    # disagree on which are valid; no API answer holds one, so both clients refuse them all, and neither
+    # maps anything.
+    if not decoded.isascii():
         return False
+    ascii_host = decoded.lower()
     if ascii_host == "" or any(ch in _FORBIDDEN_DOMAIN for ch in ascii_host):
         return False
     labels = ascii_host.split(".")
+    if any(label.startswith("xn--") for label in labels):
+        return False
     last = labels[-2] if labels[-1] == "" and len(labels) > 1 else labels[-1]
     if re.fullmatch(r"[0-9]+|0[xX][0-9a-fA-F]*", last, re.ASCII):
         return _ipv4_ok(labels[:-1] if labels[-1] == "" else labels)

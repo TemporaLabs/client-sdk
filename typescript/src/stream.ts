@@ -61,9 +61,10 @@ export async function* readEvents(body: ReadableStream<Uint8Array>, idleMs: numb
         clearTimeout(timer)
       }
       buffer += chunk.done ? decoder.decode() : decoder.decode(chunk.value, { stream: true })
-      // A line ends at CRLF, LF or CR; a CR at the very end may be the first half of a CRLF still to come.
+      // A line ends at CRLF, LF or CR. A CR at the very end may be the first half of a CRLF still to come, so it waits,
+      // unless the body has ended.
       for (;;) {
-        const m = /\r\n|\n|\r(?!$)/.exec(buffer)
+        const m = (chunk.done ? /\r\n|\n|\r/ : /\r\n|\n|\r(?!$)/).exec(buffer)
         if (!m) break
         const line = buffer.slice(0, m.index)
         buffer = buffer.slice(m.index + m[0].length)
@@ -108,13 +109,18 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
       if (lastId !== undefined) headers['last-event-id'] = lastId
       if (!headersSafe(headers)) return yield { ok: false, status: 0, error: unsentHeader(name) }
       let res: Response
+      // The timeout bounds only the wait for the answer's headers. Once they arrive it is cleared, and the wait between
+      // events is bounded by `readEvents`, so a stream that keeps sending is never cut.
+      const connect = new AbortController()
+      const connectTimer = setTimeout(() => connect.abort(new DOMException('no answer in time', 'TimeoutError')), opts.timeoutMs ?? DEFAULT_IDLE_MS)
       try {
-        const timeout = AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_IDLE_MS)
-        const signal = o.signal ? AbortSignal.any([o.signal, timeout]) : timeout
+        const signal = o.signal ? AbortSignal.any([o.signal, connect.signal]) : connect.signal
         res = await (opts.fetch ?? fetch)(url, { method: op.method, headers, body, redirect: 'error', signal })
       } catch (e) {
         // The interaction may have started: the key repeats it, and `lastEventId` resumes it.
-        return yield { ok: false, status: 0, error: noAnswer(op.method, name, e) }
+        return yield { ok: false, status: 0, error: noAnswer(op.method, name, e, o.signal) }
+      } finally {
+        clearTimeout(connectTimer)
       }
       const traceId = res.headers.get(TRACE_HEADER) ?? undefined
       if (!res.ok) {

@@ -3,6 +3,32 @@
 All notable changes to `@temporalabs/client` and `temporalabs-client` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **A `uri` answer whose host is an internationalised domain name is refused** (both languages). The host is judged
+  as written, before any mapping: a domain host that, percent-decoded, holds a character outside ASCII (`straße.de`,
+  a fullwidth letter, a zero-width joiner) or a label in the `xn--` form is refused. URL parsers map such hosts by
+  different tables, so the two clients, and different Node.js versions, disagreed on which were valid; no API answer
+  holds one, so both clients now refuse them all and judge every host alike. The user name, path and query may still
+  hold any character, and a host of a scheme whose host is not a domain (`foo://xn--abc`) is unchanged.
+
+### Fixed
+
+- **A stream is no longer cut while events keep coming** (TypeScript). `agent_interaction_stream` put `timeoutMs` on
+  the whole request, so a stream that ran longer than it ended mid-body even though events were arriving. The timeout
+  now bounds only the wait for the answer to start; once it has, a stream is dropped only when it says nothing for
+  `timeoutMs`, and is then resumed as before. The Python client already behaved this way.
+- **The MCP client keeps the trace id on a tool error it cannot read** (both languages), and on an error status the
+  `Retry-After` wait, as it does for any other unreadable answer.
+- **A timeout from your own `signal` is no longer reported as the client's** (TypeScript). The `network_error` message
+  now says only that the call got no answer.
+- **A stream's last event is no longer lost when its lines end in a bare CR** (both languages). The reader waited for
+  a line feed that could not come once the body had ended.
+- **A byte order mark at the start of a stream no longer hides its first line** (Python), so the first event keeps its
+  name. The TypeScript client already skipped it.
+
 ## [v0.2.4] - 2026-12-05
 
 ### Removed

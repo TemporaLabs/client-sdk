@@ -10,8 +10,9 @@ import type { createClient } from '../src/index'
 import type { createMcpClient } from '../src/mcp'
 
 export const ORIGIN = 'https://api.temporalabs.com'
-// A bare https origin with a host name: no user, path, query or fragment.
-const BARE_ORIGIN = /^https:\/\/(?:[a-z0-9-]+\.)*[a-z][a-z0-9-]*(?::[1-9][0-9]{0,4})?$/
+// A bare https origin with a host name: no user, path, query or fragment, and no punycode (`xn--`) label. Which of
+// those a URL library accepts differs between runtimes and versions, so none is.
+const BARE_ORIGIN = /^https:\/\/(?:(?!xn--)[a-z0-9-]+\.)*(?!xn--)[a-z][a-z0-9-]*(?::[1-9][0-9]{0,4})?$/
 const USAGE = 'usage: live-check [--origin https://<host>[:<port>]]'
 const MCP_READS = ['products', 'chains']
 const WRONG_KEY = 'not-a-real-key'
@@ -94,7 +95,7 @@ export type Run = { origin: string; client: string; api: string; commit: string;
 export function summary(checks: Check[], run: Run): string {
   const passed = checks.filter((c) => c.passed).length
   const at = run.at.toISOString().replace(/\.\d{3}Z$/, 'Z')
-  return `${passed}/${checks.length} passed against ${run.origin}; client ${run.client} (API ${run.api}), commit ${run.commit}, ${at}`
+  return `${passed}/${checks.length} passed against ${run.origin}; client ${run.client} (spec ${run.api}), commit ${run.commit}, ${at}`
 }
 
 type Built = Library & { API_VERSION: string }

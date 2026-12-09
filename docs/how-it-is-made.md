@@ -13,7 +13,7 @@ between each pair of layers so that no layer can drift from the one before it. I
 spec/openapi.json ─┬─scripts/generate.ts──▶ src/generated/types.ts   (TypeScript types)
 spec/tools.json ───┘                     ├▶ src/generated/spec.ts    (answer schemas and the call table)
    ▲                                     ├▶ src/generated/tools.ts   (the MCP tool list)
-   │ spec/SOURCE (version, sha256s)      └▶ llms.txt                 (the calls and error codes, as text)
+   │ spec/SOURCE (version, tag, sha256s) └▶ llms.txt                 (the calls and error codes, as text)
    │                                                │
    │                 src/ (hand-written: index.ts, mcp.ts and the files they share)
    │                                                │
@@ -28,9 +28,9 @@ spec/tools.json ───┘                     ├▶ src/generated/spec.ts   
 path, method, parameter and answer, with the answer shapes written as JSON Schema. This file is a copy of
 the Tempora API's own document, taken at an API release; `spec/tools.json` is a copy of the MCP tool list
 the same release publishes. The API owns its content; this repository owns
-only the copy. `spec/SOURCE` records the API version and the copy's sha256, and
-`scripts/check-source.mjs` fails when any of them no longer matches, so an edited or half-updated copy cannot
-pass for the API's.
+only the copy. `spec/SOURCE` records the API version, the API release tag both copies were taken from, and each
+copy's sha256, and `scripts/check-source.mjs` fails when any of them no longer matches, so an edited or half-updated
+copy cannot pass for the API's.
 
 **2. The generator: `typescript/scripts/generate.ts`.** It reads the document in two passes.
 
@@ -91,7 +91,7 @@ declaration files are reachable only through those two.
 
 | Check (`npm run ...`) | Fails when |
 |---|---|
-| `check:source` | `spec/openapi.json` or `spec/tools.json` is not the copy `spec/SOURCE` describes |
+| `check:source` | `spec/openapi.json` or `spec/tools.json` is not the copy `spec/SOURCE` describes, or `spec/SOURCE` has no `api-tag` naming its version |
 | `check:generated` | a file in `typescript/src/generated/` or `typescript/llms.txt` differs from what the generator writes from the document: a hand edit, or a document copied in without regenerating |
 | `typecheck` | the hand-written client, the tests or the scripts no longer type-check against the generated types |
 | `test` | behaviour changed: `typescript/tests/generate.test.ts` covers the document, the fail-closed cases, the printed types and the checks themselves; `typescript/tests/client.test.ts` covers requests, credentials, outcomes and answer checks; `typescript/tests/mcp.test.ts` the MCP client; `typescript/tests/signIn.test.ts`, `typescript/tests/check.test.ts` and `typescript/tests/checkPortfolio.test.ts` the sign-in and the checks before signing; `typescript/tests/evm.test.ts` the served chains, the EIP-55 check and Keccak-256; `typescript/tests/answers.test.ts` the verdicts in `cases/answers.json`; `typescript/tests/scan.test.ts` the public-text scanner |
@@ -137,9 +137,9 @@ allows null. `spec.py` holds `API_VERSION`, `CLIENT_KEY_HEADER`, `UNKNOWN_CODES`
 from each JSON Schema. Each keyword's check in `_schema.py` does what that validator does: a value is never
 coerced from one JSON type to another; an integer is a whole number within JavaScript's safe range; a pattern is
 the JavaScript regular expression, translated so that `$`, `.`, `\d`, `\w` and `\s` mean what they mean in
-JavaScript; `uri` is what a WHATWG URL parser accepts, and a host whose `xn--` label does not decode is refused (the
-TypeScript client checks that itself in `typescript/src/internal.ts`, because Node 26's URL parser accepts such a host
-where earlier versions refuse it); `date-time` is RFC 3339 with seconds; `anyOf` takes the
+JavaScript; `uri` is what a WHATWG URL parser accepts, except that a domain host is judged as written and refused when,
+percent-decoded, it holds a character outside ASCII or an `xn--` label (the TypeScript client checks that itself in
+`typescript/src/internal.ts`, because URL parsers map such hosts by different tables); `date-time` is RFC 3339 with seconds; `anyOf` takes the
 first branch that fits and `oneOf` exactly one; an `enum` or `const` matches only a value of the same JSON type.
 
 **The client: `python/src/`.** `client.py` (`create_client`), `mcp.py` and `mcp_client.py` (`create_mcp_client`,
@@ -163,7 +163,7 @@ named shape, call or read the file does not cover, so a new shape in the documen
 
 | You want to | Change | Then |
 |---|---|---|
-| take a newer API | `spec/openapi.json` and `spec/SOURCE`, from the API's release | `npm run generate` and `python scripts/generate.py`, commit the generated files with them, and cover any new shape in `cases/answers.json` |
+| take a newer API | `spec/openapi.json`, `spec/tools.json` and `spec/SOURCE` (its `api-tag` the release tag), with both copies taken from that tag alone; the pull request states the tag and both hashes | `npm run generate` and `python scripts/generate.py`, commit the generated files with them, and cover any new shape in `cases/answers.json` |
 | support a schema keyword the generators reject | `typescript/scripts/generate.ts` and `python/scripts/generate.py` (with `python/src/_schema.py`), with a test in each | regenerate both, and add cases to `cases/answers.json` |
 | change what a call does on the wire | `typescript/src/index.ts` or `typescript/src/internal.ts` (and `typescript/src/mcpClient.ts` for the MCP endpoint), with a test in `typescript/tests/client.test.ts` or `typescript/tests/mcp.test.ts`; the same in `python/src/client.py`, `python/src/_internal.py` or `python/src/mcp_client.py`, with a test in `python/tests/` | update the usage doc the change makes wrong |
 | fix a wrong answer shape | nothing here: it is fixed in the API, then taken as a newer copy | |
