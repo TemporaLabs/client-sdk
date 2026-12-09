@@ -129,7 +129,7 @@ print([p.id for p in r.body.products] if isinstance(r, Ok) else (r.error.code, r
 
 | Folder | Holds |
 |---|---|
-| `spec/` | The API document and tool list, and `spec/SOURCE`, their API version and sha256 |
+| `spec/` | The API document and tool list, and `spec/SOURCE`, their API version, release tag and sha256 |
 | `typescript/` | The npm package: its generator, hand-written client, tests and build |
 | `python/` | The Python package: its generator, hand-written client and tests |
 | `cases/` | Test fixtures both packages read |
