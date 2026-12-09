@@ -41,94 +41,63 @@ const validator = (schema: unknown): z.ZodType => {
   return v
 }
 
-// The URL parser of a runtime is not one parser: Node 26's accepts a host with a punycode label that cannot be decoded
-// (`xn--abc`), which Node 22 and 24 and the Python client refuse. So the `uri` answers get this check on top of zod's:
-// each `xn--` label must decode (RFC 3492) to text the URL parser accepts and writes as an `xn--` host again.
-// The Punycode parameter values, named as in RFC 3492 section 5.
-const PUNY_BASE = 36
-const PUNY_TMIN = 1
-const PUNY_TMAX = 26
-const PUNY_SKEW = 38
-const PUNY_DAMP = 700
-const PUNY_INITIAL_BIAS = 72
-const PUNY_INITIAL_N = 128
-const PUNY_MAXINT = 0x7fffffff
-const punyAdapt = (delta: number, points: number, first: boolean): number => {
-  let d = first ? Math.floor(delta / PUNY_DAMP) : delta >> 1
-  d += Math.floor(d / points)
-  let k = 0
-  for (; d > ((PUNY_BASE - PUNY_TMIN) * PUNY_TMAX) >> 1; k += PUNY_BASE) d = Math.floor(d / (PUNY_BASE - PUNY_TMIN))
-  return k + Math.floor(((PUNY_BASE - PUNY_TMIN + 1) * d) / (d + PUNY_SKEW))
-}
-// A host from the URL parser is lower case ASCII, so a digit is 0-9 (26-35) or a-z (0-25); anything else is not one.
-const punyDigit = (c: number): number => {
-  if (c >= 0x30 && c <= 0x39) return c - 0x30 + 26
-  if (c >= 0x61 && c <= 0x7a) return c - 0x61
-  return PUNY_BASE
-}
-// The threshold t of RFC 3492 section 6.2: k - bias, clamped to [tmin, tmax].
-const punyThreshold = (k: number, bias: number): number => {
-  if (k <= bias) return PUNY_TMIN
-  if (k >= bias + PUNY_TMAX) return PUNY_TMAX
-  return k - bias
-}
-/** Decodes the part of an `xn--` label after the prefix (RFC 3492 section 6.2, except that a delimiter at the start is
- * consumed, as Python's codec and the URL parser do), or null when it is not valid Punycode. Exported for its tests only. */
-export const punyDecode = (input: string): string | null => {
-  const out: number[] = []
-  const basic = input.lastIndexOf('-')
-  for (let j = 0; j < Math.max(basic, 0); j++) out.push(input.charCodeAt(j))
-  let n = PUNY_INITIAL_N
-  let i = 0
-  let bias = PUNY_INITIAL_BIAS
-  for (let at = basic >= 0 ? basic + 1 : 0; at < input.length; ) {
-    const before = i
-    let weight = 1
-    for (let k = PUNY_BASE; ; k += PUNY_BASE) {
-      if (at >= input.length) return null
-      const digit = punyDigit(input.charCodeAt(at++))
-      if (digit >= PUNY_BASE) return null
-      i += digit * weight
-      if (i > PUNY_MAXINT) return null
-      const t = punyThreshold(k, bias)
-      if (digit < t) break
-      weight *= PUNY_BASE - t
-    }
-    bias = punyAdapt(i - before, out.length + 1, before === 0)
-    n += Math.floor(i / (out.length + 1))
-    i %= out.length + 1
-    out.splice(i++, 0, n)
-  }
-  // fromCodePoint throws on a point above U+10FFFF, and `check` reads a throw as a refusal.
-  return out.length === 0 ? null : String.fromCodePoint(...out)
-}
+// A domain host is judged as the answer wrote it, before any URL parser maps it: it is refused when, once
+// percent-decoded, it holds a character outside ASCII or a label in the internationalised form (`xn--`). URL parsers
+// and the Python client map such hosts by different tables and disagree on which are valid; no API answer holds one,
+// so both clients refuse them all, and neither maps anything. The host is found as the Python client finds it.
 // The schemes whose host the URL parser treats as a domain; the host of any other is opaque and is not read as one.
-const DOMAIN_SCHEMES = ['http:', 'https:', 'ws:', 'wss:', 'ftp:', 'file:']
-const punycodeHostOk = (value: string): boolean => {
+const DOMAIN_SCHEMES = new Set(['http', 'https', 'ws', 'wss', 'ftp', 'file'])
+const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/
+/** The host as written in a URL the URL parser has accepted, or undefined when it has none to judge: a scheme that is
+ * not a domain one, an empty or drive-letter file host, or a bracketed IPv6 address. */
+const writtenHost = (value: string): string | undefined => {
+  // As a URL parser reads it: no leading or trailing control characters or spaces, and no tab or line break.
+  const s = value.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/[\t\n\r]/g, '')
+  const m = SCHEME.exec(s)
+  if (!m) return undefined
+  const scheme = m[0].slice(0, -1).toLowerCase()
+  if (!DOMAIN_SCHEMES.has(scheme)) return undefined
+  const rest = s.slice(m[0].length)
   let host: string
-  try {
-    const url = new URL(value)
-    if (!DOMAIN_SCHEMES.includes(url.protocol)) return true
-    host = url.hostname
-  } catch {
-    return true
+  if (scheme === 'file') {
+    const r = rest.replace(/\\/g, '/')
+    if (!r.startsWith('//')) return undefined
+    host = r.slice(2).split(/[/?#]/)[0]!
+    if (host === '' || /^[A-Za-z][:|]$/.test(host)) return undefined
+  } else {
+    const authority = rest.replace(/^[/\\]+/, '').split(/[/\\?#]/)[0]!
+    const hostPort = authority.slice(authority.lastIndexOf('@') + 1)
+    host = hostPort.split(':')[0]!
   }
-  return host.split('.').every((label) => {
-    if (!label.startsWith('xn--')) return true
-    const text = punyDecode(label.slice(4))
-    if (text === null) return false
-    try {
-      // One label in, one label out: decoded text holding a full stop would re-parse as two labels.
-      const host = new URL(`https://${text}`).hostname
-      return host.startsWith('xn--') && !host.includes('.')
-    } catch {
-      return false
-    }
-  })
+  return host.startsWith('[') ? undefined : host
+}
+// Percent-decodes `host` to its bytes and reads them as UTF-8; undefined when they are not UTF-8.
+const percentDecoded = (host: string): string | undefined => {
+  const bytes: number[] = []
+  const raw = new TextEncoder().encode(host)
+  for (let i = 0; i < raw.length; i++) {
+    const hex = raw[i] === 0x25 && i + 2 < raw.length ? String.fromCharCode(raw[i + 1]!, raw[i + 2]!) : ''
+    if (/^[0-9a-fA-F]{2}$/.test(hex)) {
+      bytes.push(parseInt(hex, 16))
+      i += 2
+    } else bytes.push(raw[i]!)
+  }
+  try {
+    // ignoreBOM keeps a leading byte order mark in the text, as Python's decoder does; dropped, it would hide a host's first character.
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(new Uint8Array(bytes))
+  } catch {
+    return undefined
+  }
+}
+const hostOk = (value: string): boolean => {
+  const host = writtenHost(value)
+  if (host === undefined) return true
+  const text = percentDecoded(host)
+  return text !== undefined && /^[\x00-\x7f]*$/.test(text) && !text.toLowerCase().split('.').some((label) => label.startsWith('xn--'))
 }
 type Node = Record<string, unknown>
 const isNode = (v: unknown): v is Node => typeof v === 'object' && v !== null && !Array.isArray(v)
-/** Whether every `uri` string in `data` that `schema` places has a host `punycodeHostOk` accepts. It only narrows what zod accepted. A union passes when a branch the data fits does.
+/** Whether every `uri` string in `data` that `schema` places has a host `hostOk` accepts. It only narrows what zod accepted. A union passes when a branch the data fits does.
  * Each schema node and value is judged once per check: branches of a union that overlap reach the same nodes again, and without the memo that work doubles with every level of nesting. */
 const uriHostsOk = (schema: unknown, data: unknown, seen: Map<unknown, Map<unknown, boolean>> = new Map()): boolean => {
   if (!isNode(schema)) return true
@@ -148,7 +117,7 @@ const walk = (schema: Node, data: unknown, seen: Map<unknown, Map<unknown, boole
     if (Array.isArray(branches) && !branches.some((b) => validator(b).safeParse(data).success && uriHostsOk(b, data, seen))) return false
   }
   if (Array.isArray(schema.allOf) && !schema.allOf.every((b) => uriHostsOk(b, data, seen))) return false
-  if (typeof data === 'string') return schema.format !== 'uri' || punycodeHostOk(data)
+  if (typeof data === 'string') return schema.format !== 'uri' || hostOk(data)
   if (Array.isArray(data)) return !isNode(schema.items) || data.every((d) => uriHostsOk(schema.items, d, seen))
   if (isNode(data)) {
     const props = isNode(schema.properties) ? schema.properties : {}
