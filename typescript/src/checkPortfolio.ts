@@ -157,34 +157,147 @@ function fractionOf(a: PortfolioWithdrawalIntent['amount']): { num: bigint; den:
   return num === 0n || num > den ? null : { num, den }
 }
 
+const NOT_THE_FORM = "it is not in the form the provider's withdrawal authorization takes"
+/** What the intent fixes for every batch, read once before any step. */
+type Terms = { ref: string; settlement: string; fraction: { num: bigint; den: bigint }; nowS: number; lifetimeS: number }
+/** A signed batch that passed its checks: its kind, its expiry and what it moves. */
+type Batch = { shape: 'transfer' | 'sale'; expiry: number; signed: Amounts }
+
+/** The intent's terms, or the reason the whole withdrawal is refused. */
+function withdrawalTerms(steps: readonly PortfolioStepToCheck[], intent: PortfolioWithdrawalIntent): Terms | string {
+  if (!isAddress(intent.owner)) return 'the owner is not an address'
+  if (!isAddress(intent.smartAccount)) return 'the smart account is not an address'
+  const ref = servedChain(intent.chain)
+  if (!ref) return `the chain ${JSON.stringify(intent.chain)} is not an EVM chain the API serves`
+  const settlement = assetKey(intent.settlementAssetId)
+  if (!settlement) return 'the settlement asset is not an asset id'
+  const fraction = fractionOf(intent.amount)
+  if (!fraction) return 'the fraction asked for is not a decimal above 0 and at most 1'
+  if (steps.length === 0) return 'a withdrawal with no steps has nothing to check'
+  // Every comparison with NaN is false, so a clock or a lifetime that is not a finite number would admit any expiry.
+  if (typeof intent.now !== 'number' || !Number.isFinite(intent.now)) return 'now is not a finite number of milliseconds'
+  const lifetimeS = intent.maxLifetimeSeconds ?? DEFAULT_LIFETIME_S
+  if (typeof lifetimeS !== 'number' || !Number.isFinite(lifetimeS) || lifetimeS <= 0) return 'the longest lifetime is not a finite number of seconds above zero'
+  return { ref, settlement, fraction, nowS: intent.now / MS_PER_S, lifetimeS }
+}
+
+/**
+ * A batch's typed data: its form, who it debits and pays, for which portfolio, and when it expires; then what it moves.
+ * The batch, or the reason it is refused.
+ */
+function checkAuthorization(s: PortfolioStepToCheck, terms: Terms, intent: PortfolioWithdrawalIntent): Batch | string {
+  const { ref } = terms
+  const payload = payloadOf(s.payload, 'sign_typed_data')
+  if (!payload) return `its payload is not an object of only ${PAYLOAD_FIELDS.sign_typed_data.join(', ')}`
+  // Exactly the four EIP-712 fields: anything else beside them would reach the wallet unread.
+  if (!isRecord(payload.typedData) || !keysAre(payload.typedData, TYPED_DATA_FIELDS)) return NOT_THE_FORM
+  const a = payload.typedData as { domain?: Record<string, unknown>; types?: Record<string, unknown>; primaryType?: unknown; message?: Record<string, unknown> }
+  const domain = a.domain ?? {}
+  const types = a.types ?? {}
+  const m = a.message ?? {}
+  const sale = m['liquidate'] === true
+  const shape = sale ? 'sale' : 'transfer'
+
+  if (a.primaryType !== 'Withdrawal' || domain['name'] !== DOMAIN_NAME || domain['version'] !== (sale ? '2' : '1')) return NOT_THE_FORM
+  if (!keysAre(domain, DOMAIN_FIELDS.map((f) => f[0]))) return NOT_THE_FORM
+  if (Object.keys(types).some((t) => t !== 'Withdrawal' && t !== 'WithdrawalAsset' && t !== 'EIP712Domain')) return NOT_THE_FORM
+  // A domain type, if present, replaces the one the signature uses: the standard four, in EIP-712's order.
+  if (types['EIP712Domain'] !== undefined && !fieldsAre(types['EIP712Domain'], DOMAIN_FIELDS)) return NOT_THE_FORM
+  if (!fieldsAre(types['Withdrawal'], FIELDS[shape]) || !fieldsAre(types['WithdrawalAsset'], ASSET_FIELDS)) return NOT_THE_FORM
+  if (!keysAre(m, FIELDS[shape].map((f) => f[0]))) return NOT_THE_FORM
+
+  if (typeof domain['chainId'] !== 'number' || String(domain['chainId']) !== ref) return `it is for chain ${String(domain['chainId'])}, not ${intent.chain}`
+  if (typeof domain['verifyingContract'] !== 'string' || !isAddress(domain['verifyingContract']) || !same(domain['verifyingContract'], intent.smartAccount)) {
+    return `it would take funds from ${String(domain['verifyingContract'])}, not the smart account ${intent.smartAccount}`
+  }
+  if (m['portfolioId'] !== intent.portfolioId) return 'it is for another portfolio'
+  const to = typeof m['recipientAccountId'] === 'string' ? ACCOUNT.exec(m['recipientAccountId']) : null
+  if (!to || to[1] !== ref || !isAddress(to[2]) || !same(to[2]!, intent.owner)) return `it would pay ${String(m['recipientAccountId'])}, not the owner ${intent.owner} on ${intent.chain}`
+  if (sale && assetKey(m['settlementAssetId']) !== terms.settlement) return `it settles in ${String(m['settlementAssetId'])}, not ${intent.settlementAssetId}`
+  if (typeof m['nonce'] !== 'string' || !BYTES32.test(m['nonce'])) return NOT_THE_FORM
+
+  const raw = m['expiresAt']
+  const expiry = typeof raw === 'number' ? raw : typeof raw === 'string' && DIGITS.test(raw) ? Number(raw) : NaN
+  if (!Number.isSafeInteger(expiry) || expiry <= 0) return NOT_THE_FORM
+  if (expiry <= terms.nowS) return 'it has expired'
+  if (expiry > terms.nowS + terms.lifetimeS) return `it stays valid for more than ${terms.lifetimeS} seconds`
+
+  const signed = signedAssets(m, sale, terms, intent)
+  if (typeof signed === 'string') return signed
+  // The API's own plan for this batch: what it asked the provider for. The signed batch must be exactly that, both ways:
+  // every planned asset signed at its amount, every signed asset planned, and no asset planned twice. A batch with no
+  // plan is refused (the API attaches one to every batch; without it only the holdings bound would be left).
+  const plan = readPlan(s.plan)
+  const matches =
+    isRecord(s.plan) &&
+    s.plan.liquidate === sale &&
+    plan !== null &&
+    plan.size === signed.size &&
+    [...plan].every(([k, p]) => signed.get(k)?.amount === p.amount) &&
+    [...signed.keys()].every((k) => plan.has(k))
+  if (!matches) return "it is not the plan the API attached to this step: another kind, another amount, an asset added or left out, or one named twice"
+  return { shape, expiry, signed }
+}
+
+/**
+ * What a batch moves: each asset once, a token on the portfolio's chain, a whole amount above zero, and only the
+ * settlement asset unless it is a sale. The amounts, or the reason the batch is refused.
+ */
+function signedAssets(m: Record<string, unknown>, sale: boolean, terms: Terms, intent: PortfolioWithdrawalIntent): Amounts | string {
+  const assets = Array.isArray(m['assets']) ? (m['assets'] as unknown[]) : []
+  if (assets.length === 0) return 'it names no asset'
+  const signed: Amounts = new Map()
+  for (const x of assets) {
+    if (x === null || typeof x !== 'object') return NOT_THE_FORM
+    const e = x as { assetId?: unknown; amountRaw?: unknown }
+    const key = assetKey(e.assetId)
+    if (!key || terms.ref !== key.split(/[:/]/)[1] || typeof e.amountRaw !== 'string' || !RAW_POSITIVE.test(e.amountRaw)) {
+      return `it names an asset that is not a token on ${intent.chain}, or an amount that is not a whole number of units above zero`
+    }
+    if (!keysAre(e, ASSET_FIELDS.map((f) => f[0]))) return NOT_THE_FORM
+    if (signed.has(key)) return 'it names the same asset twice'
+    if (!sale && key !== terms.settlement) return 'it would move a holding other than the settlement asset without selling it'
+    signed.set(key, { assetId: e.assetId as string, amount: BigInt(e.amountRaw) })
+  }
+  return signed
+}
+
+/**
+ * Each asset's total over every batch, against what the caller says the smart account holds. The totals, or the reason
+ * the whole withdrawal is refused.
+ */
+function checkBound(totals: Amounts, intent: PortfolioWithdrawalIntent, terms: Terms): { assetId: string; amount: string; held: string }[] | string {
+  const held = new Map<string, bigint>()
+  for (const [id, raw] of Object.entries(intent.holdings)) {
+    const k = assetKey(id)
+    if (k && DIGITS.test(raw)) held.set(k, BigInt(raw))
+  }
+  const out: { assetId: string; amount: string; held: string }[] = []
+  for (const [k, t] of totals) {
+    const h = held.get(k) ?? 0n
+    if (h === 0n) return `the withdrawal names ${t.assetId}, which the smart account does not hold`
+    const allowed = (h * terms.fraction.num) / terms.fraction.den
+    if (t.amount > allowed) return `the withdrawal asks for ${t.amount} units of ${t.assetId}, more than ${intent.amount.kind === 'all' ? 'the account holds' : 'the fraction asked of what it holds'} (${allowed} of ${h})`
+    out.push({ assetId: t.assetId, amount: t.amount.toString(), held: h.toString() })
+  }
+  return out
+}
+
 /** Every step of a portfolio withdrawal, together: each batch's authorization, then the totals against the holdings. */
 export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[], intent: PortfolioWithdrawalIntent): PortfolioWithdrawalCheck {
   const whole = (reason: string) => ({ ok: false as const, step: null, reason })
-  if (!isAddress(intent.owner)) return whole('the owner is not an address')
-  if (!isAddress(intent.smartAccount)) return whole('the smart account is not an address')
-  const ref = servedChain(intent.chain)
-  if (!ref) return whole(`the chain ${JSON.stringify(intent.chain)} is not an EVM chain the API serves`)
-  const settlement = assetKey(intent.settlementAssetId)
-  if (!settlement) return whole('the settlement asset is not an asset id')
-  const fraction = fractionOf(intent.amount)
-  if (!fraction) return whole('the fraction asked for is not a decimal above 0 and at most 1')
-  if (steps.length === 0) return whole('a withdrawal with no steps has nothing to check')
-  // Every comparison with NaN is false, so a clock or a lifetime that is not a finite number would admit any expiry.
-  if (typeof intent.now !== 'number' || !Number.isFinite(intent.now)) return whole('now is not a finite number of milliseconds')
-  const lifetimeS = intent.maxLifetimeSeconds ?? DEFAULT_LIFETIME_S
-  if (typeof lifetimeS !== 'number' || !Number.isFinite(lifetimeS) || lifetimeS <= 0) return whole('the longest lifetime is not a finite number of seconds above zero')
-  const nowS = intent.now / MS_PER_S
+  const terms = withdrawalTerms(steps, intent)
+  if (typeof terms === 'string') return whole(terms)
 
   const kinds: ('transfer' | 'sale')[] = []
   const pending: number[] = []
-  const totals = new Map<string, { assetId: string; amount: bigint }>()
+  const totals: Amounts = new Map()
   let earliest = Infinity
 
   for (const [i, s] of steps.entries()) {
     const refuse = (reason: string) => ({ ok: false as const, step: i, reason })
-    const notTheForm = refuse("it is not in the form the provider's withdrawal authorization takes")
     if (s.kind !== 'sign_typed_data') return refuse(`a step of kind ${s.kind} is not a withdrawal authorization`)
-    if (chainRef(s.chainId) !== ref) return refuse(`the step is on chain ${String(s.chainId)}, not ${intent.chain}`)
+    if (chainRef(s.chainId) !== terms.ref) return refuse(`the step is on chain ${String(s.chainId)}, not ${intent.chain}`)
     if (s.payload === undefined) {
       // A batch with nothing to sign yet still counts its plan toward the totals, so checking a request in turns, as its
       // batches arrive, cannot admit more than checking it whole.
@@ -196,92 +309,16 @@ export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[],
       pending.push(i)
       continue
     }
-    const payload = payloadOf(s.payload, 'sign_typed_data')
-    if (!payload) return refuse(`its payload is not an object of only ${PAYLOAD_FIELDS.sign_typed_data.join(', ')}`)
-    // Exactly the four EIP-712 fields: anything else beside them would reach the wallet unread.
-    if (!isRecord(payload.typedData) || !keysAre(payload.typedData, TYPED_DATA_FIELDS)) return notTheForm
-    const a = payload.typedData as { domain?: Record<string, unknown>; types?: Record<string, unknown>; primaryType?: unknown; message?: Record<string, unknown> }
-    const domain = a.domain ?? {}
-    const types = a.types ?? {}
-    const m = a.message ?? {}
-    const sale = m['liquidate'] === true
-    const shape = sale ? 'sale' : 'transfer'
-
-    if (a.primaryType !== 'Withdrawal' || domain['name'] !== DOMAIN_NAME || domain['version'] !== (sale ? '2' : '1')) return notTheForm
-    if (!keysAre(domain, DOMAIN_FIELDS.map((f) => f[0]))) return notTheForm
-    if (Object.keys(types).some((t) => t !== 'Withdrawal' && t !== 'WithdrawalAsset' && t !== 'EIP712Domain')) return notTheForm
-    // A domain type, if present, replaces the one the signature uses: the standard four, in EIP-712's order.
-    if (types['EIP712Domain'] !== undefined && !fieldsAre(types['EIP712Domain'], DOMAIN_FIELDS)) return notTheForm
-    if (!fieldsAre(types['Withdrawal'], FIELDS[shape]) || !fieldsAre(types['WithdrawalAsset'], ASSET_FIELDS)) return notTheForm
-    if (!keysAre(m, FIELDS[shape].map((f) => f[0]))) return notTheForm
-
-    if (typeof domain['chainId'] !== 'number' || String(domain['chainId']) !== ref) return refuse(`it is for chain ${String(domain['chainId'])}, not ${intent.chain}`)
-    if (typeof domain['verifyingContract'] !== 'string' || !isAddress(domain['verifyingContract']) || !same(domain['verifyingContract'], intent.smartAccount)) {
-      return refuse(`it would take funds from ${String(domain['verifyingContract'])}, not the smart account ${intent.smartAccount}`)
-    }
-    if (m['portfolioId'] !== intent.portfolioId) return refuse('it is for another portfolio')
-    const to = typeof m['recipientAccountId'] === 'string' ? ACCOUNT.exec(m['recipientAccountId']) : null
-    if (!to || to[1] !== ref || !isAddress(to[2]) || !same(to[2]!, intent.owner)) return refuse(`it would pay ${String(m['recipientAccountId'])}, not the owner ${intent.owner} on ${intent.chain}`)
-    if (sale && assetKey(m['settlementAssetId']) !== settlement) return refuse(`it settles in ${String(m['settlementAssetId'])}, not ${intent.settlementAssetId}`)
-    if (typeof m['nonce'] !== 'string' || !BYTES32.test(m['nonce'])) return notTheForm
-
-    const raw = m['expiresAt']
-    const expiry = typeof raw === 'number' ? raw : typeof raw === 'string' && DIGITS.test(raw) ? Number(raw) : NaN
-    if (!Number.isSafeInteger(expiry) || expiry <= 0) return notTheForm
-    if (expiry <= nowS) return refuse('it has expired')
-    if (expiry > nowS + lifetimeS) return refuse(`it stays valid for more than ${lifetimeS} seconds`)
-    earliest = Math.min(earliest, expiry)
-
-    const assets = Array.isArray(m['assets']) ? (m['assets'] as unknown[]) : []
-    if (assets.length === 0) return refuse('it names no asset')
-    const signed = new Map<string, { assetId: string; amount: bigint }>()
-    for (const x of assets) {
-      if (x === null || typeof x !== 'object') return notTheForm
-      const e = x as { assetId?: unknown; amountRaw?: unknown }
-      const key = assetKey(e.assetId)
-      if (!key || ref !== key.split(/[:/]/)[1] || typeof e.amountRaw !== 'string' || !RAW_POSITIVE.test(e.amountRaw)) {
-        return refuse(`it names an asset that is not a token on ${intent.chain}, or an amount that is not a whole number of units above zero`)
-      }
-      if (!keysAre(e, ASSET_FIELDS.map((f) => f[0]))) return notTheForm
-      if (signed.has(key)) return refuse('it names the same asset twice')
-      if (!sale && key !== settlement) return refuse('it would move a holding other than the settlement asset without selling it')
-      signed.set(key, { assetId: e.assetId as string, amount: BigInt(e.amountRaw) })
-    }
-
-    // The API's own plan for this batch: what it asked the provider for. The signed batch must be exactly that, both ways:
-    // every planned asset signed at its amount, every signed asset planned, and no asset planned twice. A batch with no
-    // plan is refused (the API attaches one to every batch; without it only the holdings bound would be left).
-    {
-      const plan = readPlan(s.plan)
-      const matches =
-        isRecord(s.plan) &&
-        s.plan.liquidate === sale &&
-        plan !== null &&
-        plan.size === signed.size &&
-        [...plan].every(([k, p]) => signed.get(k)?.amount === p.amount) &&
-        [...signed.keys()].every((k) => plan.has(k))
-      if (!matches) return refuse("it is not the plan the API attached to this step: another kind, another amount, an asset added or left out, or one named twice")
-    }
-
-    kinds.push(shape)
-    addTo(totals, signed)
+    const batch = checkAuthorization(s, terms, intent)
+    if (typeof batch === 'string') return refuse(batch)
+    earliest = Math.min(earliest, batch.expiry)
+    kinds.push(batch.shape)
+    addTo(totals, batch.signed)
   }
   if (pending.length === steps.length) return whole('none of the withdrawal steps has anything to sign yet')
 
-  // The bound: each asset's total over every batch, against what the caller says the smart account holds.
-  const held = new Map<string, bigint>()
-  for (const [id, raw] of Object.entries(intent.holdings)) {
-    const k = assetKey(id)
-    if (k && DIGITS.test(raw)) held.set(k, BigInt(raw))
-  }
-  const out: { assetId: string; amount: string; held: string }[] = []
-  for (const [k, t] of totals) {
-    const h = held.get(k) ?? 0n
-    if (h === 0n) return whole(`the withdrawal names ${t.assetId}, which the smart account does not hold`)
-    const allowed = (h * fraction.num) / fraction.den
-    if (t.amount > allowed) return whole(`the withdrawal asks for ${t.amount} units of ${t.assetId}, more than ${intent.amount.kind === 'all' ? 'the account holds' : 'the fraction asked of what it holds'} (${allowed} of ${h})`)
-    out.push({ assetId: t.assetId, amount: t.amount.toString(), held: h.toString() })
-  }
+  const out = checkBound(totals, intent, terms)
+  if (typeof out === 'string') return whole(out)
   return { ok: true, kinds, totals: out, expiresAt: new Date((earliest === Infinity ? 0 : earliest) * MS_PER_S), pending }
 }
 

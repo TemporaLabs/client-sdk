@@ -46,6 +46,7 @@ from datetime import UTC, datetime
 from typing import Any, Final, Literal, NotRequired, TypedDict
 
 from ._evm import CHAIN, UINT256_DIGITS, same, served_chain
+from ._schema import MAX_SAFE_INTEGER
 from .abi.calldata import Word, decode_call
 from .check import (
     PAYLOAD_FIELDS,
@@ -160,7 +161,6 @@ _DOMAIN_FIELDS: Final = (
 _DEFAULT_LIFETIME_S: Final = 3_600
 _MS_PER_S: Final = 1_000
 _FRACTION_PLACES: Final = 18
-_MAX_SAFE_INTEGER: Final = 2**53 - 1
 
 # A raw amount is a uint256: at most 78 digits. Anything longer can never match a chain value, so it is
 # refused as malformed, and no client spends unbounded time converting it.
@@ -255,7 +255,211 @@ def _expiry_of(raw: Any) -> int | None:
     if isinstance(n, float) and (not math.isfinite(n) or not n.is_integer()):
         return None
     n = int(n)
-    return n if 0 < n <= _MAX_SAFE_INTEGER else None
+    return n if 0 < n <= MAX_SAFE_INTEGER else None
+
+
+_NOT_THE_FORM: Final = "it is not in the form the provider's withdrawal authorization takes"
+
+
+@dataclass(frozen=True)
+class _Terms:
+    """What the intent fixes for every batch, read once before any step."""
+
+    owner: str
+    smart_account: str
+    chain: Any
+    ref: str
+    settlement: str
+    fraction: tuple[int, int]
+    now_s: float
+    lifetime_s: float
+
+
+@dataclass(frozen=True)
+class _Batch:
+    """A signed batch that passed its checks: its kind, its expiry and what it moves."""
+
+    shape: Literal["transfer", "sale"]
+    expiry: int
+    signed: Amounts
+
+
+def _withdrawal_terms(steps: Sequence[Any], intent: Mapping[str, Any]) -> _Terms | str:
+    """The intent's terms, or the reason the whole withdrawal is refused."""
+    owner = get(intent, "owner")
+    smart_account = get(intent, "smartAccount")
+    chain = get(intent, "chain")
+    if not is_address(owner):
+        return "the owner is not an address"
+    if not is_address(smart_account):
+        return "the smart account is not an address"
+    ref = served_chain(chain)
+    if not ref:
+        return f"the chain {js_json(chain)} is not an EVM chain the API serves"
+    settlement = _asset_key(get(intent, "settlementAssetId"))
+    if not settlement:
+        return "the settlement asset is not an asset id"
+    fraction = _fraction_of(get(intent, "amount"))
+    if not fraction:
+        return "the fraction asked for is not a decimal above 0 and at most 1"
+    if len(steps) == 0:
+        return "a withdrawal with no steps has nothing to check"
+    # A clock or a lifetime that is not a finite number would admit any expiry.
+    now = get(intent, "now")
+    if not _is_number(now) or not math.isfinite(now):
+        return "now is not a finite number of milliseconds"
+    lifetime = get(intent, "maxLifetimeSeconds")
+    lifetime_s = _DEFAULT_LIFETIME_S if lifetime is UNDEFINED or lifetime is None else lifetime
+    if not _is_number(lifetime_s) or not math.isfinite(lifetime_s) or lifetime_s <= 0:
+        return "the longest lifetime is not a finite number of seconds above zero"
+    return _Terms(owner, smart_account, chain, ref, settlement, fraction, now / _MS_PER_S, lifetime_s)
+
+
+def _check_authorization(s: Any, terms: _Terms, intent: Mapping[str, Any]) -> _Batch | str:
+    """A batch's typed data: its form, who it debits and pays, for which portfolio, and when it expires; then
+    what it moves. The batch, or the reason it is refused."""
+    payload = payload_of(s["payload"], "sign_typed_data")
+    if payload is None:
+        return f"its payload is not an object of only {', '.join(PAYLOAD_FIELDS['sign_typed_data'])}"
+    typed = payload.get("typedData")
+    # Exactly the four EIP-712 fields: anything else beside them would reach the wallet unread.
+    if not isinstance(typed, Mapping) or not _keys_are(typed, _TYPED_DATA_FIELDS):
+        return _NOT_THE_FORM
+    domain = typed["domain"] if isinstance(typed["domain"], Mapping) else {}
+    types = typed["types"] if isinstance(typed["types"], Mapping) else {}
+    m = typed["message"] if isinstance(typed["message"], Mapping) else {}
+    sale = m.get("liquidate") is True
+    shape: Literal["transfer", "sale"] = "sale" if sale else "transfer"
+
+    if (
+        typed["primaryType"] != "Withdrawal"
+        or domain.get("name") != _DOMAIN_NAME
+        or domain.get("version") != ("2" if sale else "1")
+    ):
+        return _NOT_THE_FORM
+    if not _keys_are(domain, [f[0] for f in _DOMAIN_FIELDS]):
+        return _NOT_THE_FORM
+    if any(t not in ("Withdrawal", "WithdrawalAsset", "EIP712Domain") for t in types):
+        return _NOT_THE_FORM
+    # A domain type, if present, replaces the one the signature uses: the standard four, in EIP-712's order.
+    if "EIP712Domain" in types and not _fields_are(types["EIP712Domain"], _DOMAIN_FIELDS):
+        return _NOT_THE_FORM
+    if not _fields_are(types.get("Withdrawal"), _FIELDS[shape]) or not _fields_are(
+        types.get("WithdrawalAsset"), _ASSET_FIELDS
+    ):
+        return _NOT_THE_FORM
+    if not _keys_are(m, [f[0] for f in _FIELDS[shape]]):
+        return _NOT_THE_FORM
+
+    chain = terms.chain
+    chain_id = domain.get("chainId")
+    if not _is_number(chain_id) or js_str(chain_id) != terms.ref:
+        return f"it is for chain {js_str(chain_id)}, not {chain}"
+    smart_account = terms.smart_account
+    verifying = domain.get("verifyingContract")
+    if not isinstance(verifying, str) or not is_address(verifying) or not same(verifying, smart_account):
+        return f"it would take funds from {js_str(verifying)}, not the smart account {smart_account}"
+    if m["portfolioId"] != get(intent, "portfolioId"):
+        return "it is for another portfolio"
+    owner = terms.owner
+    recipient = m["recipientAccountId"]
+    to = _ACCOUNT.fullmatch(recipient) if isinstance(recipient, str) else None
+    if not to or to.group(1) != terms.ref or not is_address(to.group(2)) or not same(to.group(2), owner):
+        return f"it would pay {js_str(recipient)}, not the owner {owner} on {chain}"
+    if sale and _asset_key(m["settlementAssetId"]) != terms.settlement:
+        return f"it settles in {js_str(m['settlementAssetId'])}, not {intent['settlementAssetId']}"
+    if not isinstance(m["nonce"], str) or not _BYTES32.fullmatch(m["nonce"]):
+        return _NOT_THE_FORM
+
+    expiry = _expiry_of(m["expiresAt"])
+    if expiry is None:
+        return _NOT_THE_FORM
+    if expiry <= terms.now_s:
+        return "it has expired"
+    if expiry > terms.now_s + terms.lifetime_s:
+        return f"it stays valid for more than {js_str(terms.lifetime_s)} seconds"
+
+    signed = _signed_assets(m, sale, terms)
+    if isinstance(signed, str):
+        return signed
+    # The API's own plan for this batch: what it asked the provider for. The signed batch must be exactly
+    # that, both ways. A batch with no plan is refused (the API attaches one to every batch).
+    step_plan = get(s, "plan")
+    plan = _read_plan(step_plan)
+    matches = (
+        isinstance(step_plan, Mapping)
+        and step_plan.get("liquidate") is sale
+        and plan is not None
+        and len(plan) == len(signed)
+        and all(k in signed and signed[k][1] == p[1] for k, p in plan.items())
+        and all(k in plan for k in signed)
+    )
+    if not matches:
+        return (
+            "it is not the plan the API attached to this step: another kind, another amount, "
+            "an asset added or left out, or one named twice"
+        )
+    return _Batch(shape, expiry, signed)
+
+
+def _signed_assets(m: Mapping[str, Any], sale: bool, terms: _Terms) -> Amounts | str:
+    """What a batch moves: each asset once, a token on the portfolio's chain, a whole amount above zero, and
+    only the settlement asset unless it is a sale. The amounts, or the reason the batch is refused."""
+    assets = m["assets"] if isinstance(m["assets"], list) else []
+    if not assets:
+        return "it names no asset"
+    signed: Amounts = {}
+    for x in assets:
+        if not isinstance(x, Mapping):
+            return _NOT_THE_FORM
+        key = _asset_key(x.get("assetId"))
+        raw = x.get("amountRaw")
+        if (
+            not key
+            or terms.ref != re.split(r"[:/]", key)[1]
+            or not isinstance(raw, str)
+            or not _RAW_POSITIVE.fullmatch(raw)
+        ):
+            return (
+                f"it names an asset that is not a token on {terms.chain}, "
+                "or an amount that is not a whole number of units above zero"
+            )
+        if not _keys_are(x, [f[0] for f in _ASSET_FIELDS]):
+            return _NOT_THE_FORM
+        if key in signed:
+            return "it names the same asset twice"
+        if not sale and key != terms.settlement:
+            return "it would move a holding other than the settlement asset without selling it"
+        signed[key] = (x["assetId"], exact_int(raw))
+    return signed
+
+
+def _check_bound(totals: Amounts, intent: Mapping[str, Any], terms: _Terms) -> list[PortfolioTotal] | str:
+    """Each asset's total over every batch, against what the caller says the smart account holds. The totals,
+    or the reason the whole withdrawal is refused."""
+    held: dict[str, int] = {}
+    holdings = get(intent, "holdings")
+    for asset_id, raw in holdings.items() if isinstance(holdings, Mapping) else []:
+        k = _asset_key(asset_id)
+        if k and isinstance(raw, str) and _DIGITS.fullmatch(raw):
+            held[k] = exact_int(raw)
+    amount = get(intent, "amount")
+    out: list[PortfolioTotal] = []
+    for k, (asset_id, total) in totals.items():
+        h = held.get(k, 0)
+        if h == 0:
+            return f"the withdrawal names {asset_id}, which the smart account does not hold"
+        allowed = h * terms.fraction[0] // terms.fraction[1]
+        if total > allowed:
+            what = (
+                "the account holds" if get(amount, "kind") == "all" else "the fraction asked of what it holds"
+            )
+            return (
+                f"the withdrawal asks for {exact_str(total)} units of {asset_id}, more than {what} "
+                f"({exact_str(allowed)} of {exact_str(h)})"
+            )
+        out.append(PortfolioTotal(asset_id=asset_id, amount=exact_str(total), held=exact_str(h)))
+    return out
 
 
 def check_portfolio_withdrawal(
@@ -267,34 +471,9 @@ def check_portfolio_withdrawal(
     def whole(reason: str) -> PortfolioWithdrawalCheck:
         return PortfolioWithdrawalCheck(ok=False, step=None, reason=reason)
 
-    owner = get(intent, "owner")
-    smart_account = get(intent, "smartAccount")
-    chain = get(intent, "chain")
-    if not is_address(owner):
-        return whole("the owner is not an address")
-    if not is_address(smart_account):
-        return whole("the smart account is not an address")
-    ref = served_chain(chain)
-    if not ref:
-        return whole(f"the chain {js_json(chain)} is not an EVM chain the API serves")
-    settlement = _asset_key(get(intent, "settlementAssetId"))
-    if not settlement:
-        return whole("the settlement asset is not an asset id")
-    amount = get(intent, "amount")
-    fraction = _fraction_of(amount)
-    if not fraction:
-        return whole("the fraction asked for is not a decimal above 0 and at most 1")
-    if len(steps) == 0:
-        return whole("a withdrawal with no steps has nothing to check")
-    # A clock or a lifetime that is not a finite number would admit any expiry.
-    now = get(intent, "now")
-    if not _is_number(now) or not math.isfinite(now):
-        return whole("now is not a finite number of milliseconds")
-    lifetime = get(intent, "maxLifetimeSeconds")
-    lifetime_s = _DEFAULT_LIFETIME_S if lifetime is UNDEFINED or lifetime is None else lifetime
-    if not _is_number(lifetime_s) or not math.isfinite(lifetime_s) or lifetime_s <= 0:
-        return whole("the longest lifetime is not a finite number of seconds above zero")
-    now_s = now / _MS_PER_S
+    terms = _withdrawal_terms(steps, intent)
+    if isinstance(terms, str):
+        return whole(terms)
 
     kinds: list[Literal["transfer", "sale"]] = []
     pending: list[int] = []
@@ -307,11 +486,10 @@ def check_portfolio_withdrawal(
         def refuse(reason: str, i: int = i) -> PortfolioWithdrawalCheck:
             return PortfolioWithdrawalCheck(ok=False, step=i, reason=reason)
 
-        not_the_form = refuse("it is not in the form the provider's withdrawal authorization takes")
         if get(s, "kind") != "sign_typed_data":
             return refuse(f"a step of kind {js_str(get(s, 'kind'))} is not a withdrawal authorization")
-        if _chain_ref(get(s, "chainId")) != ref:
-            return refuse(f"the step is on chain {js_str(get(s, 'chainId'))}, not {chain}")
+        if _chain_ref(get(s, "chainId")) != terms.ref:
+            return refuse(f"the step is on chain {js_str(get(s, 'chainId'))}, not {terms.chain}")
         if get(s, "payload") is UNDEFINED:
             # A batch with nothing to sign yet still counts its plan toward the totals, so checking a request
             # in turns, as its batches arrive, cannot admit more than checking it whole.
@@ -322,151 +500,26 @@ def check_portfolio_withdrawal(
                 _add_to(totals, plan)
             pending.append(i)
             continue
-        payload = payload_of(s["payload"], "sign_typed_data")
-        if payload is None:
-            return refuse(
-                f"its payload is not an object of only {', '.join(PAYLOAD_FIELDS['sign_typed_data'])}"
-            )
-        typed = payload.get("typedData")
-        # Exactly the four EIP-712 fields: anything else beside them would reach the wallet unread.
-        if not isinstance(typed, Mapping) or not _keys_are(typed, _TYPED_DATA_FIELDS):
-            return not_the_form
-        domain = typed["domain"] if isinstance(typed["domain"], Mapping) else {}
-        types = typed["types"] if isinstance(typed["types"], Mapping) else {}
-        m = typed["message"] if isinstance(typed["message"], Mapping) else {}
-        sale = m.get("liquidate") is True
-        shape: Literal["transfer", "sale"] = "sale" if sale else "transfer"
-
-        if (
-            typed["primaryType"] != "Withdrawal"
-            or domain.get("name") != _DOMAIN_NAME
-            or domain.get("version") != ("2" if sale else "1")
-        ):
-            return not_the_form
-        if not _keys_are(domain, [f[0] for f in _DOMAIN_FIELDS]):
-            return not_the_form
-        if any(t not in ("Withdrawal", "WithdrawalAsset", "EIP712Domain") for t in types):
-            return not_the_form
-        # A domain type, if present, replaces the one the signature uses: the standard four, in EIP-712's
-        # order.
-        if "EIP712Domain" in types and not _fields_are(types["EIP712Domain"], _DOMAIN_FIELDS):
-            return not_the_form
-        if not _fields_are(types.get("Withdrawal"), _FIELDS[shape]) or not _fields_are(
-            types.get("WithdrawalAsset"), _ASSET_FIELDS
-        ):
-            return not_the_form
-        if not _keys_are(m, [f[0] for f in _FIELDS[shape]]):
-            return not_the_form
-
-        chain_id = domain.get("chainId")
-        if not _is_number(chain_id) or js_str(chain_id) != ref:
-            return refuse(f"it is for chain {js_str(chain_id)}, not {chain}")
-        verifying = domain.get("verifyingContract")
-        if not isinstance(verifying, str) or not is_address(verifying) or not same(verifying, smart_account):
-            return refuse(
-                f"it would take funds from {js_str(verifying)}, not the smart account {smart_account}"
-            )
-        if m["portfolioId"] != get(intent, "portfolioId"):
-            return refuse("it is for another portfolio")
-        recipient = m["recipientAccountId"]
-        to = _ACCOUNT.fullmatch(recipient) if isinstance(recipient, str) else None
-        if not to or to.group(1) != ref or not is_address(to.group(2)) or not same(to.group(2), owner):
-            return refuse(f"it would pay {js_str(recipient)}, not the owner {owner} on {chain}")
-        if sale and _asset_key(m["settlementAssetId"]) != settlement:
-            return refuse(
-                f"it settles in {js_str(m['settlementAssetId'])}, not {intent['settlementAssetId']}"
-            )
-        if not isinstance(m["nonce"], str) or not _BYTES32.fullmatch(m["nonce"]):
-            return not_the_form
-
-        expiry = _expiry_of(m["expiresAt"])
-        if expiry is None:
-            return not_the_form
-        if expiry <= now_s:
-            return refuse("it has expired")
-        if expiry > now_s + lifetime_s:
-            return refuse(f"it stays valid for more than {js_str(lifetime_s)} seconds")
-        earliest = min(earliest, expiry)
-
-        assets = m["assets"] if isinstance(m["assets"], list) else []
-        if not assets:
-            return refuse("it names no asset")
-        signed: Amounts = {}
-        for x in assets:
-            if not isinstance(x, Mapping):
-                return not_the_form
-            key = _asset_key(x.get("assetId"))
-            raw = x.get("amountRaw")
-            if (
-                not key
-                or ref != re.split(r"[:/]", key)[1]
-                or not isinstance(raw, str)
-                or not _RAW_POSITIVE.fullmatch(raw)
-            ):
-                return refuse(
-                    f"it names an asset that is not a token on {chain}, "
-                    "or an amount that is not a whole number of units above zero"
-                )
-            if not _keys_are(x, [f[0] for f in _ASSET_FIELDS]):
-                return not_the_form
-            if key in signed:
-                return refuse("it names the same asset twice")
-            if not sale and key != settlement:
-                return refuse("it would move a holding other than the settlement asset without selling it")
-            signed[key] = (x["assetId"], exact_int(raw))
-
-        # The API's own plan for this batch: what it asked the provider for. The signed batch must be exactly
-        # that, both ways. A batch with no plan is refused (the API attaches one to every batch).
-        step_plan = get(s, "plan")
-        plan = _read_plan(step_plan)
-        matches = (
-            isinstance(step_plan, Mapping)
-            and step_plan.get("liquidate") is sale
-            and plan is not None
-            and len(plan) == len(signed)
-            and all(k in signed and signed[k][1] == p[1] for k, p in plan.items())
-            and all(k in plan for k in signed)
-        )
-        if not matches:
-            return refuse(
-                "it is not the plan the API attached to this step: another kind, another amount, "
-                "an asset added or left out, or one named twice"
-            )
-        kinds.append(shape)
-        _add_to(totals, signed)
+        batch = _check_authorization(s, terms, intent)
+        if isinstance(batch, str):
+            return refuse(batch)
+        earliest = min(earliest, batch.expiry)
+        kinds.append(batch.shape)
+        _add_to(totals, batch.signed)
     if len(pending) == len(steps):
         return whole("none of the withdrawal steps has anything to sign yet")
 
-    # The bound: each asset's total over every batch, against what the caller says the smart account holds.
-    held: dict[str, int] = {}
-    holdings = get(intent, "holdings")
-    for asset_id, raw in holdings.items() if isinstance(holdings, Mapping) else []:
-        k = _asset_key(asset_id)
-        if k and isinstance(raw, str) and _DIGITS.fullmatch(raw):
-            held[k] = exact_int(raw)
-    out: list[PortfolioTotal] = []
-    for k, (asset_id, total) in totals.items():
-        h = held.get(k, 0)
-        if h == 0:
-            return whole(f"the withdrawal names {asset_id}, which the smart account does not hold")
-        allowed = h * fraction[0] // fraction[1]
-        if total > allowed:
-            what = (
-                "the account holds" if get(amount, "kind") == "all" else "the fraction asked of what it holds"
-            )
-            return whole(
-                f"the withdrawal asks for {exact_str(total)} units of {asset_id}, more than {what} "
-                f"({exact_str(allowed)} of {exact_str(h)})"
-            )
-        out.append(PortfolioTotal(asset_id=asset_id, amount=exact_str(total), held=exact_str(h)))
+    out = _check_bound(totals, intent, terms)
+    if isinstance(out, str):
+        return whole(out)
     expires = datetime.fromtimestamp(0 if earliest == math.inf else earliest, tz=UTC)
     return PortfolioWithdrawalCheck(
         ok=True, kinds=tuple(kinds), totals=tuple(out), expires_at=expires, pending=tuple(pending)
     )
 
 
-# transfer(address,uint256)
-_TRANSFER: Final[Mapping[str, Sequence[Word]]] = {"0xa9059cbb": ("address", "uint")}
+_TRANSFER_SELECTOR: Final = "0xa9059cbb"  # transfer(address,uint256)
+_TRANSFER: Final[Mapping[str, Sequence[Word]]] = {_TRANSFER_SELECTOR: ("address", "uint")}
 _ENROL_PURPOSE: Final = "enrol"
 
 
