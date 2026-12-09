@@ -41,22 +41,59 @@ const validator = (schema: unknown): z.ZodType => {
   return v
 }
 
-// A host the URL parser reads as a domain is refused when any of its labels is an internationalised one (`xn--`),
-// whether the answer wrote it that way or in Unicode, which the parser writes as `xn--` too. The URL parsers of each
-// runtime, and the Python client, disagree on which such hosts are valid; no API answer holds one, so both clients
-// refuse them all rather than each decoding them its own way.
+// A domain host is judged as the answer wrote it, before any URL parser maps it: it is refused when, once
+// percent-decoded, it holds a character outside ASCII or a label in the internationalised form (`xn--`). URL parsers
+// and the Python client map such hosts by different tables and disagree on which are valid; no API answer holds one,
+// so both clients refuse them all, and neither maps anything. The host is found as the Python client finds it.
 // The schemes whose host the URL parser treats as a domain; the host of any other is opaque and is not read as one.
-const DOMAIN_SCHEMES = ['http:', 'https:', 'ws:', 'wss:', 'ftp:', 'file:']
-const hostOk = (value: string): boolean => {
+const DOMAIN_SCHEMES = new Set(['http', 'https', 'ws', 'wss', 'ftp', 'file'])
+const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/
+/** The host as written in a URL the URL parser has accepted, or undefined when it has none to judge: a scheme that is
+ * not a domain one, an empty or drive-letter file host, or a bracketed IPv6 address. */
+const writtenHost = (value: string): string | undefined => {
+  // As a URL parser reads it: no leading or trailing control characters or spaces, and no tab or line break.
+  const s = value.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').replace(/[\t\n\r]/g, '')
+  const m = SCHEME.exec(s)
+  if (!m) return undefined
+  const scheme = m[0].slice(0, -1).toLowerCase()
+  if (!DOMAIN_SCHEMES.has(scheme)) return undefined
+  const rest = s.slice(m[0].length)
   let host: string
-  try {
-    const url = new URL(value)
-    if (!DOMAIN_SCHEMES.includes(url.protocol)) return true
-    host = url.hostname
-  } catch {
-    return true
+  if (scheme === 'file') {
+    const r = rest.replace(/\\/g, '/')
+    if (!r.startsWith('//')) return undefined
+    host = r.slice(2).split(/[/?#]/)[0]!
+    if (host === '' || /^[A-Za-z][:|]$/.test(host)) return undefined
+  } else {
+    const authority = rest.replace(/^[/\\]+/, '').split(/[/\\?#]/)[0]!
+    const hostPort = authority.slice(authority.lastIndexOf('@') + 1)
+    host = hostPort.split(':')[0]!
   }
-  return !host.split('.').some((label) => label.startsWith('xn--'))
+  return host.startsWith('[') ? undefined : host
+}
+// Percent-decodes `host` to its bytes and reads them as UTF-8; undefined when they are not UTF-8.
+const percentDecoded = (host: string): string | undefined => {
+  const bytes: number[] = []
+  const raw = new TextEncoder().encode(host)
+  for (let i = 0; i < raw.length; i++) {
+    const hex = raw[i] === 0x25 && i + 2 < raw.length ? String.fromCharCode(raw[i + 1]!, raw[i + 2]!) : ''
+    if (/^[0-9a-fA-F]{2}$/.test(hex)) {
+      bytes.push(parseInt(hex, 16))
+      i += 2
+    } else bytes.push(raw[i]!)
+  }
+  try {
+    // ignoreBOM keeps a leading byte order mark in the text, as Python's decoder does; dropped, it would hide a host's first character.
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(new Uint8Array(bytes))
+  } catch {
+    return undefined
+  }
+}
+const hostOk = (value: string): boolean => {
+  const host = writtenHost(value)
+  if (host === undefined) return true
+  const text = percentDecoded(host)
+  return text !== undefined && /^[\x00-\x7f]*$/.test(text) && !text.toLowerCase().split('.').some((label) => label.startsWith('xn--'))
 }
 type Node = Record<string, unknown>
 const isNode = (v: unknown): v is Node => typeof v === 'object' && v !== null && !Array.isArray(v)

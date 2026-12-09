@@ -1,6 +1,6 @@
-// A `uri` answer's host is judged the same on every Node and in both clients: a domain host with an internationalised
-// (`xn--`) label is refused, whether it is written that way or in Unicode. The URL parsers disagree on which of these
-// are valid, so this is checked beside zod's check, and these cases pin where.
+// A `uri` answer's host is judged the same on every Node and in both clients, as it is written: a domain host holding a
+// character outside ASCII, or an internationalised (`xn--`) label, is refused. The URL parsers map such hosts by
+// different tables, so this is checked beside zod's check, and these cases pin where.
 import { check } from '../src/internal'
 
 const url = { type: 'string', format: 'uri' }
@@ -12,8 +12,11 @@ describe('the host of a uri answer', () => {
     'https://xn---4kq.com', 'https://xn--4kq.com', 'https://xn--zckzah.example', 'https://xn--bcher-kva.example/x', 'https://xn--ls8h.example',
     'https://xn--nxasmq6b.com', 'https://XN--BCHER-KVA.example', 'https://xn%2D%2Dbcher-kva.example', 'https://b\u00fccher.example',
     'https://sub.xn--bcher-kva.example', 'http://xn--bcher-kva.example', 'wss://xn--bcher-kva.example', 'file://xn--bcher-kva.example/x',
+    'https://\uff45xample.com', 'https://stra\u00dfe.de', 'https://ex%C3%9Fample.com', 'https://a\u200db.example', 'https://a\u200cb.example',
+    'https://a\u00adb.example', 'https://a\u2024b.example', 'https://a\ufe0fb.example', 'https://\u3164.example', 'https://%58N--bcher-kva.example',
+    'https:\\\\b\u00fccher.example', 'https:b\u00fccher.example', 'https://u@b\u00fccher.example:8080/p', 'file://b\u00fccher.example/x', 'https://\ufeff.example', 'https://%EF%BB%BF.example',
   ]
-  const good = ['foo://xn--abc.com/x', 'ipfs://xn--abc/', 'foo://xn--BCHER-kva.example', 'https://a-xn--b.example', 'https://\uff45xample.com', 'https://example.com', 'https://[::1]:8080/p', 'https://123.45.67.89']
+  const good = ['foo://xn--abc.com/x', 'ipfs://xn--abc/', 'foo://xn--BCHER-kva.example', 'https://a-xn--b.example', 'foo://\u00e9.example/x', 'https://example.com/\u00e9', 'https://\u00e9@example.com', 'https://example.com', 'https://[::1]:8080/p', 'https://123.45.67.89']
   it.each(bad)('refuses %s', (v) => expect(ok(url, v)).toBe(false))
   it.each(good)('accepts %s', (v) => expect(ok(url, v)).toBe(true))
   it('is applied where the schema places the uri: a property, an array item, a nullable one, and one branch of a union', () => {

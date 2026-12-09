@@ -1012,7 +1012,8 @@
      {"explorer":"https://e.x","venue":"https://[::1]/"},
      {"explorer":"https://example.com/x","venue":"foo://xn--abc.com/x"},
      {"explorer":"https://a-xn--b.example/x","venue":null},
-     {"explorer":"https://\uff45xample.com/x","venue":null}
+     {"explorer":"foo://\u00e9.example/x","venue":null},
+     {"explorer":"https://\u00e9@example.com/x","venue":"https://example.com/\u00e9"}
    ],
    "reject": [
      {"explorer":"http://09/x","venue":null},
@@ -1063,7 +1064,23 @@
      {"explorer":"https://xn--ngb6558j977f.example/x","venue":"https://example.com/x"},
      {"explorer":"https://xn--ssa31n5v43a.example/x","venue":"https://example.com/x"},
      {"explorer":"https://xn--x-dha414y.example/x","venue":"https://example.com/x"},
-     {"explorer":"https://xn--8hb.example/x","venue":"https://example.com/x"}
+     {"explorer":"https://xn--8hb.example/x","venue":"https://example.com/x"},
+     {"explorer":"https://\uff45xample.com/x","venue":"https://example.com/x"},
+     {"explorer":"https://stra\u00dfe.de/x","venue":"https://example.com/x"},
+     {"explorer":"https://ex%C3%9Fample.com/x","venue":"https://example.com/x"},
+     {"explorer":"https://a\u200db.example/x","venue":"https://example.com/x"},
+     {"explorer":"https://a\u200cb.example/x","venue":"https://example.com/x"},
+     {"explorer":"https://a\u00adb.example/x","venue":"https://example.com/x"},
+     {"explorer":"https://a\u2024b.example/x","venue":"https://example.com/x"},
+     {"explorer":"https://a\ufe0fb.example/x","venue":"https://example.com/x"},
+     {"explorer":"https://\u3164.example/x","venue":"https://example.com/x"},
+     {"explorer":"https://%58N--bcher-kva.example/x","venue":"https://example.com/x"},
+     {"explorer":"file://b\u00fccher.example/x","venue":"https://example.com/x"},
+     {"explorer":"https:\\\\b\u00fccher.example/x","venue":"https://example.com/x"},
+     {"explorer":"https:b\u00fccher.example/x","venue":"https://example.com/x"},
+     {"explorer":"https://u@b\u00fccher.example:8080/x","venue":"https://example.com/x"},
+     {"explorer":"https://\ufeff.example/x","venue":"https://example.com/x"},
+     {"explorer":"https://%EF%BB%BF.example/x","venue":"https://example.com/x"}
    ]
   },
   "Route": {

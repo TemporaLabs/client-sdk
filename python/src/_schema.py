@@ -330,21 +330,16 @@ def _domain_ok(host: str) -> bool:
         decoded = _percent_decode(host).decode("utf-8")
     except UnicodeDecodeError:
         return False
-    try:
-        if decoded.isascii():
-            ascii_host = decoded.lower()
-        else:
-            ascii_host = ".".join(
-                label.encode("idna").decode("ascii") if label and not label.isascii() else label.lower()
-                for label in decoded.split(".")
-            )
-    except ValueError:  # UnicodeError is a ValueError
+    # The host is judged as written: one holding a character outside ASCII, or a label in the
+    # internationalised form (`xn--`), is refused. URL parsers map such hosts by different tables and
+    # disagree on which are valid; no API answer holds one, so both clients refuse them all, and neither
+    # maps anything.
+    if not decoded.isascii():
         return False
+    ascii_host = decoded.lower()
     if ascii_host == "" or any(ch in _FORBIDDEN_DOMAIN for ch in ascii_host):
         return False
     labels = ascii_host.split(".")
-    # An internationalised label (`xn--`), whether written so or in Unicode, is refused: URL parsers
-    # disagree on which of them are valid, and no API answer holds one, so both clients refuse them all.
     if any(label.startswith("xn--") for label in labels):
         return False
     last = labels[-2] if labels[-1] == "" and len(labels) > 1 else labels[-1]

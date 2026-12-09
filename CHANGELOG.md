@@ -7,11 +7,12 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ### Changed
 
-- **A `uri` answer whose host is an internationalised domain name is refused** (both languages): any label in the
-  `xn--` form, or written in Unicode, which a URL parser turns into that form. The two clients, and the URL parsers of
-  different Node.js versions, disagreed on which of these hosts are valid; no API answer holds one, so both clients now
-  refuse them all, and judge every host alike. A host of a scheme whose host is not a domain (`foo://xn--abc`) is
-  unchanged.
+- **A `uri` answer whose host is an internationalised domain name is refused** (both languages). The host is judged
+  as written, before any mapping: a domain host that, percent-decoded, holds a character outside ASCII (`straße.de`,
+  a fullwidth letter, a zero-width joiner) or a label in the `xn--` form is refused. URL parsers map such hosts by
+  different tables, so the two clients, and different Node.js versions, disagreed on which were valid; no API answer
+  holds one, so both clients now refuse them all and judge every host alike. The user name, path and query may still
+  hold any character, and a host of a scheme whose host is not a domain (`foo://xn--abc`) is unchanged.
 
 ### Fixed
 
