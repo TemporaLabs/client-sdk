@@ -15,6 +15,10 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   `Retry-After` wait, as it does for any other unreadable answer.
 - **A timeout from your own `signal` is no longer reported as the client's** (TypeScript). The `network_error` message
   now says only that the call got no answer.
+- **A stream's last event is no longer lost when its lines end in a bare CR** (both languages). The reader waited for
+  a line feed that could not come once the body had ended.
+- **A byte order mark at the start of a stream no longer hides its first line** (Python), so the first event keeps its
+  name. The TypeScript client already skipped it.
 
 ## [v0.2.4] - 2026-12-05
 

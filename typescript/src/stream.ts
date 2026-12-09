@@ -61,9 +61,10 @@ export async function* readEvents(body: ReadableStream<Uint8Array>, idleMs: numb
         clearTimeout(timer)
       }
       buffer += chunk.done ? decoder.decode() : decoder.decode(chunk.value, { stream: true })
-      // A line ends at CRLF, LF or CR; a CR at the very end may be the first half of a CRLF still to come.
+      // A line ends at CRLF, LF or CR. A CR at the very end may be the first half of a CRLF still to come, so it waits,
+      // unless the body has ended.
       for (;;) {
-        const m = /\r\n|\n|\r(?!$)/.exec(buffer)
+        const m = (chunk.done ? /\r\n|\n|\r/ : /\r\n|\n|\r(?!$)/).exec(buffer)
         if (!m) break
         const line = buffer.slice(0, m.index)
         buffer = buffer.slice(m.index + m[0].length)
