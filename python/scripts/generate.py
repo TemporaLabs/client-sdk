@@ -13,10 +13,12 @@ pattern or a format this client cannot check the same way, and a `$ref` cycle.
 
 from __future__ import annotations
 
+import inspect
 import json
 import keyword
 import re
 import sys
+import textwrap
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -30,6 +32,7 @@ REPO = PACKAGE.parent
 sys.path.insert(0, str(PACKAGE / "src"))
 # The pattern translation and the format lists are the run-time ones, so the generator refuses exactly what
 # the client could not check.
+import _schema  # noqa: E402
 from _schema import CHECKED_FORMATS, SUPPORTED_FORMATS, is_number, translate_pattern  # noqa: E402
 
 # The client reads a lost answer as `unknown` only on a POST, so a write must be a POST; any other method
@@ -102,27 +105,12 @@ RESERVED_FIELDS = frozenset(
         "js_extra",
     ]
 )
-# Names models.py imports, which no shape may take.
-IMPORTED = frozenset(
-    [
-        "Annotated",
-        "Any",
-        "ClassVar",
-        "ConfigDict",
-        "Field",
-        "Literal",
-        "JsAllOf",
-        "JsArray",
-        "JsBool",
-        "JsEmptyObject",
-        "JsLiteral",
-        "JsNever",
-        "JsNumber",
-        "JsObject",
-        "JsOneOf",
-        "JsString",
-    ]
-)
+# The names models.py imports, by module: the shapes are built from every class _schema exports. No shape may
+# take one of these names.
+TYPING_IMPORTS = ("Annotated", "Any", "ClassVar", "Literal")
+PYDANTIC_IMPORTS = ("ConfigDict", "Field")
+SCHEMA_IMPORTS = tuple(n for n in _schema.__all__ if inspect.isclass(getattr(_schema, n)))
+IMPORTED = frozenset((*TYPING_IMPORTS, *PYDANTIC_IMPORTS, *SCHEMA_IMPORTS))
 
 
 class GenerateError(Exception):
@@ -789,13 +777,14 @@ def generate(spec: dict[str, Any], tool_doc: dict[str, Any] | None = None) -> di
             HEADER,
             f'"""Every named shape in the Tempora API {version}, as the answer checks read it."""',
             "",
-            "from typing import Annotated, Any, ClassVar, Literal",
+            f"from typing import {', '.join(TYPING_IMPORTS)}",
             "",
-            "from pydantic import ConfigDict, Field",
+            f"from pydantic import {', '.join(PYDANTIC_IMPORTS)}",
             "",
             "from .._schema import (",
-            "    JsAllOf, JsArray, JsBool, JsEmptyObject, JsLiteral, JsNever,",
-            "    JsNumber, JsObject, JsOneOf, JsString,",
+            *textwrap.wrap(
+                f"{', '.join(SCHEMA_IMPORTS)},", width=72, initial_indent="    ", subsequent_indent="    "
+            ),
             ")",
             "",
             "__all__ = [",
