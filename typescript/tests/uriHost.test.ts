@@ -14,9 +14,9 @@ describe('the host of a uri answer', () => {
     'https://sub.xn--bcher-kva.example', 'http://xn--bcher-kva.example', 'wss://xn--bcher-kva.example', 'file://xn--bcher-kva.example/x',
     'https://\uff45xample.com', 'https://stra\u00dfe.de', 'https://ex%C3%9Fample.com', 'https://a\u200db.example', 'https://a\u200cb.example',
     'https://a\u00adb.example', 'https://a\u2024b.example', 'https://a\ufe0fb.example', 'https://\u3164.example', 'https://%58N--bcher-kva.example',
-    'https:\\\\b\u00fccher.example', 'https:b\u00fccher.example', 'https://u@b\u00fccher.example:8080/p', 'file://b\u00fccher.example/x', 'https://\ufeff.example', 'https://%EF%BB%BF.example',
+    'https:\\\\b\u00fccher.example', 'https:b\u00fccher.example', 'https://u@b\u00fccher.example:8080/p', 'file://b\u00fccher.example/x', 'https://\ufeff.example', 'https://%EF%BB%BF.example', 'https://u@v@xn--ls8h.example', 'https:\\\\xn--ls8h.example',
   ]
-  const good = ['foo://xn--abc.com/x', 'ipfs://xn--abc/', 'foo://xn--BCHER-kva.example', 'https://a-xn--b.example', 'foo://\u00e9.example/x', 'https://example.com/\u00e9', 'https://\u00e9@example.com', 'https://example.com', 'https://[::1]:8080/p', 'https://123.45.67.89']
+  const good = ['foo://xn--abc.com/x', 'ipfs://xn--abc/', 'foo://xn--BCHER-kva.example', 'https://a-xn--b.example', 'foo://\u00e9.example/x', 'https://example.com/\u00e9', 'https://\u00e9@example.com', 'https://example.com\\@xn--ls8h.example', 'https://example.com', 'https://[::1]:8080/p', 'https://123.45.67.89']
   it.each(bad)('refuses %s', (v) => expect(ok(url, v)).toBe(false))
   it.each(good)('accepts %s', (v) => expect(ok(url, v)).toBe(true))
   it('is applied where the schema places the uri: a property, an array item, a nullable one, and one branch of a union', () => {

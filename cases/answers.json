@@ -1013,7 +1013,8 @@
      {"explorer":"https://example.com/x","venue":"foo://xn--abc.com/x"},
      {"explorer":"https://a-xn--b.example/x","venue":null},
      {"explorer":"foo://\u00e9.example/x","venue":null},
-     {"explorer":"https://\u00e9@example.com/x","venue":"https://example.com/\u00e9"}
+     {"explorer":"https://\u00e9@example.com/x","venue":"https://example.com/\u00e9"},
+     {"explorer":"https://example.com\\@xn--ls8h.example/x","venue":null}
    ],
    "reject": [
      {"explorer":"http://09/x","venue":null},
@@ -1080,7 +1081,9 @@
      {"explorer":"https:b\u00fccher.example/x","venue":"https://example.com/x"},
      {"explorer":"https://u@b\u00fccher.example:8080/x","venue":"https://example.com/x"},
      {"explorer":"https://\ufeff.example/x","venue":"https://example.com/x"},
-     {"explorer":"https://%EF%BB%BF.example/x","venue":"https://example.com/x"}
+     {"explorer":"https://%EF%BB%BF.example/x","venue":"https://example.com/x"},
+     {"explorer":"https://u@v@xn--ls8h.example/x","venue":"https://example.com/x"},
+     {"explorer":"https:\\\\xn--ls8h.example/x","venue":"https://example.com/x"}
    ]
   },
   "Route": {
