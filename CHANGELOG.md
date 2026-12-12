@@ -5,6 +5,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+## [Unreleased]
+
 ## [v0.2.5] - 2026-12-12
 
 ### Added
