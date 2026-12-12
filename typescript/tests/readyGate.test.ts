@@ -193,8 +193,9 @@ describe('the ready gate', () => {
   })
 
   it.each(['cancelled', 'skipped'])('two runs in one second: the %s one gives way to the one that ran', async (c) => {
-    const dead = all(5, (n) => ({ ...ok(n), conclusion: c })).map((r) => ({ ...r, conclusion: c }))
-    const ran = all(5).map((r) => ({ ...r, id: r.id + 1000 }))
+    // The dead runs hold the higher ids, so only the preference for the run that ran can pass this.
+    const dead = all(5, (n) => ({ ...ok(n), conclusion: c })).map((r) => ({ ...r, id: r.id + 1000, conclusion: c }))
+    const ran = all(5)
     for (const runs of [[...dead, ...ran], [...ran, ...dead]]) {
       state.runs = runs
       const r = await runGate(false)
