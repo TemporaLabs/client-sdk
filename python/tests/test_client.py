@@ -481,6 +481,10 @@ class TestTheRequestItself:
         assert json.loads(seen[0].content) == WITHDRAW_ALL
         assert seen[0].headers["content-type"] == "application/json"
 
+    def test_takes_an_internationalised_base_url_as_the_typescript_client_does(self) -> None:
+        for base_url in ("https://xn--mnchen-3ya.example", "https://münchen.example"):
+            create_client(base_url)
+
     def test_names_the_option_it_refuses_base_url(self) -> None:
         with pytest.raises(ValueError, match=r"^base_url must be an absolute URL"):
             create_client("not a url")

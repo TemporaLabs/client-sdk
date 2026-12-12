@@ -273,7 +273,7 @@ def check_url(name: str, value: str) -> str:
         port = u.port
     except ValueError:
         u, port = None, None
-    if u is None or not url_parses(cleaned):
+    if u is None or not url_parses(cleaned, as_written=False):
         raise ValueError(f"{name} must be an absolute URL, such as https://api.example.com; got {value!r}")
     scheme = u.scheme.lower()
     if u.username is not None or u.password is not None:
