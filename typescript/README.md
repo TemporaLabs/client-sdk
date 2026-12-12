@@ -16,6 +16,8 @@ owner asked for. Your code then hands the signed result back.
 > **Pre-1.0.** A minor version (`0.2.0`) may change the client's interface; see [versioning](https://github.com/TemporaLabs/client-sdk/blob/main/docs/versioning.md).
 > Deposits and withdrawals move real funds: check every step before the owner signs it.
 
+Documentation: [docs.temporalabs.com](https://docs.temporalabs.com).
+
 ## Who it is for
 
 - **A business's server, with a client key.** It calls the API for its users. The client key is a server-side
@@ -41,12 +43,13 @@ More in [Getting started](https://github.com/TemporaLabs/client-sdk/blob/main/do
 ```ts
 import { createClient } from '@temporalabs/client'
 
-// `requireEnv` fails when the variable is unset: see Getting started.
-const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requireEnv('TEMPORALABS_CLIENT_KEY') })
+const client = createClient({ baseUrl: 'https://api.temporalabs.com' })
 const r = await client.products({})
 if (r.ok) console.log(r.body)
 else console.error(r.error.code, r.error.outcome)
 ```
+
+Reading products needs no key. An application that has a client key passes it as `clientKey`.
 
 A call resolves to `{ ok: true, status, body }` or `{ ok: false, status, error }`, with the API's `traceId`
 when it sent one. On an error, `error.outcome` says what happened:
