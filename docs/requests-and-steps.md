@@ -34,8 +34,8 @@ declare function requireEnv(name: string): string
 declare const token: string
 const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requireEnv('TEMPORALABS_CLIENT_KEY'), ownerToken: token })
 
-// A vault deposit is checked against a raw amount of its asset, so ask for one in `assets` (a portfolio
-// deposit may be asked in `usd`). A vault deposit also carries `vaultTerms`, the `version` and `sha256` of the vault
+// Ask for a deposit in `assets`: the API takes no other kind for one, and a vault deposit is checked against
+// that raw amount. A vault deposit also carries `vaultTerms`, the `version` and `sha256` of the vault
 // terms the owner was shown and accepted; the API refuses one without them.
 const deposit = await client.deposit({
   body: {
