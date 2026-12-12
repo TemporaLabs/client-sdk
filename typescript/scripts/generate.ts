@@ -354,6 +354,11 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
   const who = { public: 'anyone', owner: 'the owner' } as Record<string, string>
   // The client key is optional on every call: a wallet owner's own application calls without one.
   const auth = { owner: 'an owner token (and the client key, when the client has one)', client: 'the client key when the client has one; an owner\'s own application signs in without one', none: 'no credentials (the client key is still sent, when the client has one)' } as const
+  // A call whose security offers no way without the key needs one.
+  const needsKey = (o: Operation) => {
+    const security = (spec.paths as Record<string, Record<string, { security?: object[] }>>)[o.path]?.[o.method.toLowerCase()]?.security
+    return o.auth === 'client' && security !== undefined && !security.some((s) => Object.keys(s).length === 0)
+  }
   const input = (o: Operation) => {
     const parts = [o.pathParams.length ? `path: { ${o.pathParams.map((p) => p.name).join(', ')} }` : '', o.queryParams.length ? `query: { ${o.queryParams.map((p) => `${p.name}${p.required ? '' : '?'}`).join(', ')} }` : '', o.body ? `body: ${tsType(o.body)}` : ''].filter(Boolean)
     return `{ ${parts.join(', ')} }`.replace('{  }', '{}')
@@ -380,7 +385,7 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
     '',
     '## Calls',
     '',
-    ...ops.map((o) => `- \`client.${o.id}(${input(o)})\`: ${o.method} ${o.path}. Needs ${auth[o.auth]}.${o.id === 'status_lookup' ? ' Pass exactly one of the query keys.' : ''}${o.events ? ` Answers whole; to stream, call \`client.${o.id}_stream\` with the same input, which yields the events ${Object.keys(o.events).map((n) => `\`${n}\``).join(', ')}.` : ''}`),
+    ...ops.map((o) => `- \`client.${o.id}(${input(o)})\`: ${o.method} ${o.path}. Needs ${needsKey(o) ? 'the client key' : auth[o.auth]}.${o.id === 'status_lookup' ? ' Pass exactly one of the query keys.' : ''}${o.events ? ` Answers whole; to stream, call \`client.${o.id}_stream\` with the same input, which yields the events ${Object.keys(o.events).map((n) => `\`${n}\``).join(', ')}.` : ''}`),
     '',
     'A `?` marks an optional input.',
     '',

@@ -112,7 +112,7 @@ function callTool(opts: McpClientOptions, tool: Tool, name: string, op: Op) {
     try {
       res = await post(opts, headers, rpcBody, o.signal)
     } catch (e) {
-      return { ok: false, status: 0, error: noAnswer(op.method, name, e) }
+      return { ok: false, status: 0, error: noAnswer(op.method, name, e, o.signal) }
     }
     // The endpoint answers in JSON; anything else (a stream, a page) is not its answer.
     if (!(res.headers.get('content-type') ?? '').includes('application/json')) return unreadableAt(res, unreadable(op.method, name))
@@ -133,7 +133,7 @@ function callTool(opts: McpClientOptions, tool: Tool, name: string, op: Op) {
       const retryAfter = retryAfterSeconds(v.retryAfter)
       return error
         ? { ok: false, status, error, ...(error.traceId !== undefined && { traceId: error.traceId }), ...(retryAfter !== undefined && { retryAfter }) }
-        : { ok: false, status, error: unreadable(op.method, name) }
+        : { ...unreadableAt(res, unreadable(op.method, name)), status }
     }
     if (!res.ok) return unreadableAt(res, unreadable(op.method, name))
     const schema = answerSchema(op, input.path)
@@ -154,7 +154,7 @@ function listTools(opts: McpClientOptions) {
     try {
       res = await post(opts, headers, JSON.stringify({ ...JSON_RPC, method: 'tools/list', params: { _meta: META } }), o.signal)
     } catch (e) {
-      return { ok: false, status: 0, error: noAnswer(LIST_METHOD, 'tool list', e) }
+      return { ok: false, status: 0, error: noAnswer(LIST_METHOD, 'tool list', e, o.signal) }
     }
     const unreadableList = unreadableAt(res, local(LIST_METHOD, 'unreadable_answer', 'The tool list was not readable.'))
     // The endpoint answers in JSON, and every item of the list must be a tool.

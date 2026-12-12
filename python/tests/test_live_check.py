@@ -128,7 +128,7 @@ def test_the_record_names_the_count_origin_client_commit_and_time() -> None:
         checks, origin="https://api.example.com", client="9.9.9", api="8.8.8", commit="abc-dirty", at=at
     )
     assert line == (
-        "1/2 passed against https://api.example.com; client 9.9.9 (API 8.8.8), "
+        "1/2 passed against https://api.example.com; client 9.9.9 (spec 8.8.8), "
         "commit abc-dirty, 2026-01-02T03:04:05Z"
     )
 
@@ -208,7 +208,7 @@ def test_sends_every_request_to_the_chosen_origin_and_names_it(capsys: pytest.Ca
     assert [f"{r.url.scheme}://{r.url.netloc.decode()}" for r in seen.requests] == [OTHER] * len(CHECKS)
     last = capsys.readouterr().out.splitlines()[-1]
     assert re.fullmatch(
-        rf"8/8 passed against {OTHER}; client \d+\.\d+\.\d+ \(API {API_VERSION}\), "
+        rf"8/8 passed against {OTHER}; client \d+\.\d+\.\d+ \(spec {API_VERSION}\), "
         r"commit [0-9a-f]{40}(-dirty)?, \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ",
         last,
     )

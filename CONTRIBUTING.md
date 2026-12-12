@@ -6,7 +6,7 @@ Thanks for considering a contribution. These clients are licensed under the Apac
 ## How the clients are made
 
 Most of each client is generated. `spec/openapi.json` is a copy of the Tempora API's own OpenAPI
-document, taken at a release, and `spec/SOURCE` records its API version and sha256.
+document, taken at a release, and `spec/SOURCE` records its API version, release tag and sha256.
 `npm run generate`, run in `typescript/`, writes `typescript/src/generated/` and `typescript/llms.txt` from it, and
 `python scripts/generate.py`, run in `python/`, writes `python/src/generated/`. Never edit those by hand: CI
 regenerates them and fails on any difference.
@@ -20,7 +20,7 @@ follows one call end to end.
 ## Before you open a pull request
 
 Work with the Node.js version in `typescript/.nvmrc` (26.13.1). The generator and checks run TypeScript directly with
-`--experimental-strip-types`. The `engines` range in `typescript/package.json` (26 or later) is for the published client.
+`--experimental-strip-types`. The `engines` range in `typescript/package.json` (22.12 or later) is for the published client.
 
 `npm run check`, run in `typescript/`, must pass. It runs the source and generation checks, the typecheck, the
 tests (one worker), the public-text scan, the package check, and that each package folder's `LICENSE` and

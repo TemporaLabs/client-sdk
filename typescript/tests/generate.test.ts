@@ -17,10 +17,10 @@ const clone = (): Spec => JSON.parse(JSON.stringify(SPEC)) as Spec
 const toZod = (schema: unknown) => z.fromJSONSchema({ ...(schema as object), $defs: DEFS } as never)
 
 describe('the API document in spec/', () => {
-  it('has the 22 calls, each with its auth', () => {
+  it('has the 23 calls, each with its auth', () => {
     const ops = Object.fromEntries(operationsOf(SPEC).map((o) => [o.id, o.auth]))
-    expect(Object.keys(ops)).toHaveLength(22)
-    expect(ops).toMatchObject({ products: 'none', sign_in_challenge: 'client', account: 'owner', withdraw: 'owner', submit: 'owner', agent_interaction: 'client', agent_interaction_cancel: 'client', agent_interaction_status: 'client', agent_skills: 'client' })
+    expect(Object.keys(ops)).toHaveLength(23)
+    expect(ops).toMatchObject({ products: 'none', sign_in_challenge: 'client', catalog: 'client', account: 'owner', withdraw: 'owner', submit: 'owner', agent_interaction: 'client', agent_interaction_cancel: 'client', agent_interaction_status: 'client', agent_skills: 'client' })
   })
 
   it('every named shape, every answer and the error body become validators', () => {
@@ -187,6 +187,11 @@ describe('the client-key header line', () => {
 })
 
 describe('llms.txt', () => {
+  it('says which call needs the client key, from the document\'s security', () => {
+    const llms = generate(SPEC)['llms.txt']!
+    expect(llms).toContain('GET /v1/catalog. Needs the client key.')
+    expect(llms).toMatch(/GET \/v1\/agent\/skills\. Needs the client key when the client has one/)
+  })
   it('lists every error code the document names, through the error body\'s $ref', () => {
     const named = (SPEC.components.schemas.ApiErrorSchema as { properties: { code: { anyOf: Array<{ enum?: string[] }> } } }).properties.code.anyOf.flatMap((b) => b.enum ?? [])
     expect(named.length).toBeGreaterThan(0)
@@ -378,6 +383,60 @@ describe('check-source and the tool list', () => {
     try {
       fs.appendFileSync(path.join(dir, 'spec', 'SOURCE'), `tools-sha256: ${'0'.repeat(64)}\n`)
       expect(run(dir).stderr).toMatch(/spec\/tools\.json is missing/)
+    } finally {
+      fs.rmSync(dir, { recursive: true })
+    }
+  })
+})
+
+describe('check-source and the API release tag', () => {
+  const scratch = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'client-tag-'))
+    for (const rel of ['spec', 'scripts']) fs.cpSync(path.join(repo, rel), path.join(dir, rel), { recursive: true })
+    return dir
+  }
+  const run = (dir: string) => spawnSync(process.execPath, [path.join(dir, 'scripts', 'check-source.mjs')], { encoding: 'utf8' })
+  const recordTag = (dir: string, line: string) => {
+    const source = path.join(dir, 'spec', 'SOURCE')
+    fs.writeFileSync(source, fs.readFileSync(source, 'utf8').replace(/^api-tag: .*\n/m, line))
+  }
+  const version = /^api-version: (\S+)$/m.exec(fs.readFileSync(path.join(repo, 'spec', 'SOURCE'), 'utf8'))![1]!
+
+  it('passes as recorded, with the tag a release or a pre-release of the recorded version', () => {
+    const dir = scratch()
+    try {
+      expect(run(dir).status).toBe(0)
+      for (const tag of [`v${version}`, `v${version}-alpha`, `v${version}-rc.1`]) {
+        recordTag(dir, `api-tag: ${tag}\n`)
+        expect({ tag, status: run(dir).status }).toEqual({ tag, status: 0 })
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true })
+    }
+  })
+
+  it('fails without a tag', () => {
+    const dir = scratch()
+    try {
+      recordTag(dir, '')
+      const r = run(dir)
+      expect(r.status).toBe(1)
+      expect(r.stderr).toMatch(/spec\/SOURCE has no api-tag/)
+    } finally {
+      fs.rmSync(dir, { recursive: true })
+    }
+  })
+
+  it('fails on a tag that does not name the recorded version', () => {
+    const dir = scratch()
+    try {
+      const [major, minor, patch] = version.split('.').map(Number) as [number, number, number]
+      for (const tag of [`v${major}.${minor}.${patch + 1}-alpha`, `v${major}.${minor}.${patch}0`, `v${version}x`, `${version}`, 'v0.2', 'main', 'latest', `v${version}-`]) {
+        recordTag(dir, `api-tag: ${tag}\n`)
+        const r = run(dir)
+        expect({ tag, status: r.status }).toEqual({ tag, status: 1 })
+        expect(r.stderr).toMatch(/does not name api-version/)
+      }
     } finally {
       fs.rmSync(dir, { recursive: true })
     }

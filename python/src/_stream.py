@@ -30,8 +30,10 @@ _FIRST_EVENT = "accepted"
 # How many times a dropped stream is resumed, with the id of the last event it carried.
 _RESUMES = 1
 _STREAM_MEDIA = "text/event-stream"
-# A line ends at CRLF, LF or CR; a CR at the very end may be the first half of a CRLF still to come.
+# A line ends at CRLF, LF or CR. A CR at the very end may be the first half of a CRLF still to come, so it
+# waits, unless the body has ended.
 _LINE_END = re.compile(r"\r\n|\n|\r(?!$)")
+_LAST_LINE_END = re.compile(r"\r\n|\n|\r")
 
 
 @dataclass(frozen=True)
@@ -67,7 +69,8 @@ def _unknown(status: int, code: str, message: str, trace_id: str | None = None) 
 def read_events(chunks: Iterator[bytes]) -> Iterator[_Raw]:
     """The server-sent events in a body, one at a time (the WHATWG event-stream format): `data` lines joined
     by a line break, a comment (a heartbeat) skipped, an event dispatched at a blank line."""
-    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    # `utf-8-sig`: one byte order mark before the first line is no part of it, as the format says.
+    decoder = codecs.getincrementaldecoder("utf-8-sig")(errors="replace")
     buffer = ""
     event = ""
     last_id: str | None = None
@@ -81,7 +84,7 @@ def read_events(chunks: Iterator[bytes]) -> Iterator[_Raw]:
             buffer += decoder.decode(b"", final=True)
             done = True
         while True:
-            m = _LINE_END.search(buffer)
+            m = (_LAST_LINE_END if done else _LINE_END).search(buffer)
             if m is None:
                 break
             line = buffer[: m.start()]

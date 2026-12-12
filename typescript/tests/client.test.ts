@@ -105,7 +105,7 @@ describe('the client', () => {
     const streams = Object.entries(OPERATIONS).filter(([, op]) => 'events' in op).map(([n]) => `${n}_stream`)
     expect(streams).toEqual(['agent_interaction_stream'])
     expect(Object.keys(client).sort()).toEqual([...Object.keys(OPERATIONS), ...streams].sort())
-    expect(Object.keys(client)).toHaveLength(23)
+    expect(Object.keys(client)).toHaveLength(24)
   })
 
   it('takes exactly one lookup key', () => {
@@ -428,6 +428,15 @@ describe('a fetch that resolves to something that is not a response', () => {
     delete whole[field]
     const client = createClient({ baseUrl: 'https://api.example', fetch: (async () => whole) as unknown as typeof globalThis.fetch })
     expect(await client.products({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
+  })
+})
+
+describe("a caller's own timeout", () => {
+  it("is not reported as the client's", async () => {
+    const hangs = (async (_: unknown, init: RequestInit) => new Promise<Response>((_ok, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason)))) as unknown as typeof fetch
+    const client = createClient({ baseUrl: 'https://api.example.com', fetch: hangs })
+    const r = await client.products({}, { signal: AbortSignal.timeout(5) })
+    expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', message: 'The products call got no answer.' } })
   })
 })
 

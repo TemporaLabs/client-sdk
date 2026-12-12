@@ -192,6 +192,26 @@ describe('the ready gate', () => {
     expect(r.code).toBe(1)
   })
 
+  it.each(['cancelled', 'skipped'])('two runs in one second: the %s one gives way to the one that ran', async (c) => {
+    // The dead runs hold the higher ids, so only the preference for the run that ran can pass this.
+    const dead = all(5, (n) => ({ ...ok(n), conclusion: c })).map((r) => ({ ...r, id: r.id + 1000, conclusion: c }))
+    const ran = all(5)
+    for (const runs of [[...dead, ...ran], [...ran, ...dead]]) {
+      state.runs = runs
+      const r = await runGate(false)
+      expect(r.out).toContain('pass: every heavy job')
+      expect(r.code).toBe(0)
+    }
+  })
+
+  it('never passes when every run tied in one second is cancelled or skipped', async () => {
+    const tied = (c: string, shift: number) => all(5, (n) => ({ ...ok(n), conclusion: c })).map((r) => ({ ...r, id: r.id + shift, conclusion: c }))
+    state.runs = [...all(4), ...tied('cancelled', 0), ...tied('skipped', 1000)]
+    const r = await runGate(false)
+    expect(r.out).toContain('did not finish in time')
+    expect(r.code).toBe(1)
+  })
+
   it('reads the newest run of each workflow: a draft run skipped earlier at the same head does not count against it', async () => {
     state.runs = [...all(-30, (n) => ({ ...ok(n), conclusion: 'skipped' })), ...all(5)]
     const r = await runGate(false)

@@ -358,6 +358,24 @@ class TestCreateMcpClient:
                 30,
             )
 
+    @pytest.mark.parametrize(("status", "wait"), [(429, 30), (200, None)])
+    def test_an_unreadable_tool_error_keeps_the_trace_id_and_the_wait_only_on_an_error_status(
+        self, status: int, wait: int | None
+    ) -> None:
+        def broken(_: httpx.Request) -> httpx.Response:
+            result = {"content": [{"type": "text", "text": "not json"}], "isError": True}
+            headers = {"retry-after": "30", "x-trace-id": "t-tool"}
+            return json_response({"jsonrpc": "2.0", "id": 1, "result": result}, status, headers=headers)
+
+        client, _ = make(broken)
+        e = err(client.products())
+        assert (e.status, e.error.code, e.trace_id, e.retry_after) == (
+            status,
+            "unreadable_answer",
+            "t-tool",
+            wait,
+        )
+
     def test_an_unreadable_2xx_answer_keeps_its_trace_id_but_never_a_wait(self) -> None:
         def page(_: httpx.Request) -> httpx.Response:
             return httpx.Response(

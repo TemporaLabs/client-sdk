@@ -20,16 +20,18 @@ owner asked for. Your code then hands the signed result back.
 > **Pre-1.0.** A minor version (`0.2.0`) may change the client's interface; see [versioning](https://github.com/TemporaLabs/client-sdk/blob/main/docs/versioning.md).
 > Deposits and withdrawals move real funds: check every step before the owner signs it.
 
+Documentation: [docs.temporalabs.com](https://docs.temporalabs.com).
+
 ## Install
 
 ```bash
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.4#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.5#subdirectory=python"
 ```
 
 With uv:
 
 ```bash
-uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.4#subdirectory=python"
+uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.5#subdirectory=python"
 ```
 
 It installs from this repository at a release tag; it is not on PyPI. In a `requirements.txt`, or under `dependencies`
@@ -40,17 +42,17 @@ It needs Python 3.13 or later. Its runtime dependencies are `httpx` and `pydanti
 ## A first call
 
 ```python
-import os
-
 from temporalabs_client import create_client
 
-client = create_client("https://<api origin>", client_key=os.environ["TEMPORALABS_CLIENT_KEY"])
+client = create_client("https://api.temporalabs.com")
 r = client.products()
 if r.ok:
     print(r.body.products)
 else:
     print(r.error.code, r.error.outcome)
 ```
+
+Reading products needs no key. An application that has a client key passes it as `client_key=`.
 
 A call returns `Ok(status, body, trace_id)` or `Err(status, error, trace_id, retry_after)`; `r.ok` tells them apart.
 On an error, `error.outcome` says what happened:
@@ -131,7 +133,7 @@ if isinstance(signed_in, Ok):
 
 ## Compatibility
 
-`API_VERSION` names the Tempora API version the client was generated from; this release speaks API `0.2.4`.
+`API_VERSION` names the Tempora API version the client was generated from; this release speaks API `0.2.5`.
 Within an API version the API only adds: new optional inputs, new answer fields, new calls. The client keeps
 answer fields it does not know yet. See [versioning](https://github.com/TemporaLabs/client-sdk/blob/main/docs/versioning.md).
 

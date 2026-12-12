@@ -26,6 +26,16 @@ const DEADLINE_MS = Number(process.env.READY_GATE_DEADLINE_MS ?? 40 * 60_000)
 // earlier draft event left at the same head is never read as this one.
 const SLACK_MS = 90_000
 
+// The newest of a workflow's runs. GitHub stamps `created_at` to the second, so two runs at one head can tie: among the
+// tied, a cancelled or skipped run gives way to one that ran or will, then the higher run id is taken. When every tied run
+// is cancelled or skipped the answer is one of them, so the gate waits and never passes.
+export function newestRun(runs) {
+  const at = Math.max(...runs.map((r) => Date.parse(r.created_at)))
+  const tied = runs.filter((r) => Date.parse(r.created_at) === at)
+  const ran = tied.filter((r) => r.conclusion !== 'skipped' && r.conclusion !== 'cancelled')
+  return (ran.length ? ran : tied).sort((a, b) => b.id - a.id)[0]
+}
+
 // One look at the runs: ['pass' | 'fail' | 'wait', why]. `runs` maps a workflow file to its newest run at the head
 // created since the gate started ({ status, conclusion, jobs: [{ name, status, conclusion }] }), or to nothing.
 export function verdict(runs) {
@@ -63,9 +73,7 @@ async function look(repo, sha, since) {
   const { workflow_runs: all } = await api(`repos/${repo}/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`)
   const runs = {}
   for (const workflow of Object.keys(HEAVY)) {
-    const newest = all
-      .filter((r) => r.path === workflow && Date.parse(r.created_at) >= since)
-      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]
+    const newest = newestRun(all.filter((r) => r.path === workflow && Date.parse(r.created_at) >= since))
     if (!newest) continue
     const { jobs } = await api(`repos/${repo}/actions/runs/${newest.id}/jobs?per_page=100`)
     runs[workflow] = { status: newest.status, conclusion: newest.conclusion, jobs }
