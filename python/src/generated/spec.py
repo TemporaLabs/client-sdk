@@ -8,7 +8,7 @@ from typing import Any, Final, Literal
 from . import models
 
 # The API version this client was generated from.
-API_VERSION: Final = '0.2.4'
+API_VERSION: Final = '0.2.5'
 # The header that carries the client key.
 CLIENT_KEY_HEADER: Final = 'Tempora-Client-Key'
 # The codes whose error outcome is always `unknown`: a request may have moved.
@@ -41,6 +41,7 @@ OPERATIONS: Final[dict[str, Operation]] = {
     'agent_interaction_status': Operation(method='GET', path='/v1/agent/interactions/{interactionId}', auth='client', response=models.AgentInteractionStatusAnswer, outputs=None, events=None),
     'agent_skills': Operation(method='GET', path='/v1/agent/skills', auth='client', response=models.AgentSkillsAnswer, outputs=None, events=None),
     'cancel': Operation(method='POST', path='/v1/requests/{requestId}/cancel', auth='owner', response=models.CancelAnswer, outputs=None, events=None),
+    'catalog': Operation(method='GET', path='/v1/catalog', auth='client', response=models.CatalogAnswer, outputs=None, events=None),
     'chains': Operation(method='GET', path='/v1/chains', auth='none', response=models.ChainsAnswer, outputs=None, events=None),
     'deposit': Operation(method='POST', path='/v1/deposits', auth='owner', response=models.DepositAnswer, outputs=None, events=None),
     'positions': Operation(method='GET', path='/v1/positions', auth='owner', response=models.PositionsAnswer, outputs=None, events=None),

@@ -105,7 +105,7 @@ describe('the client', () => {
     const streams = Object.entries(OPERATIONS).filter(([, op]) => 'events' in op).map(([n]) => `${n}_stream`)
     expect(streams).toEqual(['agent_interaction_stream'])
     expect(Object.keys(client).sort()).toEqual([...Object.keys(OPERATIONS), ...streams].sort())
-    expect(Object.keys(client)).toHaveLength(23)
+    expect(Object.keys(client)).toHaveLength(24)
   })
 
   it('takes exactly one lookup key', () => {

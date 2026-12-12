@@ -1480,6 +1480,54 @@
      "text"
    ]
   },
+  "Catalog": {
+   "accept": [
+      {"as_of":"2026-12-09","venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":[{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":null,"risk_ppm":null,"risk_source":null,"redemption_days":null,"observed_on":"2026-12-09","observed_on_kind":"provider","apy_reason":"absent"}]},
+      {"as_of":null,"venues":[],"components":[]},
+      {"as_of":"2026-12-09","venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":[{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":null,"risk_ppm":null,"risk_source":null,"redemption_days":null,"observed_on":"2026-12-09","observed_on_kind":"provider","apy_reason":"absent"}],"addedLater":{"any":"value"}}
+   ],
+   "reject": [
+      {},
+      {"venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":[{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":null,"risk_ppm":null,"risk_source":null,"redemption_days":null,"observed_on":"2026-12-09","observed_on_kind":"provider","apy_reason":"absent"}]},
+      {"as_of":"2026-12-09","venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"}},
+      {"as_of":"2026-12-09","venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":[{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"}]},
+      {"as_of":"2026-12-09","venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":[{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched","addedLater":{"any":"value"}}]},
+      null
+   ]
+  },
+  "CatalogVenue": {
+   "accept": [
+      {"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},
+      {"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}
+   ],
+   "reject": [
+      {"venue":"x","chain":"base","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},
+      {"venue":"x","chain":"base","coverage":"full","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},
+      {"venue":"x","chain":"base","coverage":"none","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},
+      {"venue":"x","chain":"arbitrum","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},
+      {"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":1000001,"baseline_risk_method":"x"},
+      {"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x","addedLater":{"any":"value"}},
+      null
+   ]
+  },
+  "CatalogComponent": {
+   "accept": [
+      {"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},
+      {"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":null,"risk_ppm":null,"risk_source":null,"redemption_days":null,"observed_on":"2026-12-09","observed_on_kind":"provider","apy_reason":"absent"},
+      {"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":-25,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched","cash":true,"aliases":["y"],"max_ppm":250000}
+   ],
+   "reject": [
+      {"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},
+      {"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},
+      {"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"estimated","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},
+      {"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":1000001,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},
+      {"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":1.5,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},
+      {"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":-1,"observed_on":"2026-12-09","observed_on_kind":"fetched"},
+      {"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"yesterday","observed_on_kind":"fetched"},
+      {"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched","addedLater":{"any":"value"}},
+      null
+   ]
+  },
   "Chain": {
    "accept": [
      {"chainId":"eip155:8453","slug":"base","name":"Base","explorer":"https://basescan.org"},
@@ -2119,6 +2167,21 @@
      {},
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"}},
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"send","stepId":"s1"}}
+   ]
+  },
+  "catalog": {
+   "accept": [
+      {"as_of":"2026-12-09","venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":[{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":null,"risk_ppm":null,"risk_source":null,"redemption_days":null,"observed_on":"2026-12-09","observed_on_kind":"provider","apy_reason":"absent"}]},
+      {"as_of":null,"venues":[],"components":[]},
+      {"as_of":"2026-12-09","venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":[{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":null,"risk_ppm":null,"risk_source":null,"redemption_days":null,"observed_on":"2026-12-09","observed_on_kind":"provider","apy_reason":"absent"}],"addedLater":{"any":"value"}}
+   ],
+   "reject": [
+      {},
+      {"venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":[{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":null,"risk_ppm":null,"risk_source":null,"redemption_days":null,"observed_on":"2026-12-09","observed_on_kind":"provider","apy_reason":"absent"}]},
+      {"as_of":"2026-12-09","venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"}},
+      {"as_of":"2026-12-09","venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":[{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"}]},
+      {"as_of":"2026-12-09","venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":[{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched","addedLater":{"any":"value"}}]},
+      null
    ]
   },
   "chains": {

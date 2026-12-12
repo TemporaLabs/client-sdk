@@ -5,6 +5,14 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+## [v0.2.5] - 2026-12-12
+
+### Added
+
+- **The `catalog` call** (both languages, over HTTP): per chain, the venues read with each one's coverage, and the
+  components listed with yield, risk, notice period and the day each was observed. A gap is `null`, never `0`. It
+  needs a client key that is allowed to read the catalog. The clients are generated from Tempora API 0.2.5.
+
 ### Changed
 
 - **A `uri` answer whose host is an internationalised domain name is refused** (both languages). The host is judged

@@ -195,7 +195,7 @@ class TestTheClient:
         streams = [f"{n}_stream" for n, op in OPERATIONS.items() if op.events is not None]
         assert streams == ["agent_interaction_stream"]
         assert sorted(vars(client)) == sorted([*OPERATIONS, *streams])
-        assert len(vars(client)) == 23
+        assert len(vars(client)) == 24
 
 
 class TestTheConfiguredOrigin:

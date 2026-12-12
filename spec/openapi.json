@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Tempora API",
-    "version": "0.2.4"
+    "version": "0.2.5"
   },
   "components": {
     "responses": {
@@ -86,6 +86,7 @@
                   "file_too_large",
                   "body_too_large",
                   "text_too_long",
+                  "too_large",
                   "file_type_unsupported",
                   "part_kind_unsupported",
                   "rate_limited",
@@ -100,6 +101,7 @@
                   "live_key_missing",
                   "upstream_not_sent",
                   "reasoning_unreadable",
+                  "unavailable",
                   "upstream_timeout"
                 ]
               },
@@ -1140,6 +1142,254 @@
           "id",
           "description"
         ]
+      },
+      "Catalog": {
+        "type": "object",
+        "properties": {
+          "as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The newest day any listed venue or component was observed (YYYY-MM-DD): the date the answer describes, never the date it was asked. Null when nothing listed carries a date. While the days are fetch days, the figures may be older than it."
+          },
+          "venues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogVenue"
+            },
+            "description": "Every venue of every chain asked for, each with its coverage. A venue whose read failed is listed as `missing`, never dropped."
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogComponent"
+            },
+            "description": "Every component listed, by chain in the order asked, then as the venue lists them. Over the size limit the whole call is refused (413), never cut."
+          }
+        },
+        "required": [
+          "as_of",
+          "venues",
+          "components"
+        ]
+      },
+      "CatalogVenue": {
+        "type": "object",
+        "properties": {
+          "venue": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The venue, e.g. a lending protocol, the components were read from."
+          },
+          "chain": {
+            "type": "string",
+            "enum": [
+              "base",
+              "ethereum"
+            ],
+            "description": "The chain, as `GET /v1/chains` writes it."
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "full",
+              "partial",
+              "missing"
+            ],
+            "description": "`full`: every component of the venue is listed. `partial`: only some are (`reason` says which). `missing`: the venue could not be read, and none of its components are listed. A venue is listed whatever its coverage, never dropped."
+          },
+          "observed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the venue was last read (YYYY-MM-DD), or null when it was not read. It is the day the figures were fetched, so their own age may be greater."
+          },
+          "observed_on_kind": {
+            "type": "string",
+            "enum": [
+              "fetched"
+            ],
+            "description": "`fetched`: `observed_on` is the day the venue was read, so an age computed from it is a minimum. Present exactly when `observed_on` is a day."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why coverage is not full. Present exactly when it is not."
+          },
+          "baseline_risk_ppm": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "The venue's baseline risk, parts per million. A default for the venue as a whole, never a reading of any one component: a component's own `risk_ppm` is never filled from it. Present together with `baseline_risk_method`, or both absent when no baseline is published."
+          },
+          "baseline_risk_method": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "How `baseline_risk_ppm` was set, in words, e.g. a fixed default that is not measured. Present exactly when `baseline_risk_ppm` is."
+          }
+        },
+        "required": [
+          "venue",
+          "chain",
+          "coverage",
+          "observed_on"
+        ],
+        "additionalProperties": false
+      },
+      "CatalogComponent": {
+        "type": "object",
+        "properties": {
+          "chain": {
+            "type": "string",
+            "enum": [
+              "base",
+              "ethereum"
+            ],
+            "description": "The chain, as `GET /v1/chains` writes it."
+          },
+          "asset": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The component's asset key, as Tempora's portfolios write it."
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The component's symbol."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The component's name. It may repeat `symbol`."
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "What the component is, e.g. `vault`."
+          },
+          "provider": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The venue the component is on."
+          },
+          "issuer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Who is answerable for the component. For a vault, its curator: the party choosing the vault's allocations, not the protocol and not the underlying asset's issuer. Two components with one issuer count as one issuer for concentration."
+          },
+          "underlying": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The asset the component holds or is redeemed in, by symbol."
+          },
+          "apy_bps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The yield, annualised, in basis points: a signed whole number, so a loss is negative. Null when it is unknown (`apy_reason` says why), never 0 for unknown: a reader handles null before ranking or allocating, and never drops the component for it."
+          },
+          "apy_reason": {
+            "type": "string",
+            "enum": [
+              "absent",
+              "implausible"
+            ],
+            "description": "Why `apy_bps` is null: `absent`, the venue gave none; `implausible`, the figure read was judged a data error. Present exactly when `apy_bps` is null. A negative figure is not implausible by itself."
+          },
+          "risk_ppm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "The component's measured risk, parts per million. Null when it is unknown, never 0: the venue's baseline is never written here."
+          },
+          "risk_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "measured",
+              null
+            ],
+            "description": "`measured` when `risk_ppm` is a number, and null exactly when it is null."
+          },
+          "redemption_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "The notice period in whole days. 0 means no notice period, not that the whole position can leave now: that depends on the free liquidity at the time. Null when the notice period is unknown, never 0."
+          },
+          "observed_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the figures were observed (YYYY-MM-DD); `observed_on_kind` says what that day is."
+          },
+          "observed_on_kind": {
+            "type": "string",
+            "enum": [
+              "fetched",
+              "provider"
+            ],
+            "description": "`fetched`: the day the figures were fetched, so their own age may be greater and an age computed from it is a minimum. `provider`: the venue's own date for them."
+          },
+          "cash": {
+            "type": "boolean",
+            "description": "True for a cash component. Absent means false."
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "maxItems": 32,
+            "description": "Other names the component is known by. Absent means none."
+          },
+          "max_ppm": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "The most of a portfolio, parts per million, the curation allows in this component. Absent means no limit is stated, not an implied one."
+          }
+        },
+        "required": [
+          "chain",
+          "asset",
+          "symbol",
+          "name",
+          "kind",
+          "provider",
+          "issuer",
+          "underlying",
+          "apy_bps",
+          "risk_ppm",
+          "risk_source",
+          "redemption_days",
+          "observed_on",
+          "observed_on_kind"
+        ],
+        "additionalProperties": false
       },
       "ChainList": {
         "type": "object",
@@ -5207,6 +5457,75 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AgentSkills"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "504": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/catalog": {
+      "get": {
+        "operationId": "catalog",
+        "description": "Read the catalog: per chain, the venues read and each one's coverage, and the components listed, with yield, risk, notice period and the day each was observed. A gap is null with its reason, never 0. A venue that could not be read is listed as missing. Read-only.",
+        "security": [
+          {
+            "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:base|ethereum)(?:,(?:base|ethereum)){0,7}$",
+              "description": "A comma-separated list of chain names, as `GET /v1/chains` writes them (`slug`), at most 8, each one the catalog covers (base, ethereum). Default: every chain it covers."
+            },
+            "required": false,
+            "description": "A comma-separated list of chain names, as `GET /v1/chains` writes them (`slug`), at most 8, each one the catalog covers (base, ethereum). Default: every chain it covers.",
+            "name": "chains",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalog"
                 }
               }
             }
