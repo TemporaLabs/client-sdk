@@ -20,6 +20,8 @@ owner asked for. Your code then hands the signed result back.
 > **Pre-1.0.** A minor version (`0.2.0`) may change the client's interface; see [versioning](https://github.com/TemporaLabs/client-sdk/blob/main/docs/versioning.md).
 > Deposits and withdrawals move real funds: check every step before the owner signs it.
 
+Documentation: [docs.temporalabs.com](https://docs.temporalabs.com).
+
 ## Install
 
 ```bash
@@ -40,17 +42,17 @@ It needs Python 3.13 or later. Its runtime dependencies are `httpx` and `pydanti
 ## A first call
 
 ```python
-import os
-
 from temporalabs_client import create_client
 
-client = create_client("https://<api origin>", client_key=os.environ["TEMPORALABS_CLIENT_KEY"])
+client = create_client("https://api.temporalabs.com")
 r = client.products()
 if r.ok:
     print(r.body.products)
 else:
     print(r.error.code, r.error.outcome)
 ```
+
+Reading products needs no key. An application that has a client key passes it as `client_key=`.
 
 A call returns `Ok(status, body, trace_id)` or `Err(status, error, trace_id, retry_after)`; `r.ok` tells them apart.
 On an error, `error.outcome` says what happened:
