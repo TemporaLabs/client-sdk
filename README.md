@@ -11,6 +11,8 @@ and withdrawals into its vaults and portfolios, over the API's HTTP routes or it
 > **Pre-1.0.** A minor version (`0.2.0`) may change a client's interface; see [versioning](docs/versioning.md).
 > Deposits and withdrawals move real funds: check every step before the owner signs it.
 
+Documentation: [docs.temporalabs.com](https://docs.temporalabs.com).
+
 ## Install
 
 | | TypeScript | Python |
@@ -26,14 +28,14 @@ Pin an exact version in both languages.
 ### TypeScript
 
 ```bash
-npm install --save-exact @temporalabs/client@0.2.4
+npm install --save-exact @temporalabs/client@0.2.5
 ```
 
 The package has two entry points: `@temporalabs/client` for the HTTP API and `@temporalabs/client/mcp` for the MCP
 endpoint. Check the install:
 
 ```bash
-node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))"   # prints 0.2.4
+node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))"   # prints 0.2.5
 ```
 
 ### Python
@@ -41,21 +43,21 @@ node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))" 
 Install from this repository at the release tag. With pip:
 
 ```bash
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.4#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.5#subdirectory=python"
 ```
 
 With uv:
 
 ```bash
-uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.4#subdirectory=python"
+uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.5#subdirectory=python"
 ```
 
 In a `requirements.txt`, or under `dependencies` in a `pyproject.toml`, use the same quoted string. Keep the
-`@v0.2.4` tag: without it, pip installs whatever `main` holds at the time. The MCP client is in
+`@v0.2.5` tag: without it, pip installs whatever `main` holds at the time. The MCP client is in
 `temporalabs_client.mcp`. Check the install:
 
 ```bash
-python -c "import temporalabs_client as t; print(t.__version__, t.API_VERSION)"     # prints 0.2.4 0.2.4
+python -c "import temporalabs_client as t; print(t.__version__, t.API_VERSION)"     # prints 0.2.5 0.2.5
 ```
 
 ## Quick start

@@ -46,12 +46,13 @@ def clone() -> dict[str, Any]:
 
 
 class TestTheApiDocumentInSpec:
-    def test_has_the_22_calls_each_with_its_auth(self) -> None:
+    def test_has_the_23_calls_each_with_its_auth(self) -> None:
         ops = {o.id: o.auth for o in gen.operations_of(SPEC)}
-        assert len(ops) == 22
+        assert len(ops) == 23
         expected = {
             "products": "none",
             "sign_in_challenge": "client",
+            "catalog": "client",
             "account": "owner",
             "withdraw": "owner",
             "submit": "owner",

@@ -17,10 +17,10 @@ const clone = (): Spec => JSON.parse(JSON.stringify(SPEC)) as Spec
 const toZod = (schema: unknown) => z.fromJSONSchema({ ...(schema as object), $defs: DEFS } as never)
 
 describe('the API document in spec/', () => {
-  it('has the 22 calls, each with its auth', () => {
+  it('has the 23 calls, each with its auth', () => {
     const ops = Object.fromEntries(operationsOf(SPEC).map((o) => [o.id, o.auth]))
-    expect(Object.keys(ops)).toHaveLength(22)
-    expect(ops).toMatchObject({ products: 'none', sign_in_challenge: 'client', account: 'owner', withdraw: 'owner', submit: 'owner', agent_interaction: 'client', agent_interaction_cancel: 'client', agent_interaction_status: 'client', agent_skills: 'client' })
+    expect(Object.keys(ops)).toHaveLength(23)
+    expect(ops).toMatchObject({ products: 'none', sign_in_challenge: 'client', catalog: 'client', account: 'owner', withdraw: 'owner', submit: 'owner', agent_interaction: 'client', agent_interaction_cancel: 'client', agent_interaction_status: 'client', agent_skills: 'client' })
   })
 
   it('every named shape, every answer and the error body become validators', () => {
@@ -187,6 +187,11 @@ describe('the client-key header line', () => {
 })
 
 describe('llms.txt', () => {
+  it('says which call needs the client key, from the document\'s security', () => {
+    const llms = generate(SPEC)['llms.txt']!
+    expect(llms).toContain('GET /v1/catalog. Needs the client key.')
+    expect(llms).toMatch(/GET \/v1\/agent\/skills\. Needs the client key when the client has one/)
+  })
   it('lists every error code the document names, through the error body\'s $ref', () => {
     const named = (SPEC.components.schemas.ApiErrorSchema as { properties: { code: { anyOf: Array<{ enum?: string[] }> } } }).properties.code.anyOf.flatMap((b) => b.enum ?? [])
     expect(named.length).toBeGreaterThan(0)

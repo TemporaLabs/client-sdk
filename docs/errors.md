@@ -116,7 +116,8 @@ an `until`, wait until then.
 `nothing_to_withdraw`, `request_expired`, `file_too_large`, `body_too_large`, `text_too_long`,
 `file_type_unsupported`, `part_kind_unsupported`, `rate_limited`, `agent_busy`, `enrolment_check_failed`,
 `internal_error`, `upstream_in_progress`, `upstream_unavailable`, `upstream_unreadable`, `unexpected_answer`,
-`unknown_agent`, `live_key_missing`, `upstream_not_sent`, `reasoning_unreadable`, `upstream_timeout`.
+`unknown_agent`, `live_key_missing`, `upstream_not_sent`, `reasoning_unreadable`, `upstream_timeout`,
+`too_large`, `unavailable`.
 
 The document does not describe each code or say which calls return it. Three need a note:
 

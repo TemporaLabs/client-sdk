@@ -5,6 +5,17 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+## [Unreleased]
+
+## [v0.2.5] - 2026-12-12
+
+### Added
+
+- **The `catalog` call** (both languages, over HTTP): per chain, the venues read with each one's coverage, and the
+  components listed with yield, risk, notice period and the day each was observed. A gap is `null`, never `0`. It
+  needs a client key that is allowed to read the catalog. The clients are generated from Tempora API 0.2.5.
+- Two error codes of that API version: `too_large` and `unavailable`.
+
 ### Changed
 
 - **A `uri` answer whose host is an internationalised domain name is refused** (both languages). The host is judged
@@ -19,7 +30,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 - **A stream is no longer cut while events keep coming** (TypeScript). `agent_interaction_stream` put `timeoutMs` on
   the whole request, so a stream that ran longer than it ended mid-body even though events were arriving. The timeout
   now bounds only the wait for the answer to start; once it has, a stream is dropped only when it says nothing for
-  `timeoutMs`, and is then resumed as before. The Python client already behaved this way.
+  `timeoutMs`, and is then resumed as before. The Python client already behaved this way. The body of an error answer
+  to a stream call is still bounded by `timeoutMs`.
 - **The MCP client keeps the trace id on a tool error it cannot read** (both languages), and on an error status the
   `Retry-After` wait, as it does for any other unreadable answer.
 - **A timeout from your own `signal` is no longer reported as the client's** (TypeScript). The `network_error` message

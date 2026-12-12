@@ -195,7 +195,7 @@ class TestTheClient:
         streams = [f"{n}_stream" for n, op in OPERATIONS.items() if op.events is not None]
         assert streams == ["agent_interaction_stream"]
         assert sorted(vars(client)) == sorted([*OPERATIONS, *streams])
-        assert len(vars(client)) == 23
+        assert len(vars(client)) == 24
 
 
 class TestTheConfiguredOrigin:
@@ -480,6 +480,10 @@ class TestTheRequestItself:
         client.withdraw(body=WITHDRAW_ALL)
         assert json.loads(seen[0].content) == WITHDRAW_ALL
         assert seen[0].headers["content-type"] == "application/json"
+
+    def test_takes_an_internationalised_base_url_as_the_typescript_client_does(self) -> None:
+        for base_url in ("https://xn--mnchen-3ya.example", "https://münchen.example"):
+            create_client(base_url)
 
     def test_names_the_option_it_refuses_base_url(self) -> None:
         with pytest.raises(ValueError, match=r"^base_url must be an absolute URL"):

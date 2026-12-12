@@ -102,6 +102,21 @@ describe('agent_interaction_stream', () => {
     expect(last?.ok && last.event).toBe('done')
   })
 
+  it('an error answer whose body never ends is bounded by timeoutMs', async () => {
+    // A given fetch that ignores the signal, answering headers and half a body.
+    const fetch = (async () => {
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('{'))
+        },
+      })
+      return new Response(body, { status: 503, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof globalThis.fetch
+    const client = createClient({ baseUrl: 'https://api.example.com', fetch, timeoutMs: 50 })
+    const items = await collect(client.agent_interaction_stream({ body: BODY }))
+    expect(items.map((i) => (i.ok ? i.event : [i.status, i.error.code, i.error.outcome]))).toEqual([[503, 'unreadable_answer', 'unknown']])
+  }, 2000)
+
   it('a stream that says nothing for longer than timeoutMs has dropped, and is resumed after its last id', async () => {
     const seen: (string | undefined)[] = []
     const fetch = (async (_url: string | URL, init?: RequestInit) => {
