@@ -187,6 +187,11 @@ describe('the client-key header line', () => {
 })
 
 describe('llms.txt', () => {
+  it('says which call needs the client key, from the document\'s security', () => {
+    const llms = generate(SPEC)['llms.txt']!
+    expect(llms).toContain('GET /v1/catalog. Needs the client key.')
+    expect(llms).toMatch(/GET \/v1\/agent\/skills\. Needs the client key when the client has one/)
+  })
   it('lists every error code the document names, through the error body\'s $ref', () => {
     const named = (SPEC.components.schemas.ApiErrorSchema as { properties: { code: { anyOf: Array<{ enum?: string[] }> } } }).properties.code.anyOf.flatMap((b) => b.enum ?? [])
     expect(named.length).toBeGreaterThan(0)

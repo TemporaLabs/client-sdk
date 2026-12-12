@@ -21,12 +21,12 @@ A result is `{ ok: true, status, body, traceId? }` or `{ ok: false, status, erro
 
 - `client.account({ path: { product } })`: GET /v1/accounts/{product}. Needs an owner token (and the client key, when the client has one).
 - `client.account_performance({ path: { product } })`: GET /v1/accounts/{product}/performance. Needs an owner token (and the client key, when the client has one).
-- `client.agent_interaction({ body: AgentInteractionBody })`: POST /v1/agent/interactions. Needs the client key when the client has one; an owner's own application signs in without one. Answers whole; to stream, call `client.agent_interaction_stream` with the same input, which yields the events `accepted`, `delta`, `step`, `done`, `error`.
-- `client.agent_interaction_cancel({ path: { interactionId } })`: POST /v1/agent/interactions/{interactionId}/cancel. Needs the client key when the client has one; an owner's own application signs in without one.
-- `client.agent_interaction_status({ path: { interactionId } })`: GET /v1/agent/interactions/{interactionId}. Needs the client key when the client has one; an owner's own application signs in without one.
+- `client.agent_interaction({ body: AgentInteractionBody })`: POST /v1/agent/interactions. Needs the client key. Answers whole; to stream, call `client.agent_interaction_stream` with the same input, which yields the events `accepted`, `delta`, `step`, `done`, `error`.
+- `client.agent_interaction_cancel({ path: { interactionId } })`: POST /v1/agent/interactions/{interactionId}/cancel. Needs the client key.
+- `client.agent_interaction_status({ path: { interactionId } })`: GET /v1/agent/interactions/{interactionId}. Needs the client key.
 - `client.agent_skills({})`: GET /v1/agent/skills. Needs the client key when the client has one; an owner's own application signs in without one.
 - `client.cancel({ path: { requestId } })`: POST /v1/requests/{requestId}/cancel. Needs an owner token (and the client key, when the client has one).
-- `client.catalog({ query: { chains? } })`: GET /v1/catalog. Needs the client key when the client has one; an owner's own application signs in without one.
+- `client.catalog({ query: { chains? } })`: GET /v1/catalog. Needs the client key.
 - `client.chains({})`: GET /v1/chains. Needs no credentials (the client key is still sent, when the client has one).
 - `client.deposit({ body: DepositBody })`: POST /v1/deposits. Needs an owner token (and the client key, when the client has one).
 - `client.positions({})`: GET /v1/positions. Needs an owner token (and the client key, when the client has one).

@@ -109,13 +109,22 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
       if (lastId !== undefined) headers['last-event-id'] = lastId
       if (!headersSafe(headers)) return yield { ok: false, status: 0, error: unsentHeader(name) }
       let res: Response
-      // The timeout bounds only the wait for the answer's headers. Once they arrive it is cleared, and the wait between
-      // events is bounded by `readEvents`, so a stream that keeps sending is never cut.
+      // The timeout bounds the wait for the answer's headers, and an error answer's body. For a stream it is cleared once
+      // the headers arrive, and the wait between events is bounded by `readEvents`, so one that keeps sending is never cut.
       const connect = new AbortController()
       const connectTimer = setTimeout(() => connect.abort(new DOMException('no answer in time', 'TimeoutError')), opts.timeoutMs ?? DEFAULT_IDLE_MS)
+      let errorBody: unknown
       try {
         const signal = o.signal ? AbortSignal.any([o.signal, connect.signal]) : connect.signal
         res = await (opts.fetch ?? fetch)(url, { method: op.method, headers, body, redirect: 'error', signal })
+        if (!res.ok) {
+          // Raced against the signal, so the bound holds even for a given fetch that ignores it.
+          const stopped = new Promise<never>((_, reject) => {
+            if (signal.aborted) reject(signal.reason)
+            else signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+          })
+          errorBody = await Promise.race([res.json() as Promise<unknown>, stopped]).catch(() => undefined)
+        }
       } catch (e) {
         // The interaction may have started: the key repeats it, and `lastEventId` resumes it.
         return yield { ok: false, status: 0, error: noAnswer(op.method, name, e, o.signal) }
@@ -124,9 +133,8 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
       }
       const traceId = res.headers.get(TRACE_HEADER) ?? undefined
       if (!res.ok) {
-        const json: unknown = await res.json().catch(() => undefined)
         const retryAfter = retryAfterSeconds(res.headers.get(RETRY_AFTER_HEADER))
-        const error = apiErrorIn(json) ?? { code: 'unreadable_answer', message: `The ${name} error answer was not readable.`, outcome: 'unknown' as const }
+        const error = apiErrorIn(errorBody) ?? { code: 'unreadable_answer', message: `The ${name} error answer was not readable.`, outcome: 'unknown' as const }
         return yield { ok: false, status: res.status, error, ...(traceId !== undefined ? { traceId } : {}), ...(retryAfter !== undefined ? { retryAfter } : {}) }
       }
       if (!(res.headers.get('content-type') ?? '').toLowerCase().startsWith(STREAM_MEDIA) || res.body === null) {

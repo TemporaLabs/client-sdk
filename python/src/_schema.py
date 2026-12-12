@@ -251,9 +251,10 @@ def clean_url(value: str) -> str:
     )
 
 
-def url_parses(value: str) -> bool:
+def url_parses(value: str, *, as_written: bool = True) -> bool:
     """Whether a WHATWG URL parser, given no base, parses `value`: what `URL.canParse` answers in
-    JavaScript."""
+    JavaScript. With `as_written`, as for every answer, an internationalised domain name is refused
+    too."""
     s = clean_url(value)
     m = _SCHEME.match(s)
     if not m:
@@ -268,7 +269,7 @@ def url_parses(value: str) -> bool:
         host_port = authority.rpartition("@")[2]
         if host_port == "":
             return False
-        return _host_port_ok(host_port, special=True)
+        return _host_port_ok(host_port, special=True, as_written=as_written)
     if not rest.startswith("//"):
         return True
     authority = re.split(r"[/?#]", rest[2:], maxsplit=1)[0]
@@ -292,7 +293,7 @@ def _file_ok(rest: str) -> bool:
     return _domain_ok(host)
 
 
-def _host_port_ok(host_port: str, *, special: bool) -> bool:
+def _host_port_ok(host_port: str, *, special: bool, as_written: bool = True) -> bool:
     if host_port.startswith("["):
         end = host_port.find("]")
         if end == -1:
@@ -322,10 +323,10 @@ def _host_port_ok(host_port: str, *, special: bool) -> bool:
         return not special
     if not special:
         return not any(ch in _FORBIDDEN_HOST for ch in host)
-    return _domain_ok(host)
+    return _domain_ok(host, as_written=as_written)
 
 
-def _domain_ok(host: str) -> bool:
+def _domain_ok(host: str, *, as_written: bool = True) -> bool:
     try:
         decoded = _percent_decode(host).decode("utf-8")
     except UnicodeDecodeError:
@@ -333,14 +334,14 @@ def _domain_ok(host: str) -> bool:
     # The host is judged as written: one holding a character outside ASCII, or a label in the
     # internationalised form (`xn--`), is refused. URL parsers map such hosts by different tables and
     # disagree on which are valid; no API answer holds one, so both clients refuse them all, and neither
-    # maps anything.
-    if not decoded.isascii():
+    # maps anything. The URL a client is made with is the caller's own, so this does not apply to it.
+    if as_written and not decoded.isascii():
         return False
     ascii_host = decoded.lower()
     if ascii_host == "" or any(ch in _FORBIDDEN_DOMAIN for ch in ascii_host):
         return False
     labels = ascii_host.split(".")
-    if any(label.startswith("xn--") for label in labels):
+    if as_written and any(label.startswith("xn--") for label in labels):
         return False
     last = labels[-2] if labels[-1] == "" and len(labels) > 1 else labels[-1]
     if re.fullmatch(r"[0-9]+|0[xX][0-9a-fA-F]*", last, re.ASCII):
