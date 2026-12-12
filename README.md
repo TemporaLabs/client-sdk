@@ -11,6 +11,8 @@ and withdrawals into its vaults and portfolios, over the API's HTTP routes or it
 > **Pre-1.0.** A minor version (`0.2.0`) may change a client's interface; see [versioning](docs/versioning.md).
 > Deposits and withdrawals move real funds: check every step before the owner signs it.
 
+Documentation: [docs.temporalabs.com](https://docs.temporalabs.com).
+
 ## Install
 
 | | TypeScript | Python |
