@@ -50,8 +50,9 @@ Each of these fails a check or breaks a caller when ignored.
    `python scripts/generate.py --check` fail on any difference. See [the pipeline](docs/how-it-is-made.md).
 2. **The API document is a copy, refreshed only at an API release**, taken from that release's tag alone (`api-tag`
    in `spec/SOURCE`, with the tag and both hashes in the pull request), with `spec/SOURCE` updated in the
-   same change (`npm run check:source`), and both packages regenerated from it. A wrong or missing shape is fixed in
-   the API, never here.
+   same change (`npm run check:source`), and both packages regenerated from it. A new client version also adds its row
+   to the compatibility table in [Versioning](docs/versioning.md#version-numbers). A wrong or missing shape is fixed
+   in the API, never here.
 3. **The generator fails closed.** A document it does not understand is an error, never a partial client.
    Teach both generators the new keyword, with a test in `typescript/tests/generate.test.ts` and
    `python/tests/test_generate.py`.
