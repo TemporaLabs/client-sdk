@@ -1,7 +1,7 @@
 /** The typed HTTP client for the Tempora API: one method per call, every answer a Result that never throws. */
 import { API_VERSION, CLIENT_KEY_HEADER, OPERATIONS } from './generated/spec.js'
 import { STREAM_SUFFIX, streamCall, type StreamClient, type StreamName } from './stream.js'
-import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, checkOptions, headersSafe, local, noAnswer, offOrigin, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type InputOf, type Name, type Op, type OutputOf, type Result } from './internal.js'
+import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, checkOptions, headersSafe, lost, noAnswer, offOrigin, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type InputOf, type Name, type Op, type OutputOf, type Result } from './internal.js'
 
 export { API_VERSION, CLIENT_KEY_HEADER }
 export type * from './generated/types.js'
@@ -90,7 +90,7 @@ function call(opts: ClientOptions, name: string, op: Op) {
     return {
       ok: false,
       status: res.status,
-      error: error ?? local(op.method, 'unreadable_answer', `The ${name} error answer was not readable.`),
+      error: error ?? lost(op.method, name, 'unreadable_answer', `The ${name} error answer was not readable.`),
       traceId,
       ...(retryAfter !== undefined ? { retryAfter } : {}),
     } as const

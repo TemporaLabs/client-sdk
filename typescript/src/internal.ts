@@ -146,13 +146,20 @@ export const local = (method: string, code: 'network_error' | 'unreadable_answer
   message,
   outcome: method === 'POST' ? 'unknown' : 'failed',
 })
+/** Said after a message that would otherwise read as if a write never happened. */
+export const MAY_HAVE_GONE_THROUGH = ' It may have gone through: check before you send it again.'
+/** Calls sent as a POST that move nothing, so there is nothing to check before sending one again. */
+const MOVES_NOTHING = ['quote', 'sign_in_challenge', 'sign_in_verify', 'sign_out']
+/** `local`, saying so when a write is left `unknown`. */
+export const lost = (method: string, name: string, code: 'network_error' | 'unreadable_answer', message: string): ApiError =>
+  local(method, code, method === 'POST' && !MOVES_NOTHING.includes(name) ? message + MAY_HAVE_GONE_THROUGH : message)
 export const offOrigin = (name: string): ApiError => ({ code: 'wrong_origin', message: `The ${name} call would leave the configured origin; nothing was sent.`, outcome: 'failed' })
 export const headersSafe = (headers: Record<string, string>) => Object.values(headers).every(headerSafe)
 export const unwritableBody = (name: string): ApiError => ({ code: 'network_error', message: `The ${name} call was not sent: its body cannot be written as JSON.`, outcome: 'failed' })
 /** The longest wait the client passes on as `retryAfter`, in seconds: one day. A longer one is left out. */
 export const MAX_RETRY_AFTER_S = 86_400
 export const unsentHeader = (name: string): ApiError => ({ code: 'network_error', message: `The ${name} call was not sent: a key or token is not a valid header value.`, outcome: 'failed' })
-export const schemaMismatch = (method: string, name: string): ApiError => local(method, 'unreadable_answer', `The ${name} answer did not match its schema.`)
+export const schemaMismatch = (method: string, name: string): ApiError => lost(method, name, 'unreadable_answer', `The ${name} answer did not match its schema.`)
 /** Whether a failed fetch was a refused connection: Node puts the socket's code on the error's cause, or on each attempt of an AggregateError. */
 const refused = (e: unknown, depth = 0): boolean => {
   if (depth > 4 || typeof e !== 'object' || e === null) return false
@@ -165,9 +172,9 @@ const refused = (e: unknown, depth = 0): boolean => {
 export const noAnswer = (method: string, name: string, cause?: unknown, caller?: AbortSignal): ApiError => {
   // A caller's own `AbortSignal.timeout` also rejects with a TimeoutError, which is not the client's timeout.
   const theirs = caller?.aborted === true && caller.reason === cause
-  if (!theirs && typeof cause === 'object' && cause !== null && (cause as { name?: unknown }).name === 'TimeoutError') return local(method, 'network_error', `The ${name} call got no answer before the timeout.`)
+  if (!theirs && typeof cause === 'object' && cause !== null && (cause as { name?: unknown }).name === 'TimeoutError') return lost(method, name, 'network_error', `The ${name} call got no answer before the timeout.`)
   if (refused(cause)) return local(method, 'network_error', `The ${name} call could not connect: the connection was refused.`)
-  return local(method, 'network_error', `The ${name} call got no answer.`)
+  return lost(method, name, 'network_error', `The ${name} call got no answer.`)
 }
 /** Retry-After in whole seconds, up to a day; a date, or anything longer or not a whole number, is left out. */
 export const retryAfterSeconds = (v: unknown): number | undefined => {

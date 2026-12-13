@@ -63,6 +63,33 @@ def test_the_shared_cases(case: dict[str, Any]) -> None:
         assert r.headers["tempora-client-key"] == "k"
 
 
+@pytest.mark.parametrize(
+    ("status", "content_type", "body", "said"),
+    [
+        (
+            502,
+            "text/html",
+            "<html>bad gateway</html>",
+            "The agent_interaction error answer was not readable.",
+        ),
+        (200, "application/json", "{}", "The agent_interaction answer was not an event stream."),
+        (
+            200,
+            "text/event-stream",
+            "event: accepted\ndata: {}\n\n",
+            "A agent_interaction accepted event did not match its schema.",
+        ),
+    ],
+)
+def test_a_write_left_unknown_says_it_may_have_gone_through(
+    status: int, content_type: str, body: str, said: str
+) -> None:
+    _, http = stub([{"status": status, "contentType": content_type, "body": body}])
+    items = list(create_client(ORIGIN, http=http).agent_interaction_stream(body=BODY))
+    warned = f"{said} It may have gone through: check before you send it again."
+    assert [(i.error.outcome, i.error.message) for i in items if isinstance(i, Err)] == [("unknown", warned)]
+
+
 def test_yields_each_events_data_checked() -> None:
     _, http = stub(CASES[0]["answers"])
     items = list(create_client(ORIGIN, http=http).agent_interaction_stream(body=BODY))

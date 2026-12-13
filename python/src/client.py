@@ -191,7 +191,9 @@ def _call(opts: internal.Options, name: str, op: Operation) -> Callable[..., Res
             res.status,
             error
             if error is not None
-            else internal.local(op.method, "unreadable_answer", f"The {name} error answer was not readable."),
+            else internal.lost(
+                op.method, name, "unreadable_answer", f"The {name} error answer was not readable."
+            ),
             trace_id,
             internal.retry_after(res.headers.get(internal.RETRY_AFTER_HEADER)),
         )

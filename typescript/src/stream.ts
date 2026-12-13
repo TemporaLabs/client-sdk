@@ -1,7 +1,7 @@
 /** A call's answer as server-sent events: the `_stream` method of every call whose document names events. */
 import { CLIENT_KEY_HEADER } from './generated/spec.js'
 import type { ApiError, Operations } from './generated/types.js'
-import { RETRY_AFTER_HEADER, TRACE_HEADER, apiErrorIn, check, headersSafe, noAnswer, offOrigin, retryAfterSeconds, type CallOptions, type InputOf, type Name, type SharedOptions, unsentHeader, unwritableBody } from './internal.js'
+import { RETRY_AFTER_HEADER, TRACE_HEADER, apiErrorIn, check, headersSafe, noAnswer, offOrigin, retryAfterSeconds, type CallOptions, type InputOf, type Name, type SharedOptions, unsentHeader, unwritableBody, MAY_HAVE_GONE_THROUGH } from './internal.js'
 
 /** The suffix that names a call's streaming method: `agent_interaction` streams as `agent_interaction_stream`. */
 export const STREAM_SUFFIX = '_stream'
@@ -134,12 +134,12 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
       const traceId = res.headers.get(TRACE_HEADER) ?? undefined
       if (!res.ok) {
         const retryAfter = retryAfterSeconds(res.headers.get(RETRY_AFTER_HEADER))
-        const error = apiErrorIn(errorBody) ?? { code: 'unreadable_answer', message: `The ${name} error answer was not readable.`, outcome: 'unknown' as const }
+        const error = apiErrorIn(errorBody) ?? { code: 'unreadable_answer', message: `The ${name} error answer was not readable.${MAY_HAVE_GONE_THROUGH}`, outcome: 'unknown' as const }
         return yield { ok: false, status: res.status, error, ...(traceId !== undefined ? { traceId } : {}), ...(retryAfter !== undefined ? { retryAfter } : {}) }
       }
       if (!(res.headers.get('content-type') ?? '').toLowerCase().startsWith(STREAM_MEDIA) || res.body === null) {
         res.body?.cancel().catch(() => {})
-        return yield failure(res.status, 'unreadable_answer', `The ${name} answer was not an event stream.`, traceId)
+        return yield failure(res.status, 'unreadable_answer', `The ${name} answer was not an event stream.${MAY_HAVE_GONE_THROUGH}`, traceId)
       }
       try {
         for await (const raw of readEvents(res.body, opts.timeoutMs ?? DEFAULT_IDLE_MS, o.signal)) {
@@ -155,7 +155,7 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
             json = undefined
           }
           const parsed = check(op.events[raw.event], json)
-          if (!parsed.success) return yield failure(res.status, 'unreadable_answer', `A ${name} ${raw.event} event did not match its schema.`, traceId)
+          if (!parsed.success) return yield failure(res.status, 'unreadable_answer', `A ${name} ${raw.event} event did not match its schema.${MAY_HAVE_GONE_THROUGH}`, traceId)
           if (raw.event === FIRST_EVENT) opened = true
           yield { ok: true, event: raw.event, ...(raw.id !== undefined ? { id: raw.id } : {}), data: parsed.data } as StreamItem<N>
           if (LAST_EVENTS.includes(raw.event)) return
