@@ -5,7 +5,7 @@
 import { CLIENT_KEY_HEADER, OPERATIONS } from './generated/spec.js'
 import { CLIENT_VERSION } from './version.js'
 import type { ApiError } from './generated/types.js'
-import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, checkOptions, headersSafe, local, noAnswer, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type Op, type Result } from './internal.js'
+import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, checkOptions, headersSafe, local, lost, noAnswer, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type Op, type Result } from './internal.js'
 
 /** Whether a value has a tool's shape: a name, an exposure and an input schema object. */
 export const isTool = (t: unknown): t is Tool => {
@@ -47,7 +47,7 @@ const STATUS_LOOKUP = 'status_lookup'
 type Input = { path?: Record<string, unknown>; query?: Record<string, unknown>; body?: unknown }
 type Rpc = { result?: { content?: Array<{ type?: string; text?: string }>; isError?: boolean; tools?: unknown }; error?: { code?: unknown; data?: unknown } }
 
-const unreadable = (method: string, name: string): ApiError => local(method, 'unreadable_answer', `The ${name} answer was not readable.`)
+const unreadable = (method: string, name: string): ApiError => lost(method, name, 'unreadable_answer', `The ${name} answer was not readable.`)
 /** An answer that is not the endpoint's (a gateway's raw 429 or 503, a page) as a Result. It keeps what the HTTP layer said, the trace id and, on an error status, the Retry-After wait, as the HTTP client does. */
 const unreadableAt = (res: Answer, error: ApiError) => {
   const traceId = res.headers.get(TRACE_HEADER) ?? undefined

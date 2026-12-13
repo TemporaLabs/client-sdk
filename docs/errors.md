@@ -97,7 +97,9 @@ an `until`, wait until then.
 - **A write with outcome `failed`**: nothing happened; try again later.
 - **A write with outcome `refused`**: change something first. The same call will be refused again.
 - **A write with outcome `unknown`**: do not send it again. Read the request with `status` (by
-  `requestId`, which the error may carry) or `status_lookup` (by `nonce`, `txHash` or `operationId`).
+  `requestId`, which the error may carry) or `status_lookup` (by `nonce`, `txHash` or `operationId`). When the
+  client itself lost or could not read the answer, `message` ends by saying it may have gone through (a `quote`
+  moves nothing, so its message does not).
   - For a sign-in call, start sign-in again from a new challenge. A challenge is used once, so nothing is
     repeated.
   - For a `deposit` that returned no `requestId` and carried no `sent`, nothing has moved. Funds move only

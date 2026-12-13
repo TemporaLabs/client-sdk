@@ -194,6 +194,17 @@ class TestCreateMcpClient:
             None,
         )
 
+    def test_an_unreadable_answer_to_a_write_says_it_may_have_gone_through_a_read_does_not(self) -> None:
+        client, _ = make(
+            lambda _: httpx.Response(502, headers={"content-type": "text/html"}, text="<html>"),
+            owner_token="o",
+        )
+        e = err(client.withdraw(body=WITHDRAW_ALL))
+        assert e.error.message == (
+            "The withdraw answer was not readable. It may have gone through: check before you send it again."
+        )
+        assert err(client.products()).error.message == "The products answer was not readable."
+
     def test_a_streamed_answer_is_unreadable_answer(self) -> None:
         client, _ = make(
             lambda _: httpx.Response(

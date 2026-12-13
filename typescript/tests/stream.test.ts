@@ -8,6 +8,7 @@ type Item = { event: string; id?: string } | { failure: { status: number; code: 
 type Case = { name: string; answers: Answer[]; items: Item[]; sent: (string | null)[]; lastEventId?: string }
 const cases = (JSON.parse(readFileSync(join(__dirname, '..', '..', 'cases', 'stream.json'), 'utf8')) as { cases: Case[] }).cases
 
+const WARNED = ' It may have gone through: check before you send it again.'
 const BODY = { parts: [{ kind: 'text' as const, text: 'Hello?' }], idempotencyKey: 'k-1' }
 type Seen = { url: string; method: string; headers: Record<string, string>; body: unknown }
 
@@ -64,7 +65,17 @@ describe('agent_interaction_stream', () => {
     const client = createClient({ baseUrl: 'https://api.example.com', fetch: hangs })
     const items: unknown[] = []
     for await (const item of client.agent_interaction_stream({ body: BODY }, { signal: AbortSignal.timeout(5) })) items.push(item)
-    expect(items).toMatchObject([{ ok: false, status: 0, error: { code: 'network_error', message: 'The agent_interaction call got no answer.' } }])
+    expect(items).toMatchObject([{ ok: false, status: 0, error: { code: 'network_error', message: `The agent_interaction call got no answer.${WARNED}` } }])
+  })
+
+  it.each([
+    [502, 'text/html', '<html>bad gateway</html>', 'The agent_interaction error answer was not readable.'],
+    [200, 'application/json', '{}', 'The agent_interaction answer was not an event stream.'],
+    [200, 'text/event-stream', 'event: accepted\ndata: {}\n\n', 'A agent_interaction accepted event did not match its schema.'],
+  ])('a write left unknown says it may have gone through (%i %s)', async (status, contentType, body, said) => {
+    const client = createClient({ baseUrl: 'https://api.example.com', fetch: stub([{ status, contentType, body }]).fetch })
+    const items = await collect(client.agent_interaction_stream({ body: BODY }))
+    expect(items).toMatchObject([{ ok: false, error: { code: 'unreadable_answer', outcome: 'unknown', message: said + WARNED } }])
   })
 
   it('yields each event\'s data, checked against its schema', async () => {

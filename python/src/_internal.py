@@ -62,6 +62,18 @@ def local(method: str, code: Literal["network_error", "unreadable_answer"], mess
     return api_error(code, message, "unknown" if method == "POST" else "failed")
 
 
+# Said after a message that would otherwise read as if a write never happened.
+MAY_HAVE_GONE_THROUGH = " It may have gone through: check before you send it again."
+
+
+def lost(
+    method: str, name: str, code: Literal["network_error", "unreadable_answer"], message: str
+) -> ApiError:
+    """`local`, saying so when a write is left `unknown`. A quote is sent as a POST and moves nothing."""
+    warn = method == "POST" and name != "quote"
+    return local(method, code, message + MAY_HAVE_GONE_THROUGH if warn else message)
+
+
 def off_origin(name: str) -> ApiError:
     return api_error(
         "wrong_origin", f"The {name} call would leave the configured origin; nothing was sent.", "failed"
@@ -83,7 +95,7 @@ def unsent_header(name: str) -> ApiError:
 
 
 def schema_mismatch(method: str, name: str) -> ApiError:
-    return local(method, "unreadable_answer", f"The {name} answer did not match its schema.")
+    return lost(method, name, "unreadable_answer", f"The {name} answer did not match its schema.")
 
 
 # ------------------------------------------------------------------------------------------------------------
@@ -331,12 +343,12 @@ def no_answer(method: str, name: str, e: BaseException | None = None) -> ApiErro
     """A call that got no answer. A refused connection and the client's timeout say so, so a caller can tell
     nothing listening from no answer in time. Its outcome follows the method (see `local`) either way."""
     if _in_chain(e, (TimedOut, httpx.TimeoutException)):
-        return local(method, "network_error", f"The {name} call got no answer before the timeout.")
+        return lost(method, name, "network_error", f"The {name} call got no answer before the timeout.")
     if _in_chain(e, (ConnectionRefusedError,)):
         return local(
             method, "network_error", f"The {name} call could not connect: the connection was refused."
         )
-    return local(method, "network_error", f"The {name} call got no answer.")
+    return lost(method, name, "network_error", f"The {name} call got no answer.")
 
 
 @dataclass
