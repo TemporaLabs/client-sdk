@@ -79,6 +79,19 @@ Each of these fails a check or breaks a caller when ignored.
     In `python/`: `ruff check . && ruff format --check .`, `mypy src tests`, `python scripts/generate.py --check` and
     `pytest` (one process). At the root: `node scripts/check-copies.mjs`.
 
+## Local setup and worktrees
+
+Each checkout or `git worktree` needs its own installs: `npm ci` in `typescript/`, and a virtual environment in
+`python/` ([Contributing](CONTRIBUTING.md#before-you-open-a-pull-request) has the commands).
+
+The TypeScript tests read `typescript/src/`. The Python tests read the **installed** package: after
+`pip install ".[dev]"`, an edit under `python/src/` is not tested until you install again, so a line broken on purpose
+to prove a test can fail passes unnoticed.
+
+- To test the source as you edit it: `pip install -e ".[dev]"`.
+- `mypy src tests` cannot resolve the package under that editable install. Run it after a plain `pip install ".[dev]"`.
+- To see which copy the tests import: `python -c "import temporalabs_client; print(temporalabs_client.__file__)"`.
+
 ## Reviewing a pull request
 
 Check the change against its sources above, then check:
