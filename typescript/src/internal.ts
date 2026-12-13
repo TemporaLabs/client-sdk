@@ -148,9 +148,11 @@ export const local = (method: string, code: 'network_error' | 'unreadable_answer
 })
 /** Said after a message that would otherwise read as if a write never happened. */
 export const MAY_HAVE_GONE_THROUGH = ' It may have gone through: check before you send it again.'
-/** `local`, saying so when a write is left `unknown`. A quote is sent as a POST and moves nothing. */
+/** Calls sent as a POST that move nothing, so there is nothing to check before sending one again. */
+const MOVES_NOTHING = ['quote', 'sign_in_challenge', 'sign_in_verify', 'sign_out']
+/** `local`, saying so when a write is left `unknown`. */
 export const lost = (method: string, name: string, code: 'network_error' | 'unreadable_answer', message: string): ApiError =>
-  local(method, code, method === 'POST' && name !== 'quote' ? message + MAY_HAVE_GONE_THROUGH : message)
+  local(method, code, method === 'POST' && !MOVES_NOTHING.includes(name) ? message + MAY_HAVE_GONE_THROUGH : message)
 export const offOrigin = (name: string): ApiError => ({ code: 'wrong_origin', message: `The ${name} call would leave the configured origin; nothing was sent.`, outcome: 'failed' })
 export const headersSafe = (headers: Record<string, string>) => Object.values(headers).every(headerSafe)
 export const unwritableBody = (name: string): ApiError => ({ code: 'network_error', message: `The ${name} call was not sent: its body cannot be written as JSON.`, outcome: 'failed' })

@@ -80,7 +80,7 @@ describe('the client', () => {
     expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome, message: `The ${name} call got no answer.${tail}` } })
   })
 
-  it('every message of a write left unknown says it may have gone through; a quote moves nothing', async () => {
+  it('every message of a write left unknown says it may have gone through; a quote and sign-in move nothing', async () => {
     const body = { body: { product: 'example-product', amount: { kind: 'all' as const } } }
     const cases: [() => Promise<Response>, string][] = [
       [() => Promise.reject(new DOMException('The operation timed out.', 'TimeoutError')), 'call got no answer before the timeout.'],
@@ -91,6 +91,9 @@ describe('the client', () => {
       const { client } = make(respond)
       expect(await client.withdraw(body)).toMatchObject({ error: { outcome: 'unknown', message: `The withdraw ${said}${WARNED}` } })
       expect(await client.quote(body as never)).toMatchObject({ error: { outcome: 'unknown', message: `The quote ${said}` } })
+      for (const name of ['sign_in_challenge', 'sign_in_verify', 'sign_out'] as const) {
+        expect(await (client[name] as (i: unknown) => Promise<unknown>)({ body: {} })).toMatchObject({ error: { outcome: 'unknown', message: `The ${name} ${said}` } })
+      }
     }
   })
 

@@ -66,11 +66,15 @@ def local(method: str, code: Literal["network_error", "unreadable_answer"], mess
 MAY_HAVE_GONE_THROUGH = " It may have gone through: check before you send it again."
 
 
+# Calls sent as a POST that move nothing, so there is nothing to check before sending one again.
+_MOVES_NOTHING = ("quote", "sign_in_challenge", "sign_in_verify", "sign_out")
+
+
 def lost(
     method: str, name: str, code: Literal["network_error", "unreadable_answer"], message: str
 ) -> ApiError:
-    """`local`, saying so when a write is left `unknown`. A quote is sent as a POST and moves nothing."""
-    warn = method == "POST" and name != "quote"
+    """`local`, saying so when a write is left `unknown`."""
+    warn = method == "POST" and name not in _MOVES_NOTHING
     return local(method, code, message + MAY_HAVE_GONE_THROUGH if warn else message)
 
 
