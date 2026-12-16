@@ -92,7 +92,7 @@ def _seconds(v: Any) -> float | None:
 
 
 def _unreadable(method: str, name: str) -> ApiError:
-    return internal.local(method, "unreadable_answer", f"The {name} answer was not readable.")
+    return internal.lost(method, name, "unreadable_answer", f"The {name} answer was not readable.")
 
 
 def _unreadable_at(res: internal.Answer, error: ApiError) -> Err:

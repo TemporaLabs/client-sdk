@@ -96,6 +96,17 @@ describe('createMcpClient', () => {
     expect(await client.products({})).toMatchObject({ ok: false, status: 400, error: { code: 'unreadable_answer' } })
   })
 
+  it('an unreadable or lost answer to a write says it may have gone through; a read does not', async () => {
+    const body = { body: { product: 'p', amount: { kind: 'all' } } } as never
+    const said = ' It may have gone through: check before you send it again.'
+    const unreadable = make(() => new Response('<html>', { status: 502, headers: { 'content-type': 'text/html' } }), { ownerToken: 'o' }).client
+    expect(await unreadable.withdraw(body)).toMatchObject({ error: { outcome: 'unknown', message: `The withdraw answer was not readable.${said}` } })
+    expect(await unreadable.products({})).toMatchObject({ error: { outcome: 'failed', message: 'The products answer was not readable.' } })
+    const lost = make(() => Promise.reject(new TypeError('fetch failed')), { ownerToken: 'o' }).client
+    expect(await lost.withdraw(body)).toMatchObject({ error: { outcome: 'unknown', message: `The withdraw call got no answer.${said}` } })
+    expect(await lost.listTools()).toMatchObject({ error: { message: 'The tool list call got no answer.' } })
+  })
+
   it('a streamed answer is unreadable_answer: the endpoint answers in JSON', async () => {
     const { client } = make(() => new Response('event: message\ndata: {}\n\n', { headers: { 'content-type': 'text/event-stream' } }))
     expect(await client.products({})).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })

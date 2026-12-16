@@ -50,8 +50,9 @@ Each of these fails a check or breaks a caller when ignored.
    `python scripts/generate.py --check` fail on any difference. See [the pipeline](docs/how-it-is-made.md).
 2. **The API document is a copy, refreshed only at an API release**, taken from that release's tag alone (`api-tag`
    in `spec/SOURCE`, with the tag and both hashes in the pull request), with `spec/SOURCE` updated in the
-   same change (`npm run check:source`), and both packages regenerated from it. A wrong or missing shape is fixed in
-   the API, never here.
+   same change (`npm run check:source`), and both packages regenerated from it. A new client version also adds its row
+   to the compatibility table in [Versioning](docs/versioning.md#version-numbers). A wrong or missing shape is fixed
+   in the API, never here.
 3. **The generator fails closed.** A document it does not understand is an error, never a partial client.
    Teach both generators the new keyword, with a test in `typescript/tests/generate.test.ts` and
    `python/tests/test_generate.py`.
@@ -78,6 +79,19 @@ Each of these fails a check or breaks a caller when ignored.
 12. **Checks:** `npm run check` in `typescript/`, tests with one worker (`npm test` already passes `--maxWorkers=1`).
     In `python/`: `ruff check . && ruff format --check .`, `mypy src tests`, `python scripts/generate.py --check` and
     `pytest` (one process). At the root: `node scripts/check-copies.mjs`.
+
+## Local setup and worktrees
+
+Each checkout or `git worktree` needs its own installs: `npm ci` in `typescript/`, and a virtual environment in
+`python/` ([Contributing](CONTRIBUTING.md#before-you-open-a-pull-request) has the commands).
+
+The TypeScript tests read `typescript/src/`. The Python tests read the **installed** package: after
+`pip install ".[dev]"`, an edit under `python/src/` is not tested until you install again, so a line broken on purpose
+to prove a test can fail passes unnoticed.
+
+- To test the source as you edit it: `pip install -e ".[dev]"`.
+- `mypy src tests` cannot resolve the package under that editable install. Run it after a plain `pip install ".[dev]"`.
+- To see which copy the tests import: `python -c "import temporalabs_client; print(temporalabs_client.__file__)"`.
 
 ## Reviewing a pull request
 

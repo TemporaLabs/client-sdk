@@ -228,7 +228,9 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                     error=error
                     if error is not None
                     else internal.api_error(
-                        "unreadable_answer", f"The {name} error answer was not readable.", "unknown"
+                        "unreadable_answer",
+                        f"The {name} error answer was not readable.{internal.MAY_HAVE_GONE_THROUGH}",
+                        "unknown",
                     ),
                     trace_id=trace_id,
                     retry_after=internal.retry_after(response.headers.get(internal.RETRY_AFTER_HEADER)),
@@ -239,7 +241,7 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                 yield _unknown(
                     response.status_code,
                     "unreadable_answer",
-                    f"The {name} answer was not an event stream.",
+                    f"The {name} answer was not an event stream.{internal.MAY_HAVE_GONE_THROUGH}",
                     trace_id,
                 )
                 return
@@ -259,7 +261,8 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                         yield _unknown(
                             response.status_code,
                             "unreadable_answer",
-                            f"A {name} {raw.event} event did not match its schema.",
+                            f"A {name} {raw.event} event did not match its schema."
+                            + internal.MAY_HAVE_GONE_THROUGH,
                             trace_id,
                         )
                         return

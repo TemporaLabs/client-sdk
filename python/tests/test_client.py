@@ -28,6 +28,7 @@ REQUEST = {
     "steps": [],
     "next": {"kind": "wait", "retryAfterMs": 1000, "until": "2026-11-09T00:00:00Z"},
 }
+WARNED = " It may have gone through: check before you send it again."
 WITHDRAW_ALL = {"product": "example-product", "amount": {"kind": "all"}}
 
 
@@ -174,6 +175,33 @@ class TestTheClient:
 
         client, _ = make(reset)
         assert err(client.positions()).error.message == "The positions call got no answer."
+
+    @pytest.mark.parametrize(
+        ("status", "body", "said"),
+        [
+            (502, "<html>bad gateway</html>", "error answer was not readable."),
+            (200, {"not": "a request"}, "answer did not match its schema."),
+            (None, None, "call got no answer."),
+            (None, "timeout", "call got no answer before the timeout."),
+        ],
+    )
+    def test_a_write_left_unknown_says_it_may_have_gone_through_a_quote_and_sign_in_move_nothing(
+        self, status: int | None, body: Any, said: str
+    ) -> None:
+        def respond(_: httpx.Request) -> httpx.Response:
+            if body == "timeout":
+                raise httpx.ReadTimeout("slow")
+            if status is None:
+                raise httpx.ReadError("lost")
+            return answer(status, body)
+
+        client, _ = make(respond)
+        assert err(client.withdraw(body=WITHDRAW_ALL)).error.message == f"The withdraw {said}{WARNED}"
+        quoted = err(client.quote(body={**WITHDRAW_ALL, "operation": "withdraw"}))
+        assert (quoted.error.outcome, quoted.error.message) == ("unknown", f"The quote {said}")
+        for name in ("sign_in_challenge", "sign_in_verify", "sign_out"):
+            e = err(getattr(client, name)(body={}))
+            assert (e.error.outcome, e.error.message) == ("unknown", f"The {name} {said}")
 
     def test_treats_an_answer_that_is_not_the_contract_as_unreadable_unknown_on_a_write(self) -> None:
         client, _ = make(lambda _: answer(502, "<html>bad gateway</html>"))

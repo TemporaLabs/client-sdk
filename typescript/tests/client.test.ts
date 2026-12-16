@@ -16,6 +16,8 @@ const make = (respond: (s: Seen) => Response | Promise<Response>, ownerToken?: s
 const header = (s: Seen, name: string) => (s.init.headers as Record<string, string>)[name]
 const REQUEST = { requestId: 'req_0123456789', action: 'withdraw', state: 'processing', chose: { product: 'example-product' }, expiresAt: '2026-11-09T00:00:00Z', steps: [], next: { kind: 'wait', retryAfterMs: 1000, until: '2026-11-09T00:00:00Z' } }
 
+const WARNED = ' It may have gone through: check before you send it again.'
+
 describe('the client', () => {
   it('fills and encodes the path, sets the query, and sends the client key', async () => {
     const { client, seen } = make(() => answer(200, { productId: null }))
@@ -74,7 +76,25 @@ describe('the client', () => {
     const { client } = make(() => Promise.reject(new TypeError('fetch failed')))
     const input = name === 'withdraw' ? { body: { product: 'example-product', amount: { kind: 'all' as const } } } : {}
     const r = await (client[name] as (i: unknown) => ReturnType<typeof client.positions>)(input)
-    expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome, message: `The ${name} call got no answer.` } })
+    const tail = outcome === 'unknown' ? WARNED : ''
+    expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome, message: `The ${name} call got no answer.${tail}` } })
+  })
+
+  it('every message of a write left unknown says it may have gone through; a quote and sign-in move nothing', async () => {
+    const body = { body: { product: 'example-product', amount: { kind: 'all' as const } } }
+    const cases: [() => Promise<Response>, string][] = [
+      [() => Promise.reject(new DOMException('The operation timed out.', 'TimeoutError')), 'call got no answer before the timeout.'],
+      [() => Promise.resolve(answer(502, '<html>bad gateway</html>')), 'error answer was not readable.'],
+      [() => Promise.resolve(answer(200, { not: 'a request' })), 'answer did not match its schema.'],
+    ]
+    for (const [respond, said] of cases) {
+      const { client } = make(respond)
+      expect(await client.withdraw(body)).toMatchObject({ error: { outcome: 'unknown', message: `The withdraw ${said}${WARNED}` } })
+      expect(await client.quote(body as never)).toMatchObject({ error: { outcome: 'unknown', message: `The quote ${said}` } })
+      for (const name of ['sign_in_challenge', 'sign_in_verify', 'sign_out'] as const) {
+        expect(await (client[name] as (i: unknown) => Promise<unknown>)({ body: {} })).toMatchObject({ error: { outcome: 'unknown', message: `The ${name} ${said}` } })
+      }
+    }
   })
 
   it('a refused connection and a timeout each say so; the outcome still follows the call', async () => {

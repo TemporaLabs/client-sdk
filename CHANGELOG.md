@@ -5,6 +5,12 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+### Changed
+
+- **The error message of a write whose answer was lost or unreadable** (both languages) now ends "It may have gone
+  through: check before you send it again." `outcome` was already `unknown`; the message alone read as if nothing
+  had happened. A quote and the sign-in calls move nothing, so their messages are unchanged.
+
 ## [v0.2.5] - 2026-12-12
 
 ### Added
