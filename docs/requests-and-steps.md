@@ -67,7 +67,9 @@ it out for a sponsored or smart-account wallet. It changes nothing the wallet si
 | `shares` | `raw` (a positive integer). |
 
 A product lists the forms it accepts for each action in `amountForms`, and its minimum in `minimum`
-(`firstDepositUsd`, and `topUpUsd` when set). Read them with `product` before you build the amount.
+(`firstDepositUsd`, and `topUpUsd` when set). Read them with `product` before you build the amount. A `minimum` that is
+null does not mean there is no minimum: on a vault it means the vault's own terms set it, and they are checked when a
+deposit is quoted (the `vault-terms` gate).
 
 ## Steps
 
@@ -394,6 +396,10 @@ appear in three places:
   `code`, `reason` and `satisfy`.
 - `error.gates` on a refusal (for example `gate_failed`): the gates that stopped it, each with an `id`
   and an optional `reason` and `satisfy`.
+
+Three of them, in words: `allowlist` means the owner's wallet must be on the product's list, which is the joining
+condition of an invite-only product; `minimum` means the amount must reach the product's minimum; `vault-terms` means
+the amount must meet the terms of the vault itself, checked when a deposit is quoted.
 
 `satisfy`, when present, says what would meet the gate:
 

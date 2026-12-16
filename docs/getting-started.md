@@ -154,6 +154,10 @@ interaction by its `interactionId`, `agent_interaction_cancel` asks one to stop,
 agent offers. `agent_interaction_stream` asks the same question and yields the answer as it is written. None of them
 takes an owner token. They need a client key with the agent scope; without one, each is refused with `not_permitted`.
 
+Conversations belong to your client key, not to one of your users: anyone with your key and an interaction's or
+conversation's id can read, continue or cancel it, so your server must keep each user's ids to that user. The agent
+knows nothing about the user beyond what you send. Another key is answered `not_found`.
+
 ```ts
 const asked = await client.agent_interaction({ body: { idempotencyKey: 'question-42', parts: [{ kind: 'text', text: 'Which vaults hold USDC on Base?' }] } })
 if (asked.ok && asked.body.state === 'succeeded') console.log(asked.body.result?.text?.value)
@@ -184,7 +188,7 @@ interaction, as `agent_interaction_status` answers it) or `error` (the stream en
 cannot go on, its last item is a failure, `{ ok: false, error }`.
 
 ```ts
-for await (const item of client.agent_interaction_stream({ body: { idempotencyKey: 'question-43', parts: [{ kind: 'text', text: 'How is my portfolio doing?' }] } })) {
+for await (const item of client.agent_interaction_stream({ body: { idempotencyKey: 'question-43', parts: [{ kind: 'text', text: 'Which vaults hold USDC on Base?' }] } })) {
   if (!item.ok) console.error(item.error.code, item.error.outcome)
   else if (item.event === 'delta') process.stdout.write(item.data.text)
   else if (item.event === 'done') console.log('\n', item.data.interaction.result?.text?.value)
