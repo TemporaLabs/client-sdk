@@ -116,7 +116,7 @@ describe('a call that streams (text/event-stream with x-events)', () => {
     const out = generate(SPEC)
     expect(out['src/generated/spec.ts']).toContain('"events":{"accepted":{"$ref":"#/$defs/AgentStreamAccepted"}')
     expect(out['src/generated/types.ts']).toContain('events: { accepted: AgentStreamAccepted; delta: AgentStreamDelta; step: AgentStreamStep; done: AgentStreamDone; error: AgentStreamError }')
-    expect(out['llms.txt']).toContain('call `client.agent_interaction_stream` with the same input')
+    expect(out['llms.txt']).toContain('call `client.agent.interactions.stream` with the same input')
   })
   it('a call that does not stream has none', () => {
     expect(operationsOf(SPEC).filter((o) => o.events).map((o) => o.id)).toEqual(['agent_interaction'])
@@ -181,7 +181,7 @@ describe('the client-key header line', () => {
     expect(m?.[1]).toBe('Tempora-Client-Key')
     let sent: Record<string, string> = {}
     const c = createClient({ baseUrl: 'https://api.example', clientKey: 'ck', fetch: (async (_u: URL, init: RequestInit) => ((sent = init.headers as Record<string, string>), new Response('{}', { status: 200 }))) as unknown as typeof fetch })
-    await c.products({})
+    await c.products.list({})
     expect(sent[m![1]!]).toBe('ck')
   })
 })

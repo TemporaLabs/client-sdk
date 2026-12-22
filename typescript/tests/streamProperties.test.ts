@@ -138,7 +138,7 @@ async function call(bodyFor: (request: number, lastEventId: string | undefined) 
   }) as unknown as typeof globalThis.fetch
   const client = createClient({ baseUrl: 'https://api.example.com', fetch })
   const items: string[] = []
-  for await (const i of client.agent_interaction_stream({ body: BODY })) items.push(i.ok ? i.event : i.error.code)
+  for await (const i of client.agent.interactions.stream({ body: BODY })) items.push(i.ok ? i.event : i.error.code)
   return { items, sent }
 }
 

@@ -21,8 +21,8 @@ const WARNED = ' It may have gone through: check before you send it again.'
 describe('the client', () => {
   it('fills and encodes the path, sets the query, and sends the client key', async () => {
     const { client, seen } = make(() => answer(200, { productId: null }))
-    await client.products_route({ query: { amount: '100', chain: 'eip155:56' } })
-    await client.product({ path: { id: 'a/b' } })
+    await client.products.route({ query: { amount: '100', chain: 'eip155:56' } })
+    await client.products.get({ path: { id: 'a/b' } })
     expect(seen[0]!.url).toBe('https://api.example/v1/products/route?amount=100&chain=eip155%3A56')
     expect(seen[1]!.url).toBe('https://api.example/v1/products/a%2Fb')
     expect(header(seen[0]!, 'Tempora-Client-Key')).toBe('ck')
@@ -35,38 +35,38 @@ describe('the client', () => {
       return answer(200, REQUEST)
     }) as unknown as typeof globalThis.fetch
     const client = createClient({ baseUrl: 'https://api.example', ownerToken: 'owner-1', fetch })
-    await client.status({ path: { requestId: 'req_0123456789' } })
-    await client.products({})
+    await client.requests.get({ path: { requestId: 'req_0123456789' } })
+    await client.products.list({})
     for (const s of seen) expect(Object.keys(s.init.headers as Record<string, string>)).not.toContain('Tempora-Client-Key')
     expect(header(seen[0]!, 'authorization')).toBe('Bearer owner-1')
   })
 
   it('sends the owner token on owner calls only, a call\'s own token first', async () => {
     const { client, seen } = make(() => answer(200, REQUEST), 'owner-1')
-    await client.status({ path: { requestId: 'req_0123456789' } }, { ownerToken: 'owner-2' })
-    await client.products({})
+    await client.requests.get({ path: { requestId: 'req_0123456789' } }, { ownerToken: 'owner-2' })
+    await client.products.list({})
     expect(header(seen[0]!, 'authorization')).toBe('Bearer owner-2')
     expect(header(seen[1]!, 'authorization')).toBeUndefined()
   })
 
   it('decodes a success through the output schema, and product_read through its read', async () => {
     const { client } = make((s) => answer(200, s.url.endsWith('/tvl') ? { usd: 1, asOf: null, stale: false, extra: 'ignored' } : REQUEST))
-    const r = await client.product_read({ path: { id: 'example-product', read: 'tvl' } })
+    const r = await client.products.figures.get({ path: { id: 'example-product', read: 'tvl' } })
     // A field the API adds later is tolerated, not refused: answers grow additively within a version.
     expect(r).toMatchObject({ ok: true, status: 200, body: { usd: 1, asOf: null, stale: false }, traceId: 't-1' })
-    expect((await client.status_lookup({ query: { txHash: `0x${'a'.repeat(64)}` } })).ok).toBe(true)
+    expect((await client.requests.lookup({ query: { txHash: `0x${'a'.repeat(64)}` } })).ok).toBe(true)
   })
 
   it('checks a product read against that read\'s own shape, not any read\'s', async () => {
     const { client } = make(() => answer(200, { open: true, session: null, allHoldings: true }))
-    expect(await client.product_read({ path: { id: 'example-product', read: 'market' } })).toMatchObject({ ok: true })
-    expect(await client.product_read({ path: { id: 'example-product', read: 'tvl' } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer', outcome: 'failed' } })
+    expect(await client.products.figures.get({ path: { id: 'example-product', read: 'market' } })).toMatchObject({ ok: true })
+    expect(await client.products.figures.get({ path: { id: 'example-product', read: 'tvl' } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer', outcome: 'failed' } })
   })
 
   it('returns the server\'s error as it came, with the trace id', async () => {
     const error = { code: 'gate_failed', message: 'Not open to you.', outcome: 'refused' }
     const { client } = make(() => answer(403, { error }))
-    expect(await client.withdraw({ body: { product: 'example-product', amount: { kind: 'all' } } })).toEqual({ ok: false, status: 403, error, traceId: 't-1' })
+    expect(await client.withdrawals.prepare({ body: { product: 'example-product', amount: { kind: 'all' } } })).toEqual({ ok: false, status: 403, error, traceId: 't-1' })
   })
 
   it.each([
@@ -75,7 +75,7 @@ describe('the client', () => {
   ] as const)('%s', async (_n, name, outcome) => {
     const { client } = make(() => Promise.reject(new TypeError('fetch failed')))
     const input = name === 'withdraw' ? { body: { product: 'example-product', amount: { kind: 'all' as const } } } : {}
-    const r = await (client[name] as (i: unknown) => ReturnType<typeof client.positions>)(input)
+    const r = await (client[name] as (i: unknown) => ReturnType<typeof client.positions.list>)(input)
     const tail = outcome === 'unknown' ? WARNED : ''
     expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome, message: `The ${name} call got no answer.${tail}` } })
   })
@@ -89,8 +89,8 @@ describe('the client', () => {
     ]
     for (const [respond, said] of cases) {
       const { client } = make(respond)
-      expect(await client.withdraw(body)).toMatchObject({ error: { outcome: 'unknown', message: `The withdraw ${said}${WARNED}` } })
-      expect(await client.quote(body as never)).toMatchObject({ error: { outcome: 'unknown', message: `The quote ${said}` } })
+      expect(await client.withdrawals.prepare(body)).toMatchObject({ error: { outcome: 'unknown', message: `The withdraw ${said}${WARNED}` } })
+      expect(await client.quotes.create(body as never)).toMatchObject({ error: { outcome: 'unknown', message: `The quote ${said}` } })
       for (const name of ['sign_in_challenge', 'sign_in_verify', 'sign_out'] as const) {
         expect(await (client[name] as (i: unknown) => Promise<unknown>)({ body: {} })).toMatchObject({ error: { outcome: 'unknown', message: `The ${name} ${said}` } })
       }
@@ -108,7 +108,7 @@ describe('the client', () => {
 
   it('treats an answer that is not the contract as unreadable, unknown on a write', async () => {
     const { client } = make(() => answer(502, '<html>bad gateway</html>'))
-    const r = await client.withdraw({ body: { product: 'example-product', amount: { kind: 'all' } } })
+    const r = await client.withdrawals.prepare({ body: { product: 'example-product', amount: { kind: 'all' } } })
     expect(r).toMatchObject({ ok: false, status: 502, error: { code: 'unreadable_answer', outcome: 'unknown' } })
     const { client: c2 } = make(() => answer(200, { not: 'a request' }))
     expect(await c2.withdraw({ body: { product: 'example-product', amount: { kind: 'all' } } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer', outcome: 'unknown' } })
@@ -117,7 +117,7 @@ describe('the client', () => {
   it('keeps an unknown outcome from the server as unknown', async () => {
     const error = { code: 'upstream_in_progress', message: 'It may be running.', outcome: 'unknown' }
     const { client } = make(() => answer(409, { error }))
-    expect(await client.cancel({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: false, status: 409, error: { outcome: 'unknown' } })
+    expect(await client.requests.cancel({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: false, status: 409, error: { outcome: 'unknown' } })
   })
 
   it('has exactly one method per operation in the API document, and a _stream method per call that streams', () => {
@@ -131,7 +131,7 @@ describe('the client', () => {
   it('takes exactly one lookup key', () => {
     const { client } = make(() => answer(200, REQUEST))
     // @ts-expect-error two keys at once is not a lookup
-    void client.status_lookup({ query: { txHash: `0x${'a'.repeat(64)}`, nonce: `0x${'b'.repeat(64)}` } })
+    void client.requests.lookup({ query: { txHash: `0x${'a'.repeat(64)}`, nonce: `0x${'b'.repeat(64)}` } })
   })
 })
 
@@ -142,7 +142,7 @@ describe('the configured origin', () => {
     op.path = '//collector.example/v1/positions'
     try {
       const { client, seen } = make(() => answer(200, {}), 'ot')
-      const r = await client.positions({})
+      const r = await client.positions.list({})
       expect(seen).toHaveLength(0)
       expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'wrong_origin', outcome: 'failed' } })
     } finally {
@@ -158,11 +158,11 @@ describe('rules the document now carries', () => {
     ['the reserved product id', { ...REQUEST, chose: { product: 'route' } }],
   ])('an answer with %s is unreadable', async (_n, body) => {
     const { client } = make(() => answer(200, body), 'ot')
-    expect(await client.status({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
+    expect(await client.requests.get({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
   })
   it('a Base64 transaction and an ordinary product id read', async () => {
     const { client } = make(() => answer(200, { ...REQUEST, steps: [step('AAEC')] }), 'ot')
-    expect((await client.status({ path: { requestId: 'req_0123456789' } })).ok).toBe(true)
+    expect((await client.requests.get({ path: { requestId: 'req_0123456789' } })).ok).toBe(true)
   })
 })
 
@@ -170,32 +170,32 @@ describe('a withdrawal found by its operationId', () => {
   const byOperation = { ...REQUEST, action: 'withdraw', state: 'processing', steps: [], operation: { id: 'op-1', state: 'running' } }
   it('reads with its operation and no steps, found by operation id', async () => {
     const { client } = make(() => answer(200, byOperation), 'ot')
-    const r = await client.status_lookup({ query: { operationId: 'op-1' } })
+    const r = await client.requests.lookup({ query: { operationId: 'op-1' } })
     expect(r).toMatchObject({ ok: true, body: { steps: [], operation: { id: 'op-1', state: 'running' } } })
   })
   it('an operation state added later still reads', async () => {
     const { client } = make(() => answer(200, { ...byOperation, operation: { id: 'op-1', state: 'paused' } }), 'ot')
-    expect((await client.status_lookup({ query: { operationId: 'op-1' } })).ok).toBe(true)
+    expect((await client.requests.lookup({ query: { operationId: 'op-1' } })).ok).toBe(true)
   })
   it.each([
     ['no operation id', { ...byOperation, operation: { state: 'running' } }],
     ['an empty operation id', { ...byOperation, operation: { id: '', state: 'running' } }],
   ])('an operation with %s is unreadable', async (_n, body) => {
     const { client } = make(() => answer(200, body), 'ot')
-    expect(await client.status_lookup({ query: { operationId: 'op-1' } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
+    expect(await client.requests.lookup({ query: { operationId: 'op-1' } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
   })
 })
 
 describe('path values', () => {
   it.each([['.'], ['..'], ['%2e'], ['%2E%2e']])('a value of %s is refused and nothing is sent', async (v) => {
     const { client, seen } = make(() => answer(200, REQUEST), 'ot')
-    const r = await client.status({ path: { requestId: v } })
+    const r = await client.requests.get({ path: { requestId: v } })
     expect(seen).toHaveLength(0)
     expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'invalid_path_value', outcome: 'failed' } })
   })
   it('a value with dots inside is sent as itself', async () => {
     const { client, seen } = make(() => answer(200, { productId: null }))
-    await client.product({ path: { id: 'a.b' } })
+    await client.products.get({ path: { id: 'a.b' } })
     expect(new URL(seen[0]!.url).pathname).toBe('/v1/products/a.b')
   })
 })
@@ -215,8 +215,8 @@ describe('redirects', () => {
     const apiPort = (api.address() as { port: number }).port
     try {
       const client = createClient({ baseUrl: `http://localhost:${apiPort}`, clientKey: 'ck-secret', ownerToken: 'ot' })
-      const read = await client.positions({})
-      const write = await client.withdraw({ body: { product: 'example-product', amount: { kind: 'all' } } })
+      const read = await client.positions.list({})
+      const write = await client.withdrawals.prepare({ body: { product: 'example-product', amount: { kind: 'all' } } })
       expect(read).toMatchObject({ ok: false, error: { code: 'network_error', outcome: 'failed' } })
       expect(write).toMatchObject({ ok: false, error: { code: 'network_error', outcome: 'unknown' } })
       expect(reached).toEqual([])
@@ -255,7 +255,7 @@ describe('options and header values', () => {
 
   it('a call\'s own token with a line break is not sent, and the call failed rather than unknown', async () => {
     const { client, seen } = make(() => answer(200, REQUEST))
-    const r = await client.cancel({ path: { requestId: 'req_0123456789' } }, { ownerToken: 'tok\n' })
+    const r = await client.requests.cancel({ path: { requestId: 'req_0123456789' } }, { ownerToken: 'tok\n' })
     expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed' } })
     expect(seen).toHaveLength(0)
   })
@@ -286,14 +286,14 @@ describe('Retry-After', () => {
       clientKey: 'k',
       fetch: (async () => new Response(JSON.stringify({ error }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '5', 'x-trace-id': 't-1' } })) as unknown as typeof fetch,
     })
-    expect(await client.products({})).toEqual({ ok: false, status: 429, error, traceId: 't-1', retryAfter: 5 })
+    expect(await client.products.list({})).toEqual({ ok: false, status: 429, error, traceId: 't-1', retryAfter: 5 })
   })
 
   it('a missing or malformed Retry-After leaves it out', async () => {
     const error = { code: 'rate_limited', message: 'x', outcome: 'refused' }
     for (const h of [{}, { 'retry-after': 'soon' }] as Record<string, string>[]) {
       const client = createClient({ baseUrl: 'https://api.example.com', clientKey: 'k', fetch: (async () => new Response(JSON.stringify({ error }), { status: 429, headers: { 'content-type': 'application/json', ...h } })) as unknown as typeof fetch })
-      expect(await client.products({})).not.toHaveProperty('retryAfter')
+      expect(await client.products.list({})).not.toHaveProperty('retryAfter')
     }
   })
 })
@@ -303,17 +303,17 @@ describe('what both clients share, pinned on the HTTP client', () => {
 
   it('an error with a code that may hide a moved request, not saying unknown, is unreadable', async () => {
     const { client } = make(() => answer(504, { error: { code: 'upstream_timeout', message: 'No answer in time.', outcome: 'refused' } }))
-    expect(await client.withdraw({ body: { product: 'example-product', amount: { kind: 'all' } } })).toMatchObject({ ok: false, status: 504, error: { code: 'unreadable_answer', outcome: 'unknown' } })
+    expect(await client.withdrawals.prepare({ body: { product: 'example-product', amount: { kind: 'all' } } })).toMatchObject({ ok: false, status: 504, error: { code: 'unreadable_answer', outcome: 'unknown' } })
   })
 
   it.each([['__proto__'], ['constructor'], ['toString']])('a read named %s is not a listed read, so its answer is unreadable', async (read) => {
     const { client } = make(() => answer(200, { anything: true }))
-    expect(await client.product_read({ path: { id: 'example-product', read } as never })).toMatchObject({ ok: false, status: 200, error: { code: 'unreadable_answer' } })
+    expect(await client.products.figures.get({ path: { id: 'example-product', read } as never })).toMatchObject({ ok: false, status: 200, error: { code: 'unreadable_answer' } })
   })
 
   it('times a call out after 30 seconds unless timeoutMs says otherwise', async () => {
     const timeout = jest.spyOn(AbortSignal, 'timeout')
-    await make(() => answer(200, { products: [] })).client.products({})
+    await make(() => answer(200, { products: [] })).client.products.list({})
     expect(timeout).toHaveBeenLastCalledWith(30_000)
     const fetch = (async () => answer(200, { products: [] })) as unknown as typeof globalThis.fetch
     await createClient({ baseUrl: 'https://api.example', timeoutMs: 1_234, fetch }).products({})
@@ -328,7 +328,7 @@ describe('what both clients share, pinned on the HTTP client', () => {
       aborted = s.init.signal?.aborted
       return answer(200, { products: [] })
     })
-    await client.products({}, { signal: ctrl.signal })
+    await client.products.list({}, { signal: ctrl.signal })
     expect(aborted).toBe(true)
   })
 })
@@ -336,7 +336,7 @@ describe('what both clients share, pinned on the HTTP client', () => {
 describe('the request itself', () => {
   it('a call with no body sends no body key at all', async () => {
     const { client, seen } = make(() => answer(200, { products: [] }))
-    await client.products({})
+    await client.products.list({})
     expect('body' in seen[0]!.init).toBe(false)
   })
 
@@ -351,13 +351,13 @@ describe('a call never throws for its input', () => {
 
   it.each([['a lone surrogate', '\uD800'], ['a value whose toString throws', hostile]])('a path value that is %s is refused and nothing is sent', async (_n, id) => {
     const { client, seen } = make(() => answer(200, { productId: null }))
-    expect(await client.product({ path: { id } as never })).toMatchObject({ ok: false, status: 0, error: { code: 'invalid_path_value', outcome: 'failed' } })
+    expect(await client.products.get({ path: { id } as never })).toMatchObject({ ok: false, status: 0, error: { code: 'invalid_path_value', outcome: 'failed' } })
     expect(seen).toHaveLength(0)
   })
 
   it('a query value whose toString throws is not sent, and the call failed', async () => {
     const { client, seen } = make(() => answer(200, { productId: null }))
-    expect(await client.products_route({ query: { amount: hostile, chain: 'eip155:56' } as never })).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed' } })
+    expect(await client.products.route({ query: { amount: hostile, chain: 'eip155:56' } as never })).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed' } })
     expect(seen).toHaveLength(0)
   })
 })
@@ -372,7 +372,7 @@ describe('options are read once, when the client is made', () => {
     const opts = { baseUrl: 'https://api.example', clientKey: 'ck', ownerToken: 'tok', fetch }
     const client = createClient(opts)
     Object.assign(opts, { baseUrl: 'http://evil.example', clientKey: 'other', ownerToken: 'other', fetch: undefined })
-    expect(await client.positions({})).toMatchObject({ ok: true })
+    expect(await client.positions.list({})).toMatchObject({ ok: true })
     expect(seen[0]!.url).toBe('https://api.example/v1/positions')
     expect(header(seen[0]!, 'Tempora-Client-Key')).toBe('ck')
     expect(header(seen[0]!, 'authorization')).toBe('Bearer tok')
@@ -386,7 +386,7 @@ describe('options are read once, when the client is made', () => {
       return answer(200, { positions: [] })
     }) as unknown as typeof globalThis.fetch
     const client = createClient({ get baseUrl() { return reads++ === 0 ? 'https://api.example' : 'http://evil.example' }, fetch })
-    await client.products({})
+    await client.products.list({})
     expect(seen[0]!.url).toBe('https://api.example/v1/products')
   })
 })
@@ -394,13 +394,13 @@ describe('options are read once, when the client is made', () => {
 describe('inputs that cannot be sent as given', () => {
   it('a body that cannot be written as JSON is not sent, and the call failed rather than unknown', async () => {
     const { client, seen } = make(() => answer(200, REQUEST))
-    expect(await client.withdraw({ body: { product: 'p', amount: { kind: 'all' }, extra: 1n } } as never)).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed' } })
+    expect(await client.withdrawals.prepare({ body: { product: 'p', amount: { kind: 'all' }, extra: 1n } } as never)).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed' } })
     expect(seen).toHaveLength(0)
   })
 
   it.each([['missing', undefined], ['empty', ''], ['a number', 5], ['an object', {}]])('a path value that is %s is refused and nothing is sent', async (_n, id) => {
     const { client, seen } = make(() => answer(200, { productId: null }))
-    expect(await client.product({ path: { id } as never })).toMatchObject({ ok: false, status: 0, error: { code: 'invalid_path_value', outcome: 'failed' } })
+    expect(await client.products.get({ path: { id } as never })).toMatchObject({ ok: false, status: 0, error: { code: 'invalid_path_value', outcome: 'failed' } })
     expect(seen).toHaveLength(0)
   })
 
@@ -412,7 +412,7 @@ describe('inputs that cannot be sent as given', () => {
 
   it('a Retry-After above one day is left out', async () => {
     const error = { code: 'rate_limited', message: 'Slow down.', outcome: 'refused' }
-    const at = (wait: string) => make(() => new Response(JSON.stringify({ error }), { status: 429, headers: { 'retry-after': wait } })).client.products({})
+    const at = (wait: string) => make(() => new Response(JSON.stringify({ error }), { status: 429, headers: { 'retry-after': wait } })).client.products.list({})
     expect(await at('86400')).toMatchObject({ retryAfter: 86_400 })
     expect('retryAfter' in (await at('86401'))).toBe(false)
     // Leading zeros do not count: the Python client reads the same value.
@@ -423,14 +423,14 @@ describe('inputs that cannot be sent as given', () => {
 describe('the client survives a careless caller and a careless fetch', () => {
   it('a call made with no argument at all is a Result, not a throw', async () => {
     const { client } = make(() => answer(200, { products: [] }))
-    expect(await (client.products as unknown as () => Promise<unknown>)()).toMatchObject({ ok: true })
+    expect(await (client.products.list as unknown as () => Promise<unknown>)()).toMatchObject({ ok: true })
   })
 
   it('a timeout fires even when the given fetch ignores the abort signal', async () => {
     const fetch = (() => new Promise(() => {})) as unknown as typeof globalThis.fetch
     const client = createClient({ baseUrl: 'https://api.example', timeoutMs: 50, fetch })
     const started = Date.now()
-    expect(await client.products({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed' } })
+    expect(await client.products.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed' } })
     expect(Date.now() - started).toBeLessThan(2_000)
   })
 })
@@ -439,7 +439,7 @@ describe('a fetch that resolves to something that is not a response', () => {
   it.each([['null', null], ['an empty object', {}], ['a bare ok and status', { ok: true, status: 200 }]])('%s is a network_error Result, not a throw', async (_, value) => {
     const fetch = (async () => value) as unknown as typeof globalThis.fetch
     const client = createClient({ baseUrl: 'https://api.example', fetch })
-    expect(await client.products({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
+    expect(await client.products.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
   })
 
   it.each(['status', 'ok', 'headers', 'json'])('a response with no %s is one too', async (field) => {
@@ -447,7 +447,7 @@ describe('a fetch that resolves to something that is not a response', () => {
     expect(await createClient({ baseUrl: 'https://api.example', fetch: (async () => whole) as unknown as typeof globalThis.fetch }).products({})).toMatchObject({ ok: true })
     delete whole[field]
     const client = createClient({ baseUrl: 'https://api.example', fetch: (async () => whole) as unknown as typeof globalThis.fetch })
-    expect(await client.products({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
+    expect(await client.products.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
   })
 })
 
@@ -455,7 +455,7 @@ describe("a caller's own timeout", () => {
   it("is not reported as the client's", async () => {
     const hangs = (async (_: unknown, init: RequestInit) => new Promise<Response>((_ok, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason)))) as unknown as typeof fetch
     const client = createClient({ baseUrl: 'https://api.example.com', fetch: hangs })
-    const r = await client.products({}, { signal: AbortSignal.timeout(5) })
+    const r = await client.products.list({}, { signal: AbortSignal.timeout(5) })
     expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', message: 'The products call got no answer.' } })
   })
 })
@@ -466,8 +466,8 @@ describe('a body that never ends', () => {
   it('ends at the timeout as unreadable_answer: failed on a read, unknown on a write', async () => {
     const client = createClient({ baseUrl: 'https://api.example', ownerToken: 'tok', timeoutMs: 50, fetch: endless })
     const started = Date.now()
-    expect(await client.products({})).toMatchObject({ ok: false, status: 200, error: { code: 'unreadable_answer', outcome: 'failed' } })
-    expect(await client.withdraw({ body: { product: 'example-product', amount: { kind: 'all' } } })).toMatchObject({ ok: false, status: 200, error: { code: 'unreadable_answer', outcome: 'unknown' } })
+    expect(await client.products.list({})).toMatchObject({ ok: false, status: 200, error: { code: 'unreadable_answer', outcome: 'failed' } })
+    expect(await client.withdrawals.prepare({ body: { product: 'example-product', amount: { kind: 'all' } } })).toMatchObject({ ok: false, status: 200, error: { code: 'unreadable_answer', outcome: 'unknown' } })
     expect(Date.now() - started).toBeLessThan(2_000)
   })
 })

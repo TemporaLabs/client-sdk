@@ -1,13 +1,13 @@
 # @temporalabs/client
 
-> The typed client for the Tempora API 0.2.5, over HTTP and MCP. Every call returns a result and never throws; every answer is checked against the API's own schema.
+> The typed client for the Tempora API 0.2.6, over HTTP and MCP. Every call returns a result and never throws; every answer is checked against the API's own schema.
 
 This file is generated from the API document in spec/openapi.json. Do not edit it by hand.
 
 ```ts
 import { createClient } from '@temporalabs/client'
 const client = createClient({ baseUrl: 'https://<api origin>', clientKey: process.env.TEMPORALABS_CLIENT_KEY! })
-const r = await client.products({})
+const r = await client.products.list({})
 if (r.ok) console.log(r.body)
 else console.error(r.error.code, r.error.outcome)
 ```
@@ -19,29 +19,29 @@ A result is `{ ok: true, status, body, traceId? }` or `{ ok: false, status, erro
 
 ## Calls
 
-- `client.account({ path: { product } })`: GET /v1/accounts/{product}. Needs an owner token (and the client key, when the client has one).
-- `client.account_performance({ path: { product } })`: GET /v1/accounts/{product}/performance. Needs an owner token (and the client key, when the client has one).
-- `client.agent_interaction({ body: AgentInteractionBody })`: POST /v1/agent/interactions. Needs the client key. Answers whole; to stream, call `client.agent_interaction_stream` with the same input, which yields the events `accepted`, `delta`, `step`, `done`, `error`.
-- `client.agent_interaction_cancel({ path: { interactionId } })`: POST /v1/agent/interactions/{interactionId}/cancel. Needs the client key.
-- `client.agent_interaction_status({ path: { interactionId } })`: GET /v1/agent/interactions/{interactionId}. Needs the client key.
-- `client.agent_skills({})`: GET /v1/agent/skills. Needs the client key when the client has one; an owner's own application signs in without one.
-- `client.cancel({ path: { requestId } })`: POST /v1/requests/{requestId}/cancel. Needs an owner token (and the client key, when the client has one).
-- `client.catalog({ query: { chains? } })`: GET /v1/catalog. Needs the client key.
-- `client.chains({})`: GET /v1/chains. Needs no credentials (the client key is still sent, when the client has one).
-- `client.deposit({ body: DepositBody })`: POST /v1/deposits. Needs an owner token (and the client key, when the client has one).
-- `client.positions({})`: GET /v1/positions. Needs an owner token (and the client key, when the client has one).
-- `client.product({ path: { id } })`: GET /v1/products/{id}. Needs no credentials (the client key is still sent, when the client has one).
-- `client.product_read({ path: { id, read } })`: GET /v1/products/{id}/{read}. Needs no credentials (the client key is still sent, when the client has one).
-- `client.products({})`: GET /v1/products. Needs no credentials (the client key is still sent, when the client has one).
-- `client.products_route({ query: { amount, chain } })`: GET /v1/products/route. Needs no credentials (the client key is still sent, when the client has one).
-- `client.quote({ body: QuoteBody })`: POST /v1/quotes. Needs an owner token (and the client key, when the client has one).
-- `client.sign_in_challenge({ body: ChallengeBody })`: POST /v1/sign-in/challenge. Needs the client key when the client has one; an owner's own application signs in without one.
-- `client.sign_in_verify({ body: VerifyBody })`: POST /v1/sign-in/verify. Needs the client key when the client has one; an owner's own application signs in without one.
-- `client.sign_out({})`: POST /v1/sign-in/revoke. Needs an owner token (and the client key, when the client has one).
-- `client.status({ path: { requestId } })`: GET /v1/requests/{requestId}. Needs an owner token (and the client key, when the client has one).
-- `client.status_lookup({ query: { nonce?, operationId?, txHash? } })`: GET /v1/requests. Needs an owner token (and the client key, when the client has one). Pass exactly one of the query keys.
-- `client.submit({ path: { requestId, stepId }, body: SubmitBody })`: POST /v1/requests/{requestId}/steps/{stepId}. Needs an owner token (and the client key, when the client has one).
-- `client.withdraw({ body: WithdrawBody })`: POST /v1/withdrawals. Needs an owner token (and the client key, when the client has one).
+- `client.accounts.get({ path: { product } })`: GET /v1/accounts/{product}. Needs an owner token (and the client key, when the client has one).
+- `client.accounts.performance.get({ path: { product } })`: GET /v1/accounts/{product}/performance. Needs an owner token (and the client key, when the client has one).
+- `client.agent.interactions.cancel({ path: { interactionId } })`: POST /v1/agent/interactions/{interactionId}/cancel. Needs the client key.
+- `client.agent.interactions.create({ body: AgentInteractionBody })`: POST /v1/agent/interactions. Needs the client key. Answers whole; to stream, call `client.agent.interactions.stream` with the same input, which yields the events `accepted`, `delta`, `step`, `done`, `error`.
+- `client.agent.interactions.get({ path: { interactionId } })`: GET /v1/agent/interactions/{interactionId}. Needs the client key.
+- `client.agent.skills.list({})`: GET /v1/agent/skills. Needs the client key when the client has one; an owner's own application signs in without one.
+- `client.catalog.get({ query: { chains? } })`: GET /v1/catalog. Needs the client key.
+- `client.chains.list({})`: GET /v1/chains. Needs no credentials (the client key is still sent, when the client has one).
+- `client.deposits.prepare({ body: DepositBody })`: POST /v1/deposits. Needs an owner token (and the client key, when the client has one).
+- `client.positions.list({})`: GET /v1/positions. Needs an owner token (and the client key, when the client has one).
+- `client.products.figures.get({ path: { id, read } })`: GET /v1/products/{id}/{read}. Needs no credentials (the client key is still sent, when the client has one).
+- `client.products.get({ path: { id } })`: GET /v1/products/{id}. Needs no credentials (the client key is still sent, when the client has one).
+- `client.products.list({})`: GET /v1/products. Needs no credentials (the client key is still sent, when the client has one).
+- `client.products.route({ query: { amount, chain } })`: GET /v1/products/route. Needs no credentials (the client key is still sent, when the client has one).
+- `client.quotes.create({ body: QuoteBody })`: POST /v1/quotes. Needs an owner token (and the client key, when the client has one).
+- `client.requests.cancel({ path: { requestId } })`: POST /v1/requests/{requestId}/cancel. Needs an owner token (and the client key, when the client has one).
+- `client.requests.get({ path: { requestId } })`: GET /v1/requests/{requestId}. Needs an owner token (and the client key, when the client has one).
+- `client.requests.lookup({ query: { nonce?, operationId?, txHash? } })`: GET /v1/requests. Needs an owner token (and the client key, when the client has one). Pass exactly one of the query keys.
+- `client.requests.steps.submit({ path: { requestId, stepId }, body: SubmitBody })`: POST /v1/requests/{requestId}/steps/{stepId}. Needs an owner token (and the client key, when the client has one).
+- `client.signIn.challenge({ body: ChallengeBody })`: POST /v1/sign-in/challenge. Needs the client key when the client has one; an owner's own application signs in without one.
+- `client.signIn.revoke({})`: POST /v1/sign-in/revoke. Needs an owner token (and the client key, when the client has one).
+- `client.signIn.verify({ body: VerifyBody })`: POST /v1/sign-in/verify. Needs the client key when the client has one; an owner's own application signs in without one.
+- `client.withdrawals.prepare({ body: WithdrawBody })`: POST /v1/withdrawals. Needs an owner token (and the client key, when the client has one).
 
 A `?` marks an optional input.
 

@@ -4,7 +4,7 @@ import type { Client } from './index.js'
 import type { OutputOf, Result } from './internal.js'
 
 /** What a sign-in returns: the owner token and when it stops working. */
-export type SignedIn = OutputOf<'sign_in_verify'>
+export type SignedIn = OutputOf<'signIn.verify'>
 
 export type SignInOptions = {
   /** The wallet address that signs in. */
@@ -40,9 +40,9 @@ const reason = (e: unknown): string => (e instanceof Error && e.message ? e.mess
  * verified, and each carries `status: 0`, which is not an HTTP status: the call never reached the API. It reads the
  * challenge text only to pass it to `check` and `signMessage`.
  */
-export async function signIn(client: Pick<Client, 'sign_in_challenge' | 'sign_in_verify'>, options: SignInOptions): Promise<Result<SignedIn>> {
+export async function signIn(client: { signIn: Pick<Client['signIn'], 'challenge' | 'verify'> }, options: SignInOptions): Promise<Result<SignedIn>> {
   const { owner, origin, signMessage, check, audience } = options
-  const challenge = await client.sign_in_challenge({ body: { owner, ...(origin !== undefined ? { origin } : {}) } })
+  const challenge = await client.signIn.challenge({ body: { owner, ...(origin !== undefined ? { origin } : {}) } })
   if (!challenge.ok) return challenge
   const { message, nonce } = challenge.body
   if (check) {
@@ -61,7 +61,7 @@ export async function signIn(client: Pick<Client, 'sign_in_challenge' | 'sign_in
   } catch (e) {
     return failed('signing_failed', `The owner did not sign the challenge: ${reason(e)}. Nothing was verified.`)
   }
-  const verified = await client.sign_in_verify({ body: { owner, nonce, signature, ...(audience !== undefined ? { audience } : {}) } })
+  const verified = await client.signIn.verify({ body: { owner, nonce, signature, ...(audience !== undefined ? { audience } : {}) } })
   if (!verified.ok) return verified
   // The client sends every owner token as Bearer, so a token of another type could not be used.
   if (verified.body.tokenType !== 'Bearer') return failed('unsupported_token_type', `The token type ${JSON.stringify(verified.body.tokenType)} is not Bearer, the only kind this client sends. The token was not kept.`)
