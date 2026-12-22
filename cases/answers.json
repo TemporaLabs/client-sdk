@@ -1563,14 +1563,16 @@
    "accept": [
      {"parts":[{"kind":"text","text":"hi"}],"idempotencyKey":"k-1"},
      {"parts":[{"kind":"text","text":"hi"},{"kind":"data","data":{"a":1}}],"idempotencyKey":"k-1","conversationId":"00000000-0000-4000-8000-000000000000","clientRef":"r-1","stream":true},
-     {"parts":[{"kind":"text","text":"hi"}],"idempotencyKey":"k-1","background":true}
+     {"parts":[{"kind":"text","text":"hi"}],"idempotencyKey":"k-1","background":true},
+     {"agent":"dr-hiro","parts":[{"kind":"text","text":"hi"}],"idempotencyKey":"k-1"}
    ],
    "reject": [
      {"parts":[],"idempotencyKey":"k-1"},
      {"parts":[{"kind":"text","text":"hi"}]},
      {"parts":[{"kind":"text","text":"hi"}],"idempotencyKey":"has space"},
      {"parts":[{"kind":"text","text":"hi"}],"idempotencyKey":"k-1","extra":1},
-     {"parts":[{"kind":"text","text":""}],"idempotencyKey":"k-1"}
+     {"parts":[{"kind":"text","text":""}],"idempotencyKey":"k-1"},
+     {"agent":"another","parts":[{"kind":"text","text":"hi"}],"idempotencyKey":"k-1"}
    ]
   },
   "AgentPart": {
@@ -1602,18 +1604,19 @@
   },
   "AgentInteraction": {
    "accept": [
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"a_later_reason","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"WITHHELD","data":{"absentReason":"NO_POLICY"}}}
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"a_later_reason","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"WITHHELD","data":{"absentReason":"NO_POLICY"}}}
    ],
    "reject": [
      {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"paused","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a","mimeType":"x/y","sizeBytes":-1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","result":{"text":{"value":"x","verified":true},"data":{}}},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","result":{"text":{"value":"x","verified":false}}}
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"paused","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a","mimeType":"x/y","sizeBytes":-1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","result":{"text":{"value":"x","verified":true},"data":{}}},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","result":{"text":{"value":"x","verified":false}}},
+     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"}
    ]
   },
   "AgentFileSent": {
@@ -1665,12 +1668,12 @@
   },
   "AgentStreamDone": {
    "accept": [
-     {"interaction":{"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}}}
+     {"interaction":{"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}}}
    ],
    "reject": [
      {},
      {"interaction":{"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"}},
-     {"interaction":{"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},"extra":1}
+     {"interaction":{"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},"extra":1}
    ]
   },
   "AgentStreamError": {
@@ -2199,41 +2202,41 @@
   },
   "agent.interactions.create": {
    "accept": [
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"a_later_reason","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"WITHHELD","data":{"absentReason":"NO_POLICY"}}}
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"a_later_reason","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"WITHHELD","data":{"absentReason":"NO_POLICY"}}}
    ],
    "reject": [
      {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"paused","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false}
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"paused","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false}
    ]
   },
   "agent.interactions.cancel": {
    "accept": [
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"a_later_reason","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"WITHHELD","data":{"absentReason":"NO_POLICY"}}}
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"a_later_reason","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"WITHHELD","data":{"absentReason":"NO_POLICY"}}}
    ],
    "reject": [
      {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"paused","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false}
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"paused","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false}
    ]
   },
   "agent.interactions.get": {
    "accept": [
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"a_later_reason","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"WITHHELD","data":{"absentReason":"NO_POLICY"}}}
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"failed","reason":"a_later_reason","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":true,"result":{"text":{"value":"x","verified":false,"truncated":true},"textAbsentReason":"WITHHELD","data":{"absentReason":"NO_POLICY"}}}
    ],
    "reject": [
      {"conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"paused","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-12-05T00:00:00Z"},
-     {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false}
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"paused","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":5,"expiresAt":"2026-12-05T00:00:00Z"},
+     {"interactionId":"i-1","agent":"dr-hiro","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false}
    ]
   },
   "agent.skills.list": {

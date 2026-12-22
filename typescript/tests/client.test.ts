@@ -123,7 +123,7 @@ describe('the client', () => {
   it('has exactly one method per operation in the API document, and a stream method per call that streams', () => {
     const { client } = make(() => answer(200, {}))
     const leaves = (o: Record<string, unknown>, at = ''): string[] =>
-      Object.entries(o).flatMap(([k, v]) => (typeof v === 'function' && Object.keys(v).length === 0 ? [`${at}${k}`] : leaves(v as Record<string, unknown>, `${at}${k}.`)))
+      Object.entries(o).flatMap(([k, v]) => (typeof v === 'function' ? [`${at}${k}`] : leaves(v as Record<string, unknown>, `${at}${k}.`)))
     const streams = Object.entries(OPERATIONS).filter(([, op]) => 'events' in op).map(([n]) => `${n.split('.').slice(0, -1).join('.')}.stream`)
     expect(streams).toEqual(['agent.interactions.stream'])
     expect(leaves(client as unknown as Record<string, unknown>).sort()).toEqual([...Object.keys(OPERATIONS), ...streams].sort())
@@ -474,41 +474,17 @@ describe('a body that never ends', () => {
   })
 })
 
-describe('the flat call names of 0.2.5', () => {
-  const OLD: [string, string][] = [
-    ['agent_interaction', 'agent.interactions.create'],
-    ['agent_interaction_stream', 'agent.interactions.stream'],
-    ['agent_interaction_status', 'agent.interactions.get'],
-    ['agent_interaction_cancel', 'agent.interactions.cancel'],
-    ['agent_skills', 'agent.skills.list'],
-    ['products', 'products.list'],
-    ['product', 'products.get'],
-    ['product_read', 'products.figures.get'],
-    ['products_route', 'products.route'],
-    ['chains', 'chains.list'],
-    ['catalog', 'catalog.get'],
-    ['account', 'accounts.get'],
-    ['account_performance', 'accounts.performance.get'],
-    ['positions', 'positions.list'],
-    ['quote', 'quotes.create'],
-    ['deposit', 'deposits.prepare'],
-    ['withdraw', 'withdrawals.prepare'],
-    ['status', 'requests.get'],
-    ['status_lookup', 'requests.lookup'],
-    ['submit', 'requests.steps.submit'],
-    ['cancel', 'requests.cancel'],
-    ['sign_in_challenge', 'signIn.challenge'],
-    ['sign_in_verify', 'signIn.verify'],
-    ['sign_out', 'signIn.revoke'],
-  ]
-  it.each(OLD)('%s() fails and names %s, and sends nothing', (old, now) => {
-    const { client, seen } = make(() => answer(200, {}))
-    expect(() => (client as unknown as Record<string, (i: unknown) => unknown>)[old]!({})).toThrow(new TypeError(`${old}() is now ${now}()`))
-    expect(seen).toHaveLength(0)
+describe('the agent field', () => {
+  const interaction = { interactionId: 'i-1', agent: 'dr-hiro', conversationId: 'c-1', clientRef: 'r-1', state: 'queued', policyRevision: null, expiresAt: '2026-12-05T00:00:00Z' }
+  it('is sent as given and read back as a plain string', async () => {
+    const { client, seen } = make(() => answer(200, interaction))
+    const r = await client.agent.interactions.create({ body: { agent: 'dr-hiro', parts: [{ kind: 'text', text: 'hi' }], idempotencyKey: 'k-1' } })
+    expect(JSON.parse(String(seen[0]!.init.body))).toMatchObject({ agent: 'dr-hiro' })
+    expect(r.ok && r.body.agent).toBe('dr-hiro')
   })
-  it('a name that is now a group still reaches its calls, and the old names are not listed', async () => {
-    const { client } = make(() => answer(200, { products: [] }))
-    expect(await client.products.list({})).toMatchObject({ ok: true })
-    expect(Object.keys(client)).not.toContain('withdraw')
+  it('leaves it out of the request when the caller gives none', async () => {
+    const { client, seen } = make(() => answer(200, interaction))
+    await client.agent.interactions.create({ body: { parts: [{ kind: 'text', text: 'hi' }], idempotencyKey: 'k-1' } })
+    expect(JSON.parse(String(seen[0]!.init.body))).not.toHaveProperty('agent')
   })
 })

@@ -1,7 +1,7 @@
 /** The typed HTTP client for the Tempora API: one method per call, every answer a Result that never throws. */
 import { API_VERSION, CLIENT_KEY_HEADER, OPERATIONS } from './generated/spec.js'
 import { streamCall, type StreamClient, type StreamName } from './stream.js'
-import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, failOldNames, checkOptions, headersSafe, lost, noAnswer, offOrigin, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type InputOf, type Name, type Nest, type Op, type OutputOf, type Result } from './internal.js'
+import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, checkOptions, headersSafe, lost, noAnswer, offOrigin, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type InputOf, type Name, type Nest, type Op, type OutputOf, type Result } from './internal.js'
 
 export { API_VERSION, CLIENT_KEY_HEADER }
 export type * from './generated/types.js'
@@ -115,5 +115,5 @@ export function createClient(options: ClientOptions): Client {
     put(name, call(opts, name, op))
     if (op.events && op.stream) put(op.stream, streamCall(opts, name as StreamName, op as Op & { events: Record<string, unknown> }))
   }
-  return failOldNames(client) as Client
+  return client as Client
 }
