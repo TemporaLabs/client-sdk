@@ -45,7 +45,7 @@ def test_is_sent_in_the_path_encoded_for_each_of_the_four_forms() -> None:
     http, seen = transport(lambda _: httpx.Response(404))
     client = create_client("https://api.example", http=http)
     for ref in FORMS:
-        client.product(path={"id": ref})
+        client.products.get(path={"id": ref})
     assert [str(r.url) for r in seen.requests] == [
         "https://api.example/v1/products/example-product",
         "https://api.example/v1/products/tlExampleUSDC",

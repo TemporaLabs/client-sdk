@@ -8,7 +8,7 @@ from typing import Any, Final, Literal
 from . import models
 
 # The API version this client was generated from.
-API_VERSION: Final = '0.2.5'
+API_VERSION: Final = '0.2.6'
 # The header that carries the client key.
 CLIENT_KEY_HEADER: Final = 'Tempora-Client-Key'
 # The codes whose error outcome is always `unknown`: a request may have moved.
@@ -20,6 +20,7 @@ UNKNOWN_CODES: Final[tuple[str, ...]] = ('upstream_in_progress', 'upstream_unava
 class Operation:
     """One call: its method, path, who may make it, and the type its answer is checked against."""
 
+    id: str
     method: str
     path: str
     auth: Literal['owner', 'client', 'none']
@@ -28,33 +29,35 @@ class Operation:
     outputs: dict[str, Any] | None
     # The type of each server-sent event, by name, for a call that can stream.
     events: dict[str, Any] | None = None
+    # The name of its streaming method, for a call that can stream.
+    stream: str | None = None
 
 
 # The error body every non-2xx answer carries.
 ERROR_BODY: Final = models.ErrorBody
-# Every call, by its operationId.
+# Every call, by its client name (`sign_in.challenge`); `id` is its operationId.
 OPERATIONS: Final[dict[str, Operation]] = {
-    'account': Operation(method='GET', path='/v1/accounts/{product}', auth='owner', response=models.AccountAnswer, outputs=None, events=None),
-    'account_performance': Operation(method='GET', path='/v1/accounts/{product}/performance', auth='owner', response=models.AccountPerformanceAnswer, outputs=None, events=None),
-    'agent_interaction': Operation(method='POST', path='/v1/agent/interactions', auth='client', response=models.AgentInteractionAnswer, outputs=None, events={'accepted': models.AgentStreamAccepted, 'delta': models.AgentStreamDelta, 'step': models.AgentStreamStep, 'done': models.AgentStreamDone, 'error': models.AgentStreamError}),
-    'agent_interaction_cancel': Operation(method='POST', path='/v1/agent/interactions/{interactionId}/cancel', auth='client', response=models.AgentInteractionCancelAnswer, outputs=None, events=None),
-    'agent_interaction_status': Operation(method='GET', path='/v1/agent/interactions/{interactionId}', auth='client', response=models.AgentInteractionStatusAnswer, outputs=None, events=None),
-    'agent_skills': Operation(method='GET', path='/v1/agent/skills', auth='client', response=models.AgentSkillsAnswer, outputs=None, events=None),
-    'cancel': Operation(method='POST', path='/v1/requests/{requestId}/cancel', auth='owner', response=models.CancelAnswer, outputs=None, events=None),
-    'catalog': Operation(method='GET', path='/v1/catalog', auth='client', response=models.CatalogAnswer, outputs=None, events=None),
-    'chains': Operation(method='GET', path='/v1/chains', auth='none', response=models.ChainsAnswer, outputs=None, events=None),
-    'deposit': Operation(method='POST', path='/v1/deposits', auth='owner', response=models.DepositAnswer, outputs=None, events=None),
-    'positions': Operation(method='GET', path='/v1/positions', auth='owner', response=models.PositionsAnswer, outputs=None, events=None),
-    'product': Operation(method='GET', path='/v1/products/{id}', auth='none', response=models.ProductAnswer, outputs=None, events=None),
-    'product_read': Operation(method='GET', path='/v1/products/{id}/{read}', auth='none', response=models.ProductReadAnswer, outputs={'tvl': models.ProductReadTvlAnswer, 'market': models.ProductReadMarketAnswer, 'tickers': models.ProductReadTickersAnswer, 'reasoning': models.ProductReadReasoningAnswer, 'nav': models.ProductReadNavAnswer}, events=None),
-    'products': Operation(method='GET', path='/v1/products', auth='none', response=models.ProductsAnswer, outputs=None, events=None),
-    'products_route': Operation(method='GET', path='/v1/products/route', auth='none', response=models.ProductsRouteAnswer, outputs=None, events=None),
-    'quote': Operation(method='POST', path='/v1/quotes', auth='owner', response=models.QuoteAnswer, outputs=None, events=None),
-    'sign_in_challenge': Operation(method='POST', path='/v1/sign-in/challenge', auth='client', response=models.SignInChallengeAnswer, outputs=None, events=None),
-    'sign_in_verify': Operation(method='POST', path='/v1/sign-in/verify', auth='client', response=models.SignInVerifyAnswer, outputs=None, events=None),
-    'sign_out': Operation(method='POST', path='/v1/sign-in/revoke', auth='owner', response=models.SignOutAnswer, outputs=None, events=None),
-    'status': Operation(method='GET', path='/v1/requests/{requestId}', auth='owner', response=models.StatusAnswer, outputs=None, events=None),
-    'status_lookup': Operation(method='GET', path='/v1/requests', auth='owner', response=models.StatusLookupAnswer, outputs=None, events=None),
-    'submit': Operation(method='POST', path='/v1/requests/{requestId}/steps/{stepId}', auth='owner', response=models.SubmitAnswer, outputs=None, events=None),
-    'withdraw': Operation(method='POST', path='/v1/withdrawals', auth='owner', response=models.WithdrawAnswer, outputs=None, events=None),
+    'accounts.get': Operation(id='accounts_get', method='GET', path='/v1/accounts/{product}', auth='owner', response=models.AccountsGetAnswer, outputs=None, events=None, stream=None),
+    'accounts.performance.get': Operation(id='accounts_performance_get', method='GET', path='/v1/accounts/{product}/performance', auth='owner', response=models.AccountsPerformanceGetAnswer, outputs=None, events=None, stream=None),
+    'agent.interactions.cancel': Operation(id='agent_interactions_cancel', method='POST', path='/v1/agent/interactions/{interactionId}/cancel', auth='client', response=models.AgentInteractionsCancelAnswer, outputs=None, events=None, stream=None),
+    'agent.interactions.create': Operation(id='agent_interactions_create', method='POST', path='/v1/agent/interactions', auth='client', response=models.AgentInteractionsCreateAnswer, outputs=None, events={'accepted': models.AgentStreamAccepted, 'delta': models.AgentStreamDelta, 'step': models.AgentStreamStep, 'done': models.AgentStreamDone, 'error': models.AgentStreamError}, stream='agent.interactions.stream'),
+    'agent.interactions.get': Operation(id='agent_interactions_get', method='GET', path='/v1/agent/interactions/{interactionId}', auth='client', response=models.AgentInteractionsGetAnswer, outputs=None, events=None, stream=None),
+    'agent.skills.list': Operation(id='agent_skills_list', method='GET', path='/v1/agent/skills', auth='client', response=models.AgentSkillsListAnswer, outputs=None, events=None, stream=None),
+    'catalog.get': Operation(id='catalog_get', method='GET', path='/v1/catalog', auth='client', response=models.CatalogGetAnswer, outputs=None, events=None, stream=None),
+    'chains.list': Operation(id='chains_list', method='GET', path='/v1/chains', auth='none', response=models.ChainsListAnswer, outputs=None, events=None, stream=None),
+    'deposits.prepare': Operation(id='deposits_prepare', method='POST', path='/v1/deposits', auth='owner', response=models.DepositsPrepareAnswer, outputs=None, events=None, stream=None),
+    'positions.list': Operation(id='positions_list', method='GET', path='/v1/positions', auth='owner', response=models.PositionsListAnswer, outputs=None, events=None, stream=None),
+    'products.figures.get': Operation(id='products_figures_get', method='GET', path='/v1/products/{id}/{read}', auth='none', response=models.ProductsFiguresGetAnswer, outputs={'tvl': models.ProductsFiguresGetTvlAnswer, 'market': models.ProductsFiguresGetMarketAnswer, 'tickers': models.ProductsFiguresGetTickersAnswer, 'reasoning': models.ProductsFiguresGetReasoningAnswer, 'nav': models.ProductsFiguresGetNavAnswer}, events=None, stream=None),
+    'products.get': Operation(id='products_get', method='GET', path='/v1/products/{id}', auth='none', response=models.ProductsGetAnswer, outputs=None, events=None, stream=None),
+    'products.list': Operation(id='products_list', method='GET', path='/v1/products', auth='none', response=models.ProductsListAnswer, outputs=None, events=None, stream=None),
+    'products.route': Operation(id='products_route', method='GET', path='/v1/products/route', auth='none', response=models.ProductsRouteAnswer, outputs=None, events=None, stream=None),
+    'quotes.create': Operation(id='quotes_create', method='POST', path='/v1/quotes', auth='owner', response=models.QuotesCreateAnswer, outputs=None, events=None, stream=None),
+    'requests.cancel': Operation(id='requests_cancel', method='POST', path='/v1/requests/{requestId}/cancel', auth='owner', response=models.RequestsCancelAnswer, outputs=None, events=None, stream=None),
+    'requests.get': Operation(id='requests_get', method='GET', path='/v1/requests/{requestId}', auth='owner', response=models.RequestsGetAnswer, outputs=None, events=None, stream=None),
+    'requests.lookup': Operation(id='requests_lookup', method='GET', path='/v1/requests', auth='owner', response=models.RequestsLookupAnswer, outputs=None, events=None, stream=None),
+    'requests.steps.submit': Operation(id='requests_steps_submit', method='POST', path='/v1/requests/{requestId}/steps/{stepId}', auth='owner', response=models.RequestsStepsSubmitAnswer, outputs=None, events=None, stream=None),
+    'sign_in.challenge': Operation(id='sign_in_challenge', method='POST', path='/v1/sign-in/challenge', auth='client', response=models.SignInChallengeAnswer, outputs=None, events=None, stream=None),
+    'sign_in.revoke': Operation(id='sign_in_revoke', method='POST', path='/v1/sign-in/revoke', auth='owner', response=models.SignInRevokeAnswer, outputs=None, events=None, stream=None),
+    'sign_in.verify': Operation(id='sign_in_verify', method='POST', path='/v1/sign-in/verify', auth='client', response=models.SignInVerifyAnswer, outputs=None, events=None, stream=None),
+    'withdrawals.prepare': Operation(id='withdrawals_prepare', method='POST', path='/v1/withdrawals', auth='owner', response=models.WithdrawalsPrepareAnswer, outputs=None, events=None, stream=None),
 }

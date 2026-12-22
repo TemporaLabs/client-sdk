@@ -31,7 +31,9 @@ SHARED = read_case("live-check.json")
 CHECKS: list[str] = SHARED["checks"]
 OTHER = "https://api.example.com:8443"
 ACCEPT = read_case("answers.json")["operations"]
-CHAINS, PRODUCTS, PRODUCT = (ACCEPT[op]["accept"][0] for op in ("chains", "products", "product"))
+CHAINS, PRODUCTS, PRODUCT = (
+    ACCEPT[op]["accept"][0] for op in ("chains.list", "products.list", "products.get")
+)
 NO_RUN = "/v1/agent/interactions/00000000-0000-4000-8000-000000000000"
 Reply = tuple[int, Any]
 
@@ -48,7 +50,7 @@ def api(replace: dict[str, Reply] | None = None) -> tuple[httpx.Client, Seen]:
         path = request.url.path
         keyed = "tempora-client-key" in request.headers
         if path == "/mcp":
-            name = json.loads(request.content)["params"]["name"]
+            name = json.loads(request.content)["params"]["name"].removesuffix("_list")
             status, value = replaced.get(f"mcp {name}", (200, PRODUCTS if name == "products" else CHAINS))
             text = {"content": [{"type": "text", "text": json.dumps(value)}]}
             return answer(
@@ -104,7 +106,7 @@ def test_leaves_the_http_client_it_was_given_guarded() -> None:
         ({NO_RUN: refusal(404, "not_found")}, ["agent_interaction_status, no key"]),
         ({"/v1/agent/skills keyed": refusal(403, "not_permitted")}, ["agent_skills, wrong key"]),
         ({"/v1/products/example-product": (200, {**PRODUCT, "id": "other-product"})}, ["product"]),
-        ({"/v1/agent/skills": (200, ACCEPT["agent_skills"]["accept"][0])}, ["agent_skills, no key"]),
+        ({"/v1/agent/skills": (200, ACCEPT["agent.skills.list"]["accept"][0])}, ["agent_skills, no key"]),
         ({"/v1/agent/skills": refusal(403, "gate_failed")}, ["agent_skills, no key"]),
         ({"/v1/agent/skills keyed": refusal(401, "wallet_proof_required")}, ["agent_skills, wrong key"]),
         ({"/v1/agent/skills": refusal(500, "not_permitted")}, ["agent_skills, no key"]),
@@ -143,9 +145,9 @@ def call(method: str, name: str) -> bytes:
         ("GET", "https://api.example.com/v1/chains", None),
         ("GET", "http://api.temporalabs.com/v1/chains", None),
         ("POST", f"{live.ORIGIN}/v1/agent/interactions", b"{}"),
-        ("POST", f"{live.ORIGIN}/mcp", call("tools/call", "withdraw")),
+        ("POST", f"{live.ORIGIN}/mcp", call("tools/call", "withdrawals_prepare")),
         ("POST", f"{live.ORIGIN}/mcp", call("resources/read", "products")),
-        ("POST", f"{live.ORIGIN}/v1/chains", call("tools/call", "chains")),
+        ("POST", f"{live.ORIGIN}/v1/chains", call("tools/call", "chains_list")),
         ("DELETE", f"{live.ORIGIN}/v1/chains", None),
     ],
 )
@@ -158,7 +160,7 @@ def test_refuses_to_send_anything_but_its_reads(method: str, url: str, content: 
     ("method", "url", "content"),
     [
         ("GET", f"{live.ORIGIN}/v1/chains", None),
-        ("POST", f"{live.ORIGIN}/mcp", call("tools/call", "chains")),
+        ("POST", f"{live.ORIGIN}/mcp", call("tools/call", "chains_list")),
         ("GET", "https://api.example.com/v1/chains", None),
     ],
 )

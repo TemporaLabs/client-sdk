@@ -9,7 +9,8 @@ import math
 import threading
 import time
 from collections.abc import Callable, Iterator
-from typing import Any
+from functools import reduce
+from typing import Any, ClassVar
 
 import httpx
 import pytest
@@ -54,8 +55,8 @@ def code_outcome(r: Any) -> tuple[int, str, str]:
 class TestTheClient:
     def test_fills_and_encodes_the_path_sets_the_query_and_sends_the_client_key(self) -> None:
         client, seen = make(lambda _: answer(200, {"productId": None}))
-        client.products_route(query={"amount": "100", "chain": "eip155:56"})
-        client.product(path={"id": "a/b"})
+        client.products.route(query={"amount": "100", "chain": "eip155:56"})
+        client.products.get(path={"id": "a/b"})
         assert str(seen[0].url) == "https://api.example/v1/products/route?amount=100&chain=eip155%3A56"
         assert str(seen[1].url) == "https://api.example/v1/products/a%2Fb"
         assert seen[0].headers["Tempora-Client-Key"] == "ck"
@@ -63,16 +64,16 @@ class TestTheClient:
     def test_with_no_client_key_sends_no_client_key_header_and_still_sends_the_owner_token(self) -> None:
         http, seen = transport(lambda _: answer(200, REQUEST))
         client = create_client("https://api.example", owner_token="owner-1", http=http)
-        client.status(path={"requestId": "req_0123456789"})
-        client.products()
+        client.requests.get(path={"requestId": "req_0123456789"})
+        client.products.list()
         for s in seen.requests:
             assert "tempora-client-key" not in s.headers
         assert seen[0].headers["authorization"] == "Bearer owner-1"
 
     def test_sends_the_owner_token_on_owner_calls_only_a_calls_own_token_first(self) -> None:
         client, seen = make(lambda _: answer(200, REQUEST), "owner-1")
-        client.status(path={"requestId": "req_0123456789"}, owner_token="owner-2")
-        client.products()
+        client.requests.get(path={"requestId": "req_0123456789"}, owner_token="owner-2")
+        client.products.list()
         assert seen[0].headers["authorization"] == "Bearer owner-2"
         assert "authorization" not in seen[1].headers
 
@@ -82,23 +83,23 @@ class TestTheClient:
             return answer(200, tvl if str(r.url).endswith("/tvl") else REQUEST)
 
         client, _ = make(respond)
-        r = client.product_read(path={"id": "example-product", "read": "tvl"})
+        r = client.products.figures.get(path={"id": "example-product", "read": "tvl"})
         # A field the API adds later is tolerated, not refused: answers grow additively within a version.
         assert isinstance(r, Ok) and r.status == 200 and r.trace_id == "t-1"
         assert (r.body.usd, r.body.asOf, r.body.stale) == (1, None, False)
         assert r.body.model_extra == {"extra": "ignored"}
-        assert client.status_lookup(query={"txHash": "0x" + "a" * 64}).ok is True
+        assert client.requests.lookup(query={"txHash": "0x" + "a" * 64}).ok is True
 
     def test_checks_a_product_read_against_that_reads_own_shape_not_any_reads(self) -> None:
         client, _ = make(lambda _: answer(200, {"open": True, "session": None, "allHoldings": True}))
-        assert client.product_read(path={"id": "example-product", "read": "market"}).ok is True
-        r = client.product_read(path={"id": "example-product", "read": "tvl"})
+        assert client.products.figures.get(path={"id": "example-product", "read": "market"}).ok is True
+        r = client.products.figures.get(path={"id": "example-product", "read": "tvl"})
         assert (err(r).error.code, err(r).error.outcome) == ("unreadable_answer", "failed")
 
     def test_returns_the_servers_error_as_it_came_with_the_trace_id(self) -> None:
         error = {"code": "gate_failed", "message": "Not open to you.", "outcome": "refused"}
         client, _ = make(lambda _: answer(403, {"error": error}))
-        r = err(client.withdraw(body=WITHDRAW_ALL))
+        r = err(client.withdrawals.prepare(body=WITHDRAW_ALL))
         assert (r.status, r.error.model_dump(exclude_unset=True), r.trace_id, r.retry_after) == (
             403,
             error,
@@ -106,13 +107,19 @@ class TestTheClient:
             None,
         )
 
-    @pytest.mark.parametrize(("name", "outcome"), [("withdraw", "unknown"), ("positions", "failed")])
+    @pytest.mark.parametrize(
+        ("name", "outcome"), [("withdrawals.prepare", "unknown"), ("positions.list", "failed")]
+    )
     def test_a_lost_write_is_unknown_and_a_lost_read_failed(self, name: str, outcome: str) -> None:
         def down(_: httpx.Request) -> httpx.Response:
             raise httpx.ConnectError("fetch failed")
 
         client, _ = make(down)
-        r = client.withdraw(body=WITHDRAW_ALL) if name == "withdraw" else client.positions()
+        r = (
+            client.withdrawals.prepare(body=WITHDRAW_ALL)
+            if name == "withdrawals.prepare"
+            else client.positions.list()
+        )
         assert code_outcome(r) == (0, "network_error", outcome)
 
     def test_a_refused_connection_and_a_timeout_each_say_so_the_outcome_still_follows_the_call(self) -> None:
@@ -123,27 +130,27 @@ class TestTheClient:
                 raise httpx.ConnectError("[Errno 111] Connection refused") from e
 
         client, _ = make(refused)
-        e = err(client.positions())
+        e = err(client.positions.list())
         assert (e.status, e.error.code, e.error.outcome, e.error.message) == (
             0,
             "network_error",
             "failed",
-            "The positions call could not connect: the connection was refused.",
+            "The positions.list call could not connect: the connection was refused.",
         )
-        e = err(client.withdraw(body=WITHDRAW_ALL))
+        e = err(client.withdrawals.prepare(body=WITHDRAW_ALL))
         assert (e.error.outcome, e.error.message) == (
             "unknown",
-            "The withdraw call could not connect: the connection was refused.",
+            "The withdrawals.prepare call could not connect: the connection was refused.",
         )
 
         def slow(_: httpx.Request) -> httpx.Response:
             raise httpx.ReadTimeout("timed out")
 
         client, _ = make(slow)
-        e = err(client.positions())
+        e = err(client.positions.list())
         assert (e.error.outcome, e.error.message) == (
             "failed",
-            "The positions call got no answer before the timeout.",
+            "The positions.list call got no answer before the timeout.",
         )
 
         def hangs(_: httpx.Request) -> httpx.Response:
@@ -151,7 +158,10 @@ class TestTheClient:
             return answer(200, [])
 
         client, _ = make(hangs, timeout_s=0.2)
-        assert err(client.positions()).error.message == "The positions call got no answer before the timeout."
+        assert (
+            err(client.positions.list()).error.message
+            == "The positions.list call got no answer before the timeout."
+        )
 
     def test_a_refusal_raised_while_handling_another_error_still_reads_as_refused(self) -> None:
         def refused(_: httpx.Request) -> httpx.Response:
@@ -162,8 +172,8 @@ class TestTheClient:
 
         client, _ = make(refused)
         assert (
-            err(client.positions()).error.message
-            == "The positions call could not connect: the connection was refused."
+            err(client.positions.list()).error.message
+            == "The positions.list call could not connect: the connection was refused."
         )
 
     def test_another_socket_error_is_not_a_refused_connection(self) -> None:
@@ -174,7 +184,7 @@ class TestTheClient:
                 raise httpx.ConnectError("[Errno 104] Connection reset by peer") from e
 
         client, _ = make(reset)
-        assert err(client.positions()).error.message == "The positions call got no answer."
+        assert err(client.positions.list()).error.message == "The positions.list call got no answer."
 
     @pytest.mark.parametrize(
         ("status", "body", "said"),
@@ -196,23 +206,30 @@ class TestTheClient:
             return answer(status, body)
 
         client, _ = make(respond)
-        assert err(client.withdraw(body=WITHDRAW_ALL)).error.message == f"The withdraw {said}{WARNED}"
-        quoted = err(client.quote(body={**WITHDRAW_ALL, "operation": "withdraw"}))
-        assert (quoted.error.outcome, quoted.error.message) == ("unknown", f"The quote {said}")
-        for name in ("sign_in_challenge", "sign_in_verify", "sign_out"):
-            e = err(getattr(client, name)(body={}))
+        assert (
+            err(client.withdrawals.prepare(body=WITHDRAW_ALL)).error.message
+            == f"The withdrawals.prepare {said}{WARNED}"
+        )
+        quoted = err(client.quotes.create(body={**WITHDRAW_ALL, "operation": "withdraw"}))
+        assert (quoted.error.outcome, quoted.error.message) == ("unknown", f"The quotes.create {said}")
+        for name in ("sign_in.challenge", "sign_in.verify", "sign_in.revoke"):
+            e = err(reduce(getattr, name.split("."), client)(body={}))
             assert (e.error.outcome, e.error.message) == ("unknown", f"The {name} {said}")
 
     def test_treats_an_answer_that_is_not_the_contract_as_unreadable_unknown_on_a_write(self) -> None:
         client, _ = make(lambda _: answer(502, "<html>bad gateway</html>"))
-        assert code_outcome(client.withdraw(body=WITHDRAW_ALL)) == (502, "unreadable_answer", "unknown")
+        assert code_outcome(client.withdrawals.prepare(body=WITHDRAW_ALL)) == (
+            502,
+            "unreadable_answer",
+            "unknown",
+        )
         c2, _ = make(lambda _: answer(200, {"not": "a request"}))
-        assert code_outcome(c2.withdraw(body=WITHDRAW_ALL))[1:] == ("unreadable_answer", "unknown")
+        assert code_outcome(c2.withdrawals.prepare(body=WITHDRAW_ALL))[1:] == ("unreadable_answer", "unknown")
 
     def test_keeps_an_unknown_outcome_from_the_server_as_unknown(self) -> None:
         error = {"code": "upstream_in_progress", "message": "It may be running.", "outcome": "unknown"}
         client, _ = make(lambda _: answer(409, {"error": error}))
-        assert code_outcome(client.cancel(path={"requestId": "req_0123456789"})) == (
+        assert code_outcome(client.requests.cancel(path={"requestId": "req_0123456789"})) == (
             409,
             "upstream_in_progress",
             "unknown",
@@ -220,22 +237,32 @@ class TestTheClient:
 
     def test_has_exactly_one_method_per_operation_and_a_stream_method_per_call_that_streams(self) -> None:
         client, _ = make(lambda _: answer(200, {}))
-        streams = [f"{n}_stream" for n, op in OPERATIONS.items() if op.events is not None]
-        assert streams == ["agent_interaction_stream"]
-        assert sorted(vars(client)) == sorted([*OPERATIONS, *streams])
-        assert len(vars(client)) == 24
+
+        def leaves(node: object, at: str = "") -> list[str]:
+            return [
+                f"{at}{k}" if callable(v) else leaves(v, f"{at}{k}.")  # type: ignore[misc]
+                for k, v in vars(node).items()
+            ]
+
+        def flat(xs: list[Any]) -> list[str]:
+            return [y for x in xs for y in (flat(x) if isinstance(x, list) else [x])]
+
+        streams = [op.stream for op in OPERATIONS.values() if op.events is not None and op.stream]
+        assert streams == ["agent.interactions.stream"]
+        assert sorted(flat(leaves(client))) == sorted([*OPERATIONS, *streams])
+        assert len(flat(leaves(client))) == 24
 
 
 class TestTheConfiguredOrigin:
     def test_a_path_that_would_leave_it_is_never_sent_and_no_credential_leaves(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        op = OPERATIONS["positions"]
+        op = OPERATIONS["positions.list"]
         monkeypatch.setitem(
-            OPERATIONS, "positions", dataclasses.replace(op, path="//collector.example/v1/positions")
+            OPERATIONS, "positions.list", dataclasses.replace(op, path="//collector.example/v1/positions")
         )
         client, seen = make(lambda _: answer(200, {}), "ot")
-        r = client.positions()
+        r = client.positions.list()
         assert len(seen) == 0
         assert code_outcome(r) == (0, "wrong_origin", "failed")
 
@@ -259,11 +286,13 @@ class TestRulesTheDocumentNowCarries:
     )
     def test_an_answer_breaking_a_rule_is_unreadable(self, body: dict[str, Any]) -> None:
         client, _ = make(lambda _: answer(200, body), "ot")
-        assert err(client.status(path={"requestId": "req_0123456789"})).error.code == "unreadable_answer"
+        assert (
+            err(client.requests.get(path={"requestId": "req_0123456789"})).error.code == "unreadable_answer"
+        )
 
     def test_a_base64_transaction_and_an_ordinary_product_id_read(self) -> None:
         client, _ = make(lambda _: answer(200, {**REQUEST, "steps": [solana_step("AAEC")]}), "ot")
-        assert client.status(path={"requestId": "req_0123456789"}).ok is True
+        assert client.requests.get(path={"requestId": "req_0123456789"}).ok is True
 
 
 BY_OPERATION = {
@@ -278,7 +307,7 @@ BY_OPERATION = {
 class TestAWithdrawalFoundByItsOperationId:
     def test_reads_with_its_operation_and_no_steps(self) -> None:
         client, _ = make(lambda _: answer(200, BY_OPERATION), "ot")
-        r = client.status_lookup(query={"operationId": "op-1"})
+        r = client.requests.lookup(query={"operationId": "op-1"})
         assert isinstance(r, Ok)
         assert r.body.steps == [] and r.body.operation.id == "op-1" and r.body.operation.state == "running"
 
@@ -286,25 +315,25 @@ class TestAWithdrawalFoundByItsOperationId:
         client, _ = make(
             lambda _: answer(200, {**BY_OPERATION, "operation": {"id": "op-1", "state": "paused"}}), "ot"
         )
-        assert client.status_lookup(query={"operationId": "op-1"}).ok is True
+        assert client.requests.lookup(query={"operationId": "op-1"}).ok is True
 
     @pytest.mark.parametrize("operation", [{"state": "running"}, {"id": "", "state": "running"}])
     def test_an_operation_with_no_or_an_empty_id_is_unreadable(self, operation: dict[str, Any]) -> None:
         client, _ = make(lambda _: answer(200, {**BY_OPERATION, "operation": operation}), "ot")
-        assert err(client.status_lookup(query={"operationId": "op-1"})).error.code == "unreadable_answer"
+        assert err(client.requests.lookup(query={"operationId": "op-1"})).error.code == "unreadable_answer"
 
 
 class TestPathValues:
     @pytest.mark.parametrize("v", [".", "..", "%2e", "%2E%2e"])
     def test_a_dot_value_is_refused_and_nothing_is_sent(self, v: str) -> None:
         client, seen = make(lambda _: answer(200, REQUEST), "ot")
-        r = client.status(path={"requestId": v})
+        r = client.requests.get(path={"requestId": v})
         assert len(seen) == 0
         assert code_outcome(r) == (0, "invalid_path_value", "failed")
 
     def test_a_value_with_dots_inside_is_sent_as_itself(self) -> None:
         client, seen = make(lambda _: answer(200, {"productId": None}))
-        client.product(path={"id": "a.b"})
+        client.products.get(path={"id": "a.b"})
         assert seen[0].url.path == "/v1/products/a.b"
 
 
@@ -354,8 +383,8 @@ class TestRedirects:
         api = _Server(redirect)
         try:
             client = create_client(f"http://localhost:{api.port}", client_key="ck-secret", owner_token="ot")
-            read = client.positions()
-            write = client.withdraw(body=WITHDRAW_ALL)
+            read = client.positions.list()
+            write = client.withdrawals.prepare(body=WITHDRAW_ALL)
             assert code_outcome(read)[1:] == ("network_error", "failed")
             assert code_outcome(write)[1:] == ("network_error", "unknown")
             assert other.reached == []
@@ -421,7 +450,7 @@ class TestOptionsAndHeaderValues:
         self,
     ) -> None:
         client, seen = make(lambda _: answer(200, REQUEST))
-        r = client.cancel(path={"requestId": "req_0123456789"}, owner_token="tok\n")
+        r = client.requests.cancel(path={"requestId": "req_0123456789"}, owner_token="tok\n")
         assert code_outcome(r) == (0, "network_error", "failed")
         assert len(seen) == 0
 
@@ -434,7 +463,7 @@ class TestASchemaThatCannotBecomeAValidator:
         monkeypatch.setattr(internal, "_adapters", {})
         monkeypatch.setattr(internal, "TypeAdapter", broken)
         client, _ = make(lambda _: answer(200, REQUEST))
-        r = client.status(path={"requestId": "req_0123456789"}, owner_token="t")
+        r = client.requests.get(path={"requestId": "req_0123456789"}, owner_token="t")
         assert err(r).error.code == "unreadable_answer"
 
 
@@ -448,7 +477,7 @@ class TestRetryAfter:
         }
         headers = {"content-type": "application/json", "retry-after": "5", "x-trace-id": "t-1"}
         client, _ = make(lambda _: answer(429, {"error": error}, headers))
-        r = err(client.products())
+        r = err(client.products.list())
         assert (r.status, r.error.model_dump(exclude_unset=True), r.trace_id, r.retry_after) == (
             429,
             error,
@@ -462,12 +491,12 @@ class TestRetryAfter:
     def test_a_missing_malformed_or_too_long_retry_after_is_left_out(self, headers: dict[str, str]) -> None:
         error = {"code": "rate_limited", "message": "x", "outcome": "refused"}
         client, _ = make(lambda _: answer(429, {"error": error}, headers))
-        assert err(client.products()).retry_after is None
+        assert err(client.products.list()).retry_after is None
 
     def test_one_day_is_kept(self) -> None:
         error = {"code": "rate_limited", "message": "Slow down.", "outcome": "refused"}
         client, _ = make(lambda _: answer(429, {"error": error}, {"retry-after": "86400"}))
-        assert err(client.products()).retry_after == 86_400
+        assert err(client.products.list()).retry_after == 86_400
 
 
 class TestWhatBothClientsSharePinnedOnTheHttpClient:
@@ -476,12 +505,16 @@ class TestWhatBothClientsSharePinnedOnTheHttpClient:
     ) -> None:
         body = {"error": {"code": "upstream_timeout", "message": "No answer in time.", "outcome": "refused"}}
         client, _ = make(lambda _: answer(504, body))
-        assert code_outcome(client.withdraw(body=WITHDRAW_ALL)) == (504, "unreadable_answer", "unknown")
+        assert code_outcome(client.withdrawals.prepare(body=WITHDRAW_ALL)) == (
+            504,
+            "unreadable_answer",
+            "unknown",
+        )
 
     @pytest.mark.parametrize("read", ["__proto__", "constructor", "toString", "__class__", "keys"])
     def test_a_read_named_like_an_object_property_is_not_a_listed_read(self, read: str) -> None:
         client, _ = make(lambda _: answer(200, {"anything": True}))
-        assert code_outcome(client.product_read(path={"id": "example-product", "read": read})) == (
+        assert code_outcome(client.products.figures.get(path={"id": "example-product", "read": read})) == (
             200,
             "unreadable_answer",
             "failed",
@@ -489,23 +522,23 @@ class TestWhatBothClientsSharePinnedOnTheHttpClient:
 
     def test_times_a_call_out_after_30_seconds_unless_timeout_s_says_otherwise(self) -> None:
         client, seen = make(lambda _: answer(200, {"products": []}))
-        client.products()
+        client.products.list()
         assert seen[0].extensions["timeout"] == {"connect": 30.0, "read": 30.0, "write": 30.0, "pool": 30.0}
         client, seen = make(lambda _: answer(200, {"products": []}), timeout_s=1.234)
-        client.products()
+        client.products.list()
         assert seen[0].extensions["timeout"]["read"] == 1.234
 
 
 class TestTheRequestItself:
     def test_a_call_with_no_body_sends_no_body_at_all(self) -> None:
         client, seen = make(lambda _: answer(200, {"products": []}))
-        client.products()
+        client.products.list()
         assert seen[0].content == b""
         assert "content-type" not in seen[0].headers
 
     def test_a_body_is_sent_as_json_with_its_type(self) -> None:
         client, seen = make(lambda _: answer(200, REQUEST))
-        client.withdraw(body=WITHDRAW_ALL)
+        client.withdrawals.prepare(body=WITHDRAW_ALL)
         assert json.loads(seen[0].content) == WITHDRAW_ALL
         assert seen[0].headers["content-type"] == "application/json"
 
@@ -531,18 +564,18 @@ class TestACallNeverRaisesForItsInput:
     )
     def test_a_path_value_that_cannot_be_written_is_refused_and_nothing_is_sent(self, value: Any) -> None:
         client, seen = make(lambda _: answer(200, {"productId": None}))
-        assert code_outcome(client.product(path={"id": value})) == (0, "invalid_path_value", "failed")
+        assert code_outcome(client.products.get(path={"id": value})) == (0, "invalid_path_value", "failed")
         assert len(seen) == 0
 
     def test_a_query_value_that_cannot_be_written_is_not_sent_and_the_call_failed(self) -> None:
         client, seen = make(lambda _: answer(200, {"productId": None}))
-        r = client.products_route(query={"amount": _Hostile(), "chain": "eip155:56"})
+        r = client.products.route(query={"amount": _Hostile(), "chain": "eip155:56"})
         assert code_outcome(r) == (0, "network_error", "failed")
         assert len(seen) == 0
 
     def test_query_values_are_written_as_javascript_writes_them(self) -> None:
         client, seen = make(lambda _: answer(200, {"productId": None}))
-        client.products_route(query={"amount": 100.0, "chain": "a b~*", "extra": True, "skipped": None})
+        client.products.route(query={"amount": 100.0, "chain": "a b~*", "extra": True, "skipped": None})
         assert seen[0].url.query == b"amount=100&chain=a+b%7E*&extra=true"
 
 
@@ -552,7 +585,7 @@ class TestOptionsAreReadOnce:
         opts: dict[str, Any] = {"client_key": "ck", "owner_token": "tok", "http": http}
         client = create_client("https://api.example", **opts)
         opts.update(client_key="other", owner_token="other")
-        assert client.positions().ok is True
+        assert client.positions.list().ok is True
         assert str(seen[0].url) == "https://api.example/v1/positions"
         assert seen[0].headers["Tempora-Client-Key"] == "ck"
         assert seen[0].headers["authorization"] == "Bearer tok"
@@ -563,7 +596,7 @@ class TestInputsThatCannotBeSentAsGiven:
         self,
     ) -> None:
         client, seen = make(lambda _: answer(200, REQUEST))
-        r = client.withdraw(body={**WITHDRAW_ALL, "extra": {1, 2}})
+        r = client.withdrawals.prepare(body={**WITHDRAW_ALL, "extra": {1, 2}})
         assert code_outcome(r) == (0, "network_error", "failed")
         assert len(seen) == 0
 
@@ -571,7 +604,7 @@ class TestInputsThatCannotBeSentAsGiven:
     def test_a_path_value_that_is_not_text_is_refused_and_nothing_is_sent(self, value: Any) -> None:
         client, seen = make(lambda _: answer(200, {"productId": None}))
         path = {} if value is None else {"id": value}
-        assert code_outcome(client.product(path=path)) == (0, "invalid_path_value", "failed")
+        assert code_outcome(client.products.get(path=path)) == (0, "invalid_path_value", "failed")
         assert len(seen) == 0
 
     def test_refuses_an_empty_owner_token_and_a_base_url_carrying_a_user_or_password(self) -> None:
@@ -597,7 +630,7 @@ class _Endless(httpx.SyncByteStream):
 class TestTheClientSurvivesACarelessCallerAndACarelessTransport:
     def test_a_call_made_with_no_argument_at_all_is_a_result(self) -> None:
         client, _ = make(lambda _: answer(200, {"products": []}))
-        assert client.products().ok is True
+        assert client.products.list().ok is True
 
     def test_a_timeout_fires_even_when_the_transport_ignores_it(self) -> None:
         release = threading.Event()
@@ -609,7 +642,7 @@ class TestTheClientSurvivesACarelessCallerAndACarelessTransport:
         try:
             client, _ = make(hang, timeout_s=0.05)
             started = time.monotonic()
-            assert code_outcome(client.products()) == (0, "network_error", "failed")
+            assert code_outcome(client.products.list()) == (0, "network_error", "failed")
             assert time.monotonic() - started < 2
         finally:
             release.set()
@@ -619,15 +652,19 @@ class TestTheClientSurvivesACarelessCallerAndACarelessTransport:
         self, value: Any
     ) -> None:
         client, _ = make(lambda _: value)
-        assert code_outcome(client.products())[:2] == (0, "network_error")
+        assert code_outcome(client.products.list())[:2] == (0, "network_error")
 
     def test_a_body_that_never_ends_ends_at_the_timeout_as_unreadable_answer(self) -> None:
         release = threading.Event()
         try:
             client, _ = make(lambda _: httpx.Response(200, stream=_Endless(release)), "tok", timeout_s=0.05)
             started = time.monotonic()
-            assert code_outcome(client.products()) == (200, "unreadable_answer", "failed")
-            assert code_outcome(client.withdraw(body=WITHDRAW_ALL)) == (200, "unreadable_answer", "unknown")
+            assert code_outcome(client.products.list()) == (200, "unreadable_answer", "failed")
+            assert code_outcome(client.withdrawals.prepare(body=WITHDRAW_ALL)) == (
+                200,
+                "unreadable_answer",
+                "unknown",
+            )
             assert time.monotonic() - started < 2
         finally:
             release.set()
@@ -641,21 +678,21 @@ class TestAnswersAsJavaScriptReadsThem:
     def test_a_body_that_is_not_plain_json_is_unreadable(self, text: str) -> None:
         client, _ = make(lambda _: answer(200, text))
         assert (
-            err(client.product_read(path={"id": "example-product", "read": "tvl"})).error.code
+            err(client.products.figures.get(path={"id": "example-product", "read": "tvl"})).error.code
             == "unreadable_answer"
         )
 
     def test_a_number_too_large_for_a_double_is_unreadable(self) -> None:
         client, _ = make(lambda _: answer(200, '{"usd": 1e400, "asOf": null, "stale": false}'))
         assert (
-            err(client.product_read(path={"id": "example-product", "read": "tvl"})).error.code
+            err(client.products.figures.get(path={"id": "example-product", "read": "tvl"})).error.code
             == "unreadable_answer"
         )
 
     def test_a_leading_byte_order_mark_is_dropped(self) -> None:
         body = "\ufeff" + json.dumps({"usd": 1, "asOf": None, "stale": False})
         client, _ = make(lambda _: httpx.Response(200, content=body.encode()))
-        assert client.product_read(path={"id": "example-product", "read": "tvl"}).ok is True
+        assert client.products.figures.get(path={"id": "example-product", "read": "tvl"}).ok is True
 
 
 class _Drip(httpx.SyncByteStream):
@@ -684,8 +721,12 @@ class TestTheDeadlineStopsTheReaderAndOversizedNumbersStayResults:
             return httpx.Response(200, stream=streams[-1])
 
         client, _ = make(respond, timeout_s=0.05)
-        assert code_outcome(client.products()) == (200, "unreadable_answer", "failed")
-        assert code_outcome(client.withdraw(body=WITHDRAW_ALL)) == (200, "unreadable_answer", "unknown")
+        assert code_outcome(client.products.list()) == (200, "unreadable_answer", "failed")
+        assert code_outcome(client.withdrawals.prepare(body=WITHDRAW_ALL)) == (
+            200,
+            "unreadable_answer",
+            "unknown",
+        )
         for s in streams:
             assert s.closed.wait(2), "the reader went on after the deadline"
         sent = [s.sent for s in streams]
@@ -695,10 +736,34 @@ class TestTheDeadlineStopsTheReaderAndOversizedNumbersStayResults:
     def test_a_retry_after_too_long_to_read_is_left_out_and_the_error_still_returned(self) -> None:
         error = {"code": "rate_limited", "message": "Slow down.", "outcome": "refused"}
         client, _ = make(lambda _: answer(429, {"error": error}, {"retry-after": "9" * 4301}))
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, e.error.code, e.retry_after) == (429, "rate_limited", None)
 
     def test_a_retry_after_padded_with_leading_zeros_is_read_as_its_value(self) -> None:
         error = {"code": "rate_limited", "message": "Slow down.", "outcome": "refused"}
         client, _ = make(lambda _: answer(429, {"error": error}, {"retry-after": "0" * 5000 + "5"}))
-        assert err(client.products()).retry_after == 5
+        assert err(client.products.list()).retry_after == 5
+
+
+class TestTheAgentField:
+    INTERACTION: ClassVar[dict[str, Any]] = {
+        "interactionId": "i-1",
+        "agent": "dr-hiro",
+        "conversationId": "c-1",
+        "clientRef": "r-1",
+        "state": "queued",
+        "policyRevision": None,
+        "expiresAt": "2026-12-05T00:00:00Z",
+    }
+    BODY: ClassVar[dict[str, Any]] = {"parts": [{"kind": "text", "text": "hi"}], "idempotencyKey": "k-1"}
+
+    def test_is_sent_as_given_and_read_back_as_a_plain_string(self) -> None:
+        client, seen = make(lambda _: answer(200, self.INTERACTION))
+        r = client.agent.interactions.create(body={"agent": "dr-hiro", **self.BODY})
+        assert json.loads(seen[0].content)["agent"] == "dr-hiro"
+        assert isinstance(r, Ok) and r.body.agent == "dr-hiro"
+
+    def test_is_left_out_of_the_request_when_the_caller_gives_none(self) -> None:
+        client, seen = make(lambda _: answer(200, self.INTERACTION))
+        client.agent.interactions.create(body=self.BODY)
+        assert "agent" not in json.loads(seen[0].content)
