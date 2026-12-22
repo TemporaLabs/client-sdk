@@ -65,13 +65,13 @@ describe('agent_interaction_stream', () => {
     const client = createClient({ baseUrl: 'https://api.example.com', fetch: hangs })
     const items: unknown[] = []
     for await (const item of client.agent.interactions.stream({ body: BODY }, { signal: AbortSignal.timeout(5) })) items.push(item)
-    expect(items).toMatchObject([{ ok: false, status: 0, error: { code: 'network_error', message: `The agent_interaction call got no answer.${WARNED}` } }])
+    expect(items).toMatchObject([{ ok: false, status: 0, error: { code: 'network_error', message: `The agent.interactions.create call got no answer.${WARNED}` } }])
   })
 
   it.each([
-    [502, 'text/html', '<html>bad gateway</html>', 'The agent_interaction error answer was not readable.'],
-    [200, 'application/json', '{}', 'The agent_interaction answer was not an event stream.'],
-    [200, 'text/event-stream', 'event: accepted\ndata: {}\n\n', 'A agent_interaction accepted event did not match its schema.'],
+    [502, 'text/html', '<html>bad gateway</html>', 'The agent.interactions.create error answer was not readable.'],
+    [200, 'application/json', '{}', 'The agent.interactions.create answer was not an event stream.'],
+    [200, 'text/event-stream', 'event: accepted\ndata: {}\n\n', 'A agent.interactions.create accepted event did not match its schema.'],
   ])('a write left unknown says it may have gone through (%i %s)', async (status, contentType, body, said) => {
     const client = createClient({ baseUrl: 'https://api.example.com', fetch: stub([{ status, contentType, body }]).fetch })
     const items = await collect(client.agent.interactions.stream({ body: BODY }))

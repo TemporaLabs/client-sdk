@@ -1715,7 +1715,7 @@
   }
  },
  "operations": {
-  "account": {
+  "accounts.get": {
    "accept": [
      {"product":"example-product","owner":"0x1111111111111111111111111111111111111111","standing":{"state":"unregistered","code":"x","reason":"x"},"gates":[{"id":"allowlist","status":"pass","code":"x","reason":"x","satisfy":{"kind":"handoff","url":"https://example.com/x"}}],"account":{"enrolled":true,"smartAccount":"0x1111111111111111111111111111111111111111","wallet":{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","decimals":0,"block":"1000","balance":"1000","allowance":"1000","asOf":"2026-11-09T00:00:00Z"}},"alerts":[{"code":"x","message":"x"}]},
      {"product":"example-product","owner":"0x1111111111111111111111111111111111111111","standing":{"state":"unregistered","code":"x","reason":"x"},"gates":[],"account":{"enrolled":true},"alerts":[]}
@@ -1731,7 +1731,7 @@
      null
    ]
   },
-  "account_performance": {
+  "accounts.performance.get": {
    "accept": [
      {"method":"x","asOf":"2026-11-09T00:00:00Z","days":[{"date":"2026-11-09","valueUsd":1,"cashFlowUsd":1,"returnPct":1,"live":true}]},
      {"method":"x","asOf":"2026-11-09T00:00:00Z","days":[]},
@@ -1747,7 +1747,7 @@
      []
    ]
   },
-  "deposit": {
+  "deposits.prepare": {
    "accept": [
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product"},"expiresAt":"2026-11-09T00:00:00Z","steps":[],"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
@@ -1777,7 +1777,7 @@
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"send","stepId":"s1"}}
    ]
   },
-  "positions": {
+  "positions.list": {
    "accept": [
      {"positions":[{"product":"example-product","kind":"portfolio","stage":"not_enrolled","smartAccount":"0x1111111111111111111111111111111111111111","value":{"usd":1,"state":"read","asOf":"2026-11-09T00:00:00Z"},"balances":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","decimals":0}],"idleUsd":1,"basis":{"usd":1,"state":"read","asOf":"2026-11-09T00:00:00Z"},"pnlUsd":1,"driftPct":1,"driftTicker":"x","heldCount":1,"assetCount":1,"holdings":[{"ticker":"x","symbol":"x","address":"0x1111111111111111111111111111111111111111","balance":1,"valueUsd":1,"weightPct":1,"targetPct":1,"gapPp":1}],"targetsFrom":{"source":"x","version":1,"matchesRecord":true},"allocation":{"state":"awaiting_first_rebalance"},"subscribedAt":"2026-11-09T00:00:00Z","lastRebalanceAt":"2026-11-09T00:00:00Z","nextRebalanceAt":"2026-11-09T00:00:00Z","shares":{"raw":"1000","decimals":0},"withdrawable":{"block":"1000","basis":"floor","withdrawable":{"state":"all","assets":"1000","within":"1000","reason":"x"}}}]},
      {"positions":[]},
@@ -1793,7 +1793,7 @@
      null
    ]
   },
-  "products": {
+  "products.list": {
    "accept": [
      {"products":[{"id":"example-product","kind":"portfolio","name":"x","status":"live","featured":true,"thesis":"x","risk":"conservative","previousIds":["example-product"],"chains":["eip155:8453"],"tokens":["USDC"],"defaults":{"chain":"eip155:8453","token":"USDC"},"depositAssets":[{"symbol":"USDC","chain":"eip155:8453","address":"0x1111111111111111111111111111111111111111","decimals":0,"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666"}],"minimum":{"firstDepositUsd":"100.25","topUpUsd":"100.25"},"gates":["allowlist"],"steps":{"deposit":["x"],"withdraw":["x"]},"amountForms":{"deposit":["assets"],"withdraw":["assets"]},"rebalance":{"cadence":"x"},"terms":{"swapFeePct":1,"platformFeeConfirmed":true,"text":"x"},"limits":{},"sizing":{},"members":[{"ticker":"x","company":"x","weightPpm":0,"industry":"x","weightPct":1,"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","split":{}}],"sectorWeights":{},"methodology":{"version":"x","month":"x"},"stats":{"netApy30d":1,"tvlUsd":1,"subscribers":1,"inception":"x"},"vault":{"standard":"erc4626","shareSymbol":"x","chain":"eip155:8453","vaultAddress":"0x1111111111111111111111111111111111111111","assetAddress":"0x1111111111111111111111111111111111111111","assetDecimals":0,"shareDecimals":0},"vaultFees":{"performance":"0.5","management":"0.5","asOf":"2026-11-09T00:00:00Z","block":"1000"},"vaultTerms":{"text":"a plain line","version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"vaultLinks":{"explorer":"https://example.com/x","venue":"https://example.com/x"},"warnings":["x"],"recordVersion":0}]},
      {"products":[]},
@@ -1809,7 +1809,7 @@
      null
    ]
   },
-  "products_route": {
+  "products.route": {
    "accept": [
      {"productId":"example-product","reason":"x"},
      {"productId":"example-product"},
@@ -1825,7 +1825,7 @@
      null
    ]
   },
-  "product": {
+  "products.get": {
    "accept": [
      {"id":"example-product","kind":"portfolio","name":"x","status":"live","featured":true,"thesis":"x","risk":"conservative","previousIds":["example-product"],"chains":["eip155:8453"],"tokens":["USDC"],"defaults":{"chain":"eip155:8453","token":"USDC"},"depositAssets":[{"symbol":"USDC","chain":"eip155:8453","address":"0x1111111111111111111111111111111111111111","decimals":0,"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666"}],"minimum":{"firstDepositUsd":"100.25","topUpUsd":"100.25"},"gates":["allowlist"],"steps":{"deposit":["x"],"withdraw":["x"]},"amountForms":{"deposit":["assets"],"withdraw":["assets"]},"rebalance":{"cadence":"x"},"terms":{"swapFeePct":1,"platformFeeConfirmed":true,"text":"x"},"limits":{},"sizing":{},"members":[{"ticker":"x","company":"x","weightPpm":0,"industry":"x","weightPct":1,"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","split":{}}],"sectorWeights":{},"methodology":{"version":"x","month":"x"},"stats":{"netApy30d":1,"tvlUsd":1,"subscribers":1,"inception":"x"},"vault":{"standard":"erc4626","shareSymbol":"x","chain":"eip155:8453","vaultAddress":"0x1111111111111111111111111111111111111111","assetAddress":"0x1111111111111111111111111111111111111111","assetDecimals":0,"shareDecimals":0},"vaultFees":{"performance":"0.5","management":"0.5","asOf":"2026-11-09T00:00:00Z","block":"1000"},"vaultTerms":{"text":"a plain line","version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"vaultLinks":{"explorer":"https://example.com/x","venue":"https://example.com/x"},"warnings":["x"],"recordVersion":0},
      {"id":"example-product","kind":"portfolio","name":"x","status":"live","featured":true,"thesis":"x","risk":"conservative","previousIds":[],"chains":[],"tokens":[],"defaults":{"chain":"eip155:8453","token":"USDC"},"minimum":{"firstDepositUsd":"100.25"},"gates":[],"steps":{"deposit":[],"withdraw":[]},"amountForms":{"deposit":[],"withdraw":[]},"rebalance":{"cadence":"x"},"terms":{"swapFeePct":1,"platformFeeConfirmed":true},"limits":{},"sizing":{},"members":[],"sectorWeights":{},"methodology":{"version":"x","month":"x"},"stats":{"netApy30d":1,"tvlUsd":1,"subscribers":1,"inception":"x"},"warnings":[],"recordVersion":0}
@@ -1841,7 +1841,7 @@
      null
    ]
   },
-  "product_read": {
+  "products.figures.get": {
    "accept": [
      {"usd":1,"asOf":"2026-11-09T00:00:00Z","stale":true},
      {"open":true,"session":"x","allHoldings":true,"nextOpen":"2026-11-09T00:00:00Z"},
@@ -1949,7 +1949,7 @@
     }
    }
   },
-  "quote": {
+  "quotes.create": {
    "accept": [
      {"product":"example-product","action":"withdraw","chain":"eip155:8453","block":"1000","asOf":"2026-11-09T00:00:00Z","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","withdraw":{"position":{"shares":{"raw":"1000","decimals":0},"assets":{"raw":"1000","decimals":0}},"withdrawable":{"state":"all","assets":"1000","within":"1000","reason":"x"}},"deposit":{"amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"expectedShares":{"raw":"1000","decimals":0},"sharePrice":{"shares":{"raw":"1000","decimals":0},"assets":"1000"},"check":{"state":"open","reason":"x"},"approval":{"needed":true,"amount":"1000"}}},
      {"product":"example-product","action":"withdraw","chain":"eip155:8453","block":"1000","asOf":"2026-11-09T00:00:00Z","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666"},
@@ -1971,7 +1971,7 @@
      {"product":"example-product","action":"withdraw","chain":"eip155:8453","block":"1000","asOf":"2026-11-09T00:00:00Z","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","withdraw":{"position":{"shares":{"raw":"1000","decimals":0},"assets":{"raw":"1000","decimals":0}},"withdrawable":{"state":"all","assets":"1000","within":"1000","reason":"x"}},"deposit":{"amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"expectedShares":{"raw":"1000","decimals":0},"sharePrice":{"shares":{"raw":"1000","decimals":0},"assets":"1000"},"check":{"state":"open","reason":"x"},"approval":{"needed":true,"amount":"01"}}}
    ]
   },
-  "status_lookup": {
+  "requests.lookup": {
    "accept": [
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product"},"expiresAt":"2026-11-09T00:00:00Z","steps":[],"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
@@ -2001,7 +2001,7 @@
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"send","stepId":"s1"}}
    ]
   },
-  "status": {
+  "requests.get": {
    "accept": [
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product"},"expiresAt":"2026-11-09T00:00:00Z","steps":[],"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
@@ -2031,7 +2031,7 @@
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"send","stepId":"s1"}}
    ]
   },
-  "cancel": {
+  "requests.cancel": {
    "accept": [
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product"},"expiresAt":"2026-11-09T00:00:00Z","steps":[],"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
@@ -2061,7 +2061,7 @@
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"send","stepId":"s1"}}
    ]
   },
-  "submit": {
+  "requests.steps.submit": {
    "accept": [
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product"},"expiresAt":"2026-11-09T00:00:00Z","steps":[],"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
@@ -2091,7 +2091,7 @@
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"send","stepId":"s1"}}
    ]
   },
-  "sign_in_challenge": {
+  "signIn.challenge": {
    "accept": [
      {"message":"x","nonce":"x","expiresAt":"2026-11-09T00:00:00Z"}
    ],
@@ -2107,7 +2107,7 @@
      null
    ]
   },
-  "sign_out": {
+  "signIn.revoke": {
    "accept": [
      {"revoked":true},
      {"revoked":true,"addedLater":{"any":"value"}}
@@ -2123,7 +2123,7 @@
      null
    ]
   },
-  "sign_in_verify": {
+  "signIn.verify": {
    "accept": [
      {"token":"x","tokenType":"Bearer","expiresAt":"2026-11-09T00:00:00Z"}
    ],
@@ -2139,7 +2139,7 @@
      null
    ]
   },
-  "withdraw": {
+  "withdrawals.prepare": {
    "accept": [
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product"},"expiresAt":"2026-11-09T00:00:00Z","steps":[],"next":{"kind":"wait","retryAfterMs":1000,"until":"2026-11-09T00:00:00Z"}},
@@ -2169,7 +2169,7 @@
      {"requestId":"req_0123456789","action":"deposit","state":"requires_action","chose":{"product":"example-product","chain":"eip155:8453","token":"USDC","amount":{"kind":"assets","assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000"},"vaultTerms":{"version":"x","sha256":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"quote":{"raw":"1000","source":"x","at":"2026-11-09T00:00:00Z"},"expiresAt":"2026-11-09T00:00:00Z","steps":[{"stepId":"s1","chainId":"eip155:8453","state":"waiting","after":"s1","checks":[{"what":"x","equals":"x","note":"x"}],"handoff":"https://example.com/x","kind":"sign_message","purpose":"x","payload":{"generation":1,"expiresAt":"2026-11-09T00:00:00Z","bytes":"0xabcd"}}],"warning":"x","split":{"fromIdleUsd":1,"fromSaleUsd":1,"remainingInvestedUsd":1},"leftBehind":[{"assetId":"eip155:8453/erc20:0x6666666666666666666666666666666666666666","raw":"1000","valueUsd":1,"reason":"x"}],"smartAccount":"0x1111111111111111111111111111111111111111","operation":{"id":"x","state":"running"},"next":{"kind":"send","stepId":"s1"}}
    ]
   },
-  "catalog": {
+  "catalog.get": {
    "accept": [
       {"as_of":"2026-12-09","venues":[{"venue":"x","chain":"base","coverage":"full","observed_on":"2026-12-09","observed_on_kind":"fetched","baseline_risk_ppm":50000,"baseline_risk_method":"x"},{"venue":"x","chain":"ethereum","coverage":"missing","observed_on":null,"reason":"x"}],"components":[{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":512,"risk_ppm":42000,"risk_source":"measured","redemption_days":0,"observed_on":"2026-12-09","observed_on_kind":"fetched"},{"chain":"base","asset":"x","symbol":"x","name":"x","kind":"vault","provider":"x","issuer":"x","underlying":"USDC","apy_bps":null,"risk_ppm":null,"risk_source":null,"redemption_days":null,"observed_on":"2026-12-09","observed_on_kind":"provider","apy_reason":"absent"}]},
       {"as_of":null,"venues":[],"components":[]},
@@ -2184,7 +2184,7 @@
       null
    ]
   },
-  "chains": {
+  "chains.list": {
    "accept": [
      {"chains":[{"chainId":"eip155:8453","slug":"base","name":"Base","explorer":"https://basescan.org"}]},
      {"chains":[]},
@@ -2197,7 +2197,7 @@
      null
    ]
   },
-  "agent_interaction": {
+  "agent.interactions.create": {
    "accept": [
      {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
      {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
@@ -2210,7 +2210,7 @@
      {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false}
    ]
   },
-  "agent_interaction_cancel": {
+  "agent.interactions.cancel": {
    "accept": [
      {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
      {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
@@ -2223,7 +2223,7 @@
      {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false}
    ]
   },
-  "agent_interaction_status": {
+  "agent.interactions.get": {
    "accept": [
      {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z"},
      {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"succeeded","policyRevision":"p-1","expiresAt":"2026-12-05T00:00:00Z","files":[{"name":"a.pdf","mimeType":"application/pdf","sizeBytes":3,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"result":{"text":{"value":"x","verified":false},"data":{}}},
@@ -2236,7 +2236,7 @@
      {"interactionId":"i-1","conversationId":"c-1","clientRef":"ref-1","state":"queued","policyRevision":null,"expiresAt":"2026-12-05T00:00:00Z","cancelRequested":false}
    ]
   },
-  "agent_skills": {
+  "agent.skills.list": {
    "accept": [
      {"skills":[]},
      {"skills":[{"id":"allocation","description":"x"}]}

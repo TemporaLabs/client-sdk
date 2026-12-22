@@ -154,7 +154,7 @@ export const local = (method: string, code: 'network_error' | 'unreadable_answer
 /** Said after a message that would otherwise read as if a write never happened. */
 export const MAY_HAVE_GONE_THROUGH = ' It may have gone through: check before you send it again.'
 /** Calls sent as a POST that move nothing, so there is nothing to check before sending one again. */
-const MOVES_NOTHING = ['quote', 'sign_in_challenge', 'sign_in_verify', 'sign_out']
+const MOVES_NOTHING = ['quotes.create', 'signIn.challenge', 'signIn.verify', 'signIn.revoke']
 /** `local`, saying so when a write is left `unknown`. */
 export const lost = (method: string, name: string, code: 'network_error' | 'unreadable_answer', message: string): ApiError =>
   local(method, code, method === 'POST' && !MOVES_NOTHING.includes(name) ? message + MAY_HAVE_GONE_THROUGH : message)

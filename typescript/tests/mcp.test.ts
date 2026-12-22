@@ -6,8 +6,16 @@ import { CLIENT_VERSION } from '../src/version'
 import pkg from '../package.json'
 
 type Json = Record<string, any>
+type Call = (input?: unknown, options?: unknown) => Promise<Json>
+type McpTestClient = {
+  products: { list: Call; figures: { get: Call } }
+  positions: { list: Call }
+  withdrawals: { prepare: Call }
+  requests: { get: Call; lookup: Call }
+  listTools: Call
+}
 const tool = (name: string, exposure: 'public' | 'owner'): Tool => ({ name, description: `Read ${name}.`, exposure, inputSchema: { type: 'object' } })
-const TOOLSET = [tool('products', 'public'), tool('product_read', 'public'), tool('positions', 'owner'), tool('withdraw', 'owner'), tool('status', 'owner')]
+const TOOLSET = [tool('products_list', 'public'), tool('products_figures_get', 'public'), tool('positions_list', 'owner'), tool('withdrawals_prepare', 'owner'), tool('requests_get', 'owner')]
 const URL_ = 'https://mcp.example.com/mcp'
 
 type Seen = { url: string; init: RequestInit; body: Json; headers: Record<string, string> }
@@ -24,7 +32,7 @@ const make = (respond: (s: Seen) => Response | Promise<Response>, opts: { client
       }) as unknown as typeof fetch,
     },
     TOOLSET,
-  ) as Record<'products' | 'product_read' | 'positions' | 'withdraw' | 'status' | 'status_lookup' | 'listTools', (input?: unknown, options?: unknown) => Promise<Json>>
+  ) as unknown as McpTestClient
   return { client, seen }
 }
 const rpcResult = (result: unknown, status = 200) => new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result }), { status, headers: { 'content-type': 'application/json' } })
@@ -43,12 +51,12 @@ describe('createMcpClient', () => {
     expect(s.headers).toMatchObject({
       'mcp-protocol-version': '2026-07-28',
       'mcp-method': 'tools/call',
-      'mcp-name': 'products',
+      'mcp-name': 'products_list',
       accept: 'application/json, text/event-stream',
       'content-type': 'application/json',
       'tempora-client-key': 'tck_x',
     })
-    expect(s.body).toMatchObject({ jsonrpc: '2.0', method: 'tools/call', params: { name: 'products', arguments: {}, _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } })
+    expect(s.body).toMatchObject({ jsonrpc: '2.0', method: 'tools/call', params: { name: 'products_list', arguments: {}, _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } })
   })
 
   it('flattens path and query arguments and puts the body under body', async () => {
@@ -100,10 +108,10 @@ describe('createMcpClient', () => {
     const body = { body: { product: 'p', amount: { kind: 'all' } } } as never
     const said = ' It may have gone through: check before you send it again.'
     const unreadable = make(() => new Response('<html>', { status: 502, headers: { 'content-type': 'text/html' } }), { ownerToken: 'o' }).client
-    expect(await unreadable.withdraw(body)).toMatchObject({ error: { outcome: 'unknown', message: `The withdraw answer was not readable.${said}` } })
-    expect(await unreadable.products({})).toMatchObject({ error: { outcome: 'failed', message: 'The products answer was not readable.' } })
+    expect(await unreadable.withdrawals.prepare(body)).toMatchObject({ error: { outcome: 'unknown', message: `The withdrawals.prepare answer was not readable.${said}` } })
+    expect(await unreadable.products.list({})).toMatchObject({ error: { outcome: 'failed', message: 'The products.list answer was not readable.' } })
     const lost = make(() => Promise.reject(new TypeError('fetch failed')), { ownerToken: 'o' }).client
-    expect(await lost.withdraw(body)).toMatchObject({ error: { outcome: 'unknown', message: `The withdraw call got no answer.${said}` } })
+    expect(await lost.withdrawals.prepare(body)).toMatchObject({ error: { outcome: 'unknown', message: `The withdrawals.prepare call got no answer.${said}` } })
     expect(await lost.listTools()).toMatchObject({ error: { message: 'The tool list call got no answer.' } })
   })
 
@@ -139,7 +147,7 @@ describe('createMcpClient', () => {
   })
 
   it('listTools is never ok on a non-2xx answer, even one carrying a valid list', async () => {
-    const list = { jsonrpc: '2.0', id: 1, result: { tools: [{ name: 'products', description: 'd', exposure: 'public', inputSchema: {} }] } }
+    const list = { jsonrpc: '2.0', id: 1, result: { tools: [{ name: 'products_list', description: 'd', exposure: 'public', inputSchema: {} }] } }
     const { client } = make(() => new Response(JSON.stringify(list), { status: 500, headers: { 'content-type': 'application/json' } }))
     expect(await client.listTools()).toMatchObject({ ok: false, status: 500, error: { code: 'unreadable_answer' } })
   })
@@ -171,7 +179,7 @@ describe('createMcpClient', () => {
     const { client } = make(() => {
       throw new TypeError('fetch failed')
     })
-    expect(await client.products.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed', message: 'The products call got no answer.' } })
+    expect(await client.products.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed', message: 'The products.list call got no answer.' } })
     expect(await client.withdrawals.prepare({ body: { product: 'p', amount: { kind: 'all' } } } as never)).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'unknown' } })
   })
 
@@ -180,17 +188,17 @@ describe('createMcpClient', () => {
       throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' }) })
     }
     const { client: r } = make(refusedFetch)
-    expect(await r.products({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed', message: 'The products call could not connect: the connection was refused.' } })
-    expect(await r.withdraw({ body: { product: 'p', amount: { kind: 'all' } } } as never)).toMatchObject({ error: { code: 'network_error', outcome: 'unknown', message: 'The withdraw call could not connect: the connection was refused.' } })
+    expect(await r.products.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed', message: 'The products.list call could not connect: the connection was refused.' } })
+    expect(await r.withdrawals.prepare({ body: { product: 'p', amount: { kind: 'all' } } } as never)).toMatchObject({ error: { code: 'network_error', outcome: 'unknown', message: 'The withdrawals.prepare call could not connect: the connection was refused.' } })
     expect(await r.listTools()).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', message: 'The tool list call could not connect: the connection was refused.' } })
     const { client: both } = make(() => {
       throw new TypeError('fetch failed', { cause: new AggregateError([Object.assign(new Error('v6'), { code: 'ECONNREFUSED' }), Object.assign(new Error('v4'), { code: 'ECONNREFUSED' })]) })
     })
-    expect(await both.products({})).toMatchObject({ error: { message: 'The products call could not connect: the connection was refused.' } })
+    expect(await both.products.list({})).toMatchObject({ error: { message: 'The products.list call could not connect: the connection was refused.' } })
     const { client: t } = make(() => {
       throw new DOMException('The operation timed out.', 'TimeoutError')
     })
-    expect(await t.products({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed', message: 'The products call got no answer before the timeout.' } })
+    expect(await t.products.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed', message: 'The products.list call got no answer before the timeout.' } })
     expect(await t.listTools()).toMatchObject({ error: { message: 'The tool list call got no answer before the timeout.' } })
   })
 
@@ -211,7 +219,7 @@ describe('createMcpClient', () => {
     const { client } = make(() => {
       throw new TypeError('fetch failed', { cause })
     })
-    expect(await client.products.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', message: 'The products call got no answer.' } })
+    expect(await client.products.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', message: 'The products.list call got no answer.' } })
   })
 
   it('a JSON-RPC error with no API error keeps the trace id, and the wait only on an error status', async () => {
@@ -232,11 +240,11 @@ describe('createMcpClient', () => {
     const hangs = (async (_: unknown, init: RequestInit) => new Promise<Response>((_ok, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason)))) as unknown as typeof fetch
     const client = createMcpClient({ url: 'https://mcp.example.com/mcp', fetch: hangs })
     const mine = await client.products.list({}, { signal: AbortSignal.timeout(5) })
-    expect(mine).toMatchObject({ ok: false, error: { code: 'network_error', message: 'The products call got no answer.' } })
+    expect(mine).toMatchObject({ ok: false, error: { code: 'network_error', message: 'The products.list call got no answer.' } })
     const listed = await client.listTools({ signal: AbortSignal.timeout(5) })
     expect(listed).toMatchObject({ error: { message: 'The tool list call got no answer.' } })
     const theirs = createMcpClient({ url: 'https://mcp.example.com/mcp', fetch: hangs, timeoutMs: 5 })
-    expect(await theirs.products({}, { signal: AbortSignal.timeout(60_000) })).toMatchObject({ error: { message: 'The products call got no answer before the timeout.' } })
+    expect(await theirs.products.list({}, { signal: AbortSignal.timeout(60_000) })).toMatchObject({ error: { message: 'The products.list call got no answer before the timeout.' } })
   })
 
   it('an unreadable 2xx answer keeps its trace id but never a wait', async () => {
@@ -247,13 +255,13 @@ describe('createMcpClient', () => {
   it('status_lookup calls the status tool with the lookup field as its argument', async () => {
     const { client, seen } = make(() => toolText({}, true))
     await client.requests.lookup({ query: { nonce: '0x01' } } as never)
-    expect(seen[0]!.headers['mcp-name']).toBe('status')
+    expect(seen[0]!.headers['mcp-name']).toBe('requests_get')
     expect(seen[0]!.body.params.arguments).toEqual({ nonce: '0x01' })
   })
 
   it('offers only the published tools', () => {
     const { client } = make(() => toolText(PRODUCTS))
-    expect(Object.keys(client).sort()).toEqual(['listTools', 'positions', 'product_read', 'products', 'status', 'status_lookup', 'withdraw'])
+    expect(Object.keys(client).sort()).toEqual(['listTools', 'positions', 'products', 'requests', 'withdrawals'])
   })
 
   it('refuses a bad url or a header-unsafe credential when it is made', () => {
@@ -270,7 +278,7 @@ describe('createMcpClient', () => {
     expect(TOOLS.length).toBeGreaterThan(0)
     expect(RELEASED).toEqual({ version: API_VERSION, tools: TOOLS })
     // status also has its lookup form, status_lookup, as on the HTTP client: the same tool, called by a handle.
-    expect(Object.keys(createMcpClient({ url: URL_ })).sort()).toEqual(['listTools', 'status_lookup', ...TOOLS.map((t) => t.name)].sort())
+    expect(Object.keys(createMcpClient({ url: URL_ })).sort()).toEqual(['listTools', 'requests'].concat(TOOLS.map((t) => t.name.split('_')[0]!)).filter((v, i, a) => a.indexOf(v) === i).sort())
   })
 
   it.each([
@@ -288,12 +296,12 @@ describe('toolBreaks, for pinning a released list', () => {
   const doc = (tools: Json[]): ToolDoc => ({ version: '0', tools: tools as unknown as ToolDoc['tools'] })
   const was = doc([{ name: 'product', exposure: 'public', inputSchema: { properties: { id: {} }, required: ['id'] }, outputSchema: {}, annotations: { readOnlyHint: true, destructiveHint: true } }])
   it('passes an unchanged list with many alternatives, which are not nesting', () => {
-    const many = doc([{ name: 'quote', exposure: 'owner', inputSchema: { properties: { amount: { oneOf: Array.from({ length: 70 }, (_, i) => ({ const: i })) } } } }])
+    const many = doc([{ name: 'quotes_create', exposure: 'owner', inputSchema: { properties: { amount: { oneOf: Array.from({ length: 70 }, (_, i) => ({ const: i })) } } } }])
     expect(toolBreaks(many, many)).toEqual([])
   })
   it('passes an unchanged list and one that only grew', () => {
     expect(toolBreaks(was, was)).toEqual([])
-    expect(toolBreaks(was, doc([...was.tools, { name: 'positions', exposure: 'owner', inputSchema: {} }]))).toEqual([])
+    expect(toolBreaks(was, doc([...was.tools, { name: 'positions_list', exposure: 'owner', inputSchema: {} }]))).toEqual([])
   })
   it.each([
     ['a removed tool', doc([]), /product: removed/],
@@ -330,7 +338,7 @@ describe('what both clients share, pinned on the MCP client', () => {
     await make(() => toolText(PRODUCTS)).client.products.list({})
     expect(timeout).toHaveBeenLastCalledWith(30_000)
     const fetch = (async () => toolText(PRODUCTS)) as unknown as typeof globalThis.fetch
-    await (mcpClientFor({ url: URL_, timeoutMs: 1_234, fetch }, TOOLSET) as Record<string, (i: unknown) => Promise<unknown>>).products!({})
+    await (mcpClientFor({ url: URL_, timeoutMs: 1_234, fetch }, TOOLSET) as unknown as McpTestClient).products.list({})
     expect(timeout).toHaveBeenLastCalledWith(1_234)
   })
 
@@ -350,7 +358,7 @@ describe('what both clients share, pinned on the MCP client', () => {
 describe('toolBreaks looks inside object inputs', () => {
   const doc = (tools: Json[]): ToolDoc => ({ version: '0', tools: tools as unknown as ToolDoc['tools'] })
   const amount = { oneOf: [{ type: 'object', properties: { kind: { const: 'assets' }, raw: { type: 'string' } }, required: ['kind', 'raw'] }] }
-  const tool = (body: Json, required: string[] = ['body']) => doc([{ name: 'deposit', exposure: 'owner', inputSchema: { type: 'object', properties: { body }, required } }])
+  const tool = (body: Json, required: string[] = ['body']) => doc([{ name: 'deposits_prepare', exposure: 'owner', inputSchema: { type: 'object', properties: { body }, required } }])
   const body = (props: Json, required: string[]) => ({ type: 'object', properties: props, required })
   const was = tool(body({ product: { type: 'string' }, amount, memo: { type: 'string' } }, ['product', 'amount']))
   it('passes the same list, and a body that only gained an optional field or an alternative', () => {
@@ -360,10 +368,10 @@ describe('toolBreaks looks inside object inputs', () => {
     expect(toolBreaks(was, tool(body({ product: { type: 'string' }, amount: wider, memo: { type: 'string' } }, ['product', 'amount'])))).toEqual([])
   })
   it.each([
-    ['a field removed from body', tool(body({ product: { type: 'string' }, memo: { type: 'string' } }, ['product'])), /deposit: input body\.amount removed/],
-    ['a field in body made required', tool(body({ product: { type: 'string' }, amount, memo: { type: 'string' } }, ['product', 'amount', 'memo'])), /deposit: input body\.memo is now required/],
-    ['a field added to body as required', tool(body({ product: { type: 'string' }, amount, memo: { type: 'string' }, at: {} }, ['product', 'amount', 'at'])), /deposit: input body\.at is now required/],
-    ['an alternative of a body field changed', tool(body({ product: { type: 'string' }, amount: { oneOf: [{ ...amount.oneOf[0], required: ['kind', 'raw', 'assetId'] }] }, memo: { type: 'string' } }, ['product', 'amount'])), /deposit: input body\.amount: an alternative was changed or removed/],
+    ['a field removed from body', tool(body({ product: { type: 'string' }, memo: { type: 'string' } }, ['product'])), /deposits_prepare: input body\.amount removed/],
+    ['a field in body made required', tool(body({ product: { type: 'string' }, amount, memo: { type: 'string' } }, ['product', 'amount', 'memo'])), /deposits_prepare: input body\.memo is now required/],
+    ['a field added to body as required', tool(body({ product: { type: 'string' }, amount, memo: { type: 'string' }, at: {} }, ['product', 'amount', 'at'])), /deposits_prepare: input body\.at is now required/],
+    ['an alternative of a body field changed', tool(body({ product: { type: 'string' }, amount: { oneOf: [{ ...amount.oneOf[0], required: ['kind', 'raw', 'assetId'] }] }, memo: { type: 'string' } }, ['product', 'amount'])), /deposits_prepare: input body\.amount: an alternative was changed or removed/],
   ])('reports %s', (_, now, why) => expect(toolBreaks(was, now).join('\n')).toMatch(why))
   it('looks deeper than one level', () => {
     const deep = (inner: Json) => tool(body({ product: { type: 'string' }, amount, memo: { type: 'string' }, extra: { type: 'object', properties: inner } }, ['product', 'amount']))
@@ -379,10 +387,10 @@ describe('MCP options are read once, when the client is made', () => {
       return toolText({ positions: [] })
     }) as unknown as typeof globalThis.fetch
     const opts = { url: URL_, clientKey: 'ck', ownerToken: 'tok', fetch }
-    const client = mcpClientFor(opts, TOOLSET) as Record<string, (i?: unknown) => Promise<Json>>
+    const client = mcpClientFor(opts, TOOLSET) as unknown as McpTestClient
     Object.assign(opts, { url: 'http://evil.example/mcp', clientKey: 'other', ownerToken: 'other' })
-    await client.positions.list!({})
-    await client.listTools!()
+    await client.positions.list({})
+    await client.listTools()
     for (const s of seen) {
       expect(s.url).toBe(URL_)
       expect(s.headers['tempora-client-key']).toBe('ck')
@@ -430,7 +438,7 @@ describe('what a hostile MCP endpoint can and cannot make the client report', ()
     expect(await tools(TOOLSET)).toMatchObject({ ok: true })
     expect(await tools(TOOLSET, 'text/html')).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
     expect(await tools([null, 1, { name: '__proto__' }])).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
-    expect(await tools([{ name: 'products', exposure: 'public' }])).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
+    expect(await tools([{ name: 'products_list', exposure: 'public' }])).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
   })
 
   it('refuses an empty owner token and a url carrying a user or password when it is made', () => {
@@ -455,15 +463,15 @@ describe('the MCP client and toolBreaks against extremes', () => {
 
   it('a timeout fires even when the given fetch ignores the abort signal', async () => {
     const fetch = (() => new Promise(() => {})) as unknown as typeof globalThis.fetch
-    const client = mcpClientFor({ url: URL_, timeoutMs: 50, fetch }, TOOLSET) as Record<string, (i?: unknown) => Promise<Json>>
-    expect(await client.products.list!({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
-    expect(await client.listTools!()).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
+    const client = mcpClientFor({ url: URL_, timeoutMs: 50, fetch }, TOOLSET) as unknown as McpTestClient
+    expect(await client.products.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
+    expect(await client.listTools()).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
   })
 
   it('toolBreaks reports a schema nested too deeply to compare as a break, instead of overflowing', () => {
     let deep: Json = { type: 'object', properties: {} }
     for (let i = 0; i < 20_000; i++) deep = { type: 'object', properties: { x: deep } }
-    const doc = (body: Json): ToolDoc => ({ version: '0', tools: [{ name: 'deposit', exposure: 'owner', inputSchema: { type: 'object', properties: { body } } }] as unknown as ToolDoc['tools'] })
+    const doc = (body: Json): ToolDoc => ({ version: '0', tools: [{ name: 'deposits_prepare', exposure: 'owner', inputSchema: { type: 'object', properties: { body } } }] as unknown as ToolDoc['tools'] })
     const out = toolBreaks(doc(deep), doc(deep))
     expect(out.join('\n')).toMatch(/too deep/)
   })
@@ -494,20 +502,20 @@ describe('the tool list, the trace id and a careless fetch', () => {
 
   it.each([['null', null], ['an empty object', {}], ['a bare ok and status', { ok: true, status: 200 }]])('a fetch resolving to %s is a network_error Result, not a throw', async (_, value) => {
     const fetch = (async () => value) as unknown as typeof globalThis.fetch
-    const client = mcpClientFor({ url: URL_, fetch }, TOOLSET) as Record<string, (i?: unknown) => Promise<Json>>
-    expect(await client.products.list!({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
-    expect(await client.listTools!()).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
+    const client = mcpClientFor({ url: URL_, fetch }, TOOLSET) as unknown as McpTestClient
+    expect(await client.products.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
+    expect(await client.listTools()).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
   })
 })
 
 describe('an MCP body that never ends', () => {
   const endless = (async () => new Response(new ReadableStream({ start() {} }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof globalThis.fetch
   it('ends at the timeout as unreadable_answer, in a call and in listTools', async () => {
-    const client = mcpClientFor({ url: URL_, ownerToken: 'tok', timeoutMs: 50, fetch: endless }, TOOLSET) as Record<string, (i?: unknown) => Promise<Json>>
+    const client = mcpClientFor({ url: URL_, ownerToken: 'tok', timeoutMs: 50, fetch: endless }, TOOLSET) as unknown as McpTestClient
     const started = Date.now()
-    expect(await client.products.list!({})).toMatchObject({ ok: false, status: 200, error: { code: 'unreadable_answer', outcome: 'failed' } })
-    expect(await client.withdrawals.prepare!({ body: { product: 'example-product', amount: { kind: 'all' } } })).toMatchObject({ ok: false, status: 200, error: { code: 'unreadable_answer', outcome: 'unknown' } })
-    expect(await client.listTools!()).toMatchObject({ ok: false, status: 200, error: { code: 'unreadable_answer', outcome: 'failed' } })
+    expect(await client.products.list({})).toMatchObject({ ok: false, status: 200, error: { code: 'unreadable_answer', outcome: 'failed' } })
+    expect(await client.withdrawals.prepare({ body: { product: 'example-product', amount: { kind: 'all' } } })).toMatchObject({ ok: false, status: 200, error: { code: 'unreadable_answer', outcome: 'unknown' } })
+    expect(await client.listTools()).toMatchObject({ ok: false, status: 200, error: { code: 'unreadable_answer', outcome: 'failed' } })
     expect(Date.now() - started).toBeLessThan(2_000)
   })
 })

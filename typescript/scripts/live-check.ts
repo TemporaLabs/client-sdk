@@ -14,7 +14,7 @@ export const ORIGIN = 'https://api.temporalabs.com'
 // those a URL library accepts differs between runtimes and versions, so none is.
 const BARE_ORIGIN = /^https:\/\/(?:(?!xn--)[a-z0-9-]+\.)*(?!xn--)[a-z][a-z0-9-]*(?::[1-9][0-9]{0,4})?$/
 const USAGE = 'usage: live-check [--origin https://<host>[:<port>]]'
-const MCP_READS = ['products', 'chains']
+const MCP_READS = ['products_list', 'chains_list']
 const WRONG_KEY = 'not-a-real-key'
 const NO_SUCH_INTERACTION = '00000000-0000-4000-8000-000000000000'
 

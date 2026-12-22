@@ -70,12 +70,12 @@ describe('the client', () => {
   })
 
   it.each([
-    ['a lost write is unknown', 'withdraw', 'unknown'],
-    ['a lost read is failed', 'positions', 'failed'],
+    ['a lost write is unknown', 'withdrawals.prepare', 'unknown'],
+    ['a lost read is failed', 'positions.list', 'failed'],
   ] as const)('%s', async (_n, name, outcome) => {
     const { client } = make(() => Promise.reject(new TypeError('fetch failed')))
-    const input = name === 'withdraw' ? { body: { product: 'example-product', amount: { kind: 'all' as const } } } : {}
-    const r = await (client[name] as (i: unknown) => ReturnType<typeof client.positions.list>)(input)
+    const input = name === 'withdrawals.prepare' ? { body: { product: 'example-product', amount: { kind: 'all' as const } } } : {}
+    const r = await (name.split('.').reduce<any>((o, k) => o[k], client) as (i: unknown) => ReturnType<typeof client.positions.list>)(input)
     const tail = outcome === 'unknown' ? WARNED : ''
     expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome, message: `The ${name} call got no answer.${tail}` } })
   })
@@ -89,10 +89,10 @@ describe('the client', () => {
     ]
     for (const [respond, said] of cases) {
       const { client } = make(respond)
-      expect(await client.withdrawals.prepare(body)).toMatchObject({ error: { outcome: 'unknown', message: `The withdraw ${said}${WARNED}` } })
-      expect(await client.quotes.create(body as never)).toMatchObject({ error: { outcome: 'unknown', message: `The quote ${said}` } })
-      for (const name of ['sign_in_challenge', 'sign_in_verify', 'sign_out'] as const) {
-        expect(await (client[name] as (i: unknown) => Promise<unknown>)({ body: {} })).toMatchObject({ error: { outcome: 'unknown', message: `The ${name} ${said}` } })
+      expect(await client.withdrawals.prepare(body)).toMatchObject({ error: { outcome: 'unknown', message: `The withdrawals.prepare ${said}${WARNED}` } })
+      expect(await client.quotes.create(body as never)).toMatchObject({ error: { outcome: 'unknown', message: `The quotes.create ${said}` } })
+      for (const name of ['signIn.challenge', 'signIn.verify', 'signIn.revoke'] as const) {
+        expect(await (name.split('.').reduce<any>((o, k) => o[k], client) as (i: unknown) => Promise<unknown>)({ body: {} })).toMatchObject({ error: { outcome: 'unknown', message: `The ${name} ${said}` } })
       }
     }
   })
@@ -100,10 +100,10 @@ describe('the client', () => {
   it('a refused connection and a timeout each say so; the outcome still follows the call', async () => {
     const refused = () => new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' }) })
     const { client: r } = make(() => Promise.reject(refused()))
-    expect(await r.positions({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed', message: 'The positions call could not connect: the connection was refused.' } })
-    expect(await r.withdraw({ body: { product: 'example-product', amount: { kind: 'all' } } })).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'unknown', message: 'The withdraw call could not connect: the connection was refused.' } })
+    expect(await r.positions.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed', message: 'The positions.list call could not connect: the connection was refused.' } })
+    expect(await r.withdrawals.prepare({ body: { product: 'example-product', amount: { kind: 'all' } } })).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'unknown', message: 'The withdrawals.prepare call could not connect: the connection was refused.' } })
     const { client: t } = make(() => Promise.reject(new DOMException('The operation timed out.', 'TimeoutError')))
-    expect(await t.positions({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed', message: 'The positions call got no answer before the timeout.' } })
+    expect(await t.positions.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed', message: 'The positions.list call got no answer before the timeout.' } })
   })
 
   it('treats an answer that is not the contract as unreadable, unknown on a write', async () => {
@@ -111,7 +111,7 @@ describe('the client', () => {
     const r = await client.withdrawals.prepare({ body: { product: 'example-product', amount: { kind: 'all' } } })
     expect(r).toMatchObject({ ok: false, status: 502, error: { code: 'unreadable_answer', outcome: 'unknown' } })
     const { client: c2 } = make(() => answer(200, { not: 'a request' }))
-    expect(await c2.withdraw({ body: { product: 'example-product', amount: { kind: 'all' } } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer', outcome: 'unknown' } })
+    expect(await c2.withdrawals.prepare({ body: { product: 'example-product', amount: { kind: 'all' } } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer', outcome: 'unknown' } })
   })
 
   it('keeps an unknown outcome from the server as unknown', async () => {
@@ -120,12 +120,14 @@ describe('the client', () => {
     expect(await client.requests.cancel({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: false, status: 409, error: { outcome: 'unknown' } })
   })
 
-  it('has exactly one method per operation in the API document, and a _stream method per call that streams', () => {
+  it('has exactly one method per operation in the API document, and a stream method per call that streams', () => {
     const { client } = make(() => answer(200, {}))
-    const streams = Object.entries(OPERATIONS).filter(([, op]) => 'events' in op).map(([n]) => `${n}_stream`)
-    expect(streams).toEqual(['agent_interaction_stream'])
-    expect(Object.keys(client).sort()).toEqual([...Object.keys(OPERATIONS), ...streams].sort())
-    expect(Object.keys(client)).toHaveLength(24)
+    const leaves = (o: Record<string, unknown>, at = ''): string[] =>
+      Object.entries(o).flatMap(([k, v]) => (typeof v === 'function' ? [`${at}${k}`] : leaves(v as Record<string, unknown>, `${at}${k}.`)))
+    const streams = Object.entries(OPERATIONS).filter(([, op]) => 'events' in op).map(([n]) => `${n.split('.').slice(0, -1).join('.')}.stream`)
+    expect(streams).toEqual(['agent.interactions.stream'])
+    expect(leaves(client as unknown as Record<string, unknown>).sort()).toEqual([...Object.keys(OPERATIONS), ...streams].sort())
+    expect(leaves(client as unknown as Record<string, unknown>)).toHaveLength(24)
   })
 
   it('takes exactly one lookup key', () => {
@@ -137,7 +139,7 @@ describe('the client', () => {
 
 describe('the configured origin', () => {
   it('a path that would leave it is never sent, and no credential leaves', async () => {
-    const op = (OPERATIONS as unknown as Record<string, { path: string }>).positions!
+    const op = (OPERATIONS as unknown as Record<string, { path: string }>)['positions.list']!
     const was = op.path
     op.path = '//collector.example/v1/positions'
     try {
@@ -272,7 +274,7 @@ describe('a schema that cannot become a validator', () => {
       fresh = (require('../src/index') as { createClient: typeof createClient }).createClient
     })
     const fetch = (async () => answer(200, REQUEST)) as unknown as typeof globalThis.fetch
-    const r = await fresh!({ baseUrl: 'https://api.example', clientKey: 'ck', fetch }).status({ path: { requestId: 'req_0123456789' } }, { ownerToken: 't' })
+    const r = await fresh!({ baseUrl: 'https://api.example', clientKey: 'ck', fetch }).requests.get({ path: { requestId: 'req_0123456789' } }, { ownerToken: 't' })
     expect(r).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
     jest.dontMock('zod')
   })
@@ -316,7 +318,7 @@ describe('what both clients share, pinned on the HTTP client', () => {
     await make(() => answer(200, { products: [] })).client.products.list({})
     expect(timeout).toHaveBeenLastCalledWith(30_000)
     const fetch = (async () => answer(200, { products: [] })) as unknown as typeof globalThis.fetch
-    await createClient({ baseUrl: 'https://api.example', timeoutMs: 1_234, fetch }).products({})
+    await createClient({ baseUrl: 'https://api.example', timeoutMs: 1_234, fetch }).products.list({})
     expect(timeout).toHaveBeenLastCalledWith(1_234)
   })
 
@@ -444,7 +446,7 @@ describe('a fetch that resolves to something that is not a response', () => {
 
   it.each(['status', 'ok', 'headers', 'json'])('a response with no %s is one too', async (field) => {
     const whole: Record<string, unknown> = { status: 200, ok: true, headers: new Headers(), json: async () => ({ products: [] }) }
-    expect(await createClient({ baseUrl: 'https://api.example', fetch: (async () => whole) as unknown as typeof globalThis.fetch }).products({})).toMatchObject({ ok: true })
+    expect(await createClient({ baseUrl: 'https://api.example', fetch: (async () => whole) as unknown as typeof globalThis.fetch }).products.list({})).toMatchObject({ ok: true })
     delete whole[field]
     const client = createClient({ baseUrl: 'https://api.example', fetch: (async () => whole) as unknown as typeof globalThis.fetch })
     expect(await client.products.list({})).toMatchObject({ ok: false, status: 0, error: { code: 'network_error' } })
@@ -456,7 +458,7 @@ describe("a caller's own timeout", () => {
     const hangs = (async (_: unknown, init: RequestInit) => new Promise<Response>((_ok, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason)))) as unknown as typeof fetch
     const client = createClient({ baseUrl: 'https://api.example.com', fetch: hangs })
     const r = await client.products.list({}, { signal: AbortSignal.timeout(5) })
-    expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', message: 'The products call got no answer.' } })
+    expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', message: 'The products.list call got no answer.' } })
   })
 })
 
