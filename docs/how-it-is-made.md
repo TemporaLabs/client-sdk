@@ -36,9 +36,10 @@ copy cannot pass for the API's.
 
 - `operationsOf` checks every assumption the client makes, once, and fails on the first one that does not
   hold. Among them: the document is OpenAPI 3.1; the API version is `X.Y.Z`; the client-key scheme is an
-  API-key header and the owner scheme is HTTP bearer; every call has an `operationId`, states its security,
+  API-key header and the owner scheme is HTTP bearer; every call has an `operationId` and an `x-sdk-name`
+  (the dotted name the client calls it by, used once, and never both a call and a group), states its security,
   answers 200 with JSON (a call that can stream also
-  offers server-sent events, and names them in `x-events`), and sends every other status through the shared `Error` response; every write is a
+  offers server-sent events, names them in `x-events`, and names its streaming method in `x-sdk-stream-name`), and sends every other status through the shared `Error` response; every write is a
   POST (so that a lost answer to a write can always be read as `unknown`); a path cannot name another host
   or climb out with `..`; the `Error` response carries `x-unknown-codes`, the codes whose outcome is always
   `unknown`.
@@ -57,17 +58,18 @@ tool list. `typescript/llms.txt` lists the same calls and error codes as text, f
 four start with a "do not edit" header.
 
 **4. The client: `typescript/src/`.** Every file outside `typescript/src/generated/` is written by hand. `typescript/src/index.ts` is the
-package's main entry: `createClient` walks `OPERATIONS` and makes one method per call, so a call added to the
+package's main entry: `createClient` walks `OPERATIONS` and makes one method per call, in the
+groups its dotted name spells (`products.list` is `client.products.list`), so a call added to the
 document becomes a method with no edit here. `typescript/src/mcp.ts` is the `@temporalabs/client/mcp` entry, and
 `typescript/src/mcpClient.ts` makes the same calls over the API's MCP endpoint. Both share `typescript/src/internal.ts`: the option
 checks, sending a request (the timeout and the refused redirects), the answer checks and the reading of an
 error. Each builds its own headers, and the HTTP client also checks that every call stays on `baseUrl`'s
 origin. `typescript/src/signIn.ts` is the owner sign-in, and
-`typescript/src/stream.ts` makes the `_stream` method of each call that can stream. `typescript/src/check.ts` and
+`typescript/src/stream.ts` makes the streaming method of each call that can stream (`agent.interactions.stream`). `typescript/src/check.ts` and
 `typescript/src/checkPortfolio.ts` are the checks before signing, over `typescript/src/abi/calldata.ts`, which
 decodes calldata against a fixed list of calls, and
 `typescript/src/evm.ts`: the chains the API serves (`SERVED_CHAINS`), the EIP-55 address check and Keccak-256. The
-types come from `Operations` through `InputOf` and `OutputOf`; `status_lookup` is typed with `OneOf`, so
+types come from `Operations` through `InputOf` and `OutputOf`; `requests.lookup` is typed with `OneOf`, so
 exactly one lookup key type-checks. What a call does at run time is in [One call traced](one-call-traced.md).
 
 **5. The build: `typescript/scripts/build.mjs`.** esbuild bundles each entry, `typescript/src/index.ts` and `typescript/src/mcp.ts`, into
@@ -133,7 +135,8 @@ other shape, each named as in the document; an inline object is a model named fr
 not a Python name (`from`) takes an alias. A model is frozen, keeps the fields it does not know in `model_extra`
 unless the schema sets `additionalProperties: false`, and takes null in an optional field only where the schema
 allows null. `spec.py` holds `API_VERSION`, `CLIENT_KEY_HEADER`, `UNKNOWN_CODES`, `ERROR_BODY` and `OPERATIONS`;
-`operations.py` the `Client` and `McpClient` protocols, which give every method its inputs and answer type;
+`operations.py` the `Client` and `McpClient` protocols, which give every method its inputs and answer type, in the
+same groups as the TypeScript client with each word in snake_case (`sign_in.challenge`);
 `tools.py` holds `TOOLS`.
 
 **The answer checks: `python/src/_schema.py`.** The TypeScript client checks answers with the validator zod builds
