@@ -65,8 +65,8 @@ token other than the client's. A call's answer is a model generated from the API
 field names (`r.body.expiresAt`). Fields the API adds later are kept, in `model_extra`.
 
 A bad option, such as a `base_url` that is not an absolute URL, raises `ValueError` or `TypeError` from
-`create_client`, so no call raises for it. Reads of products (`products`, `product`, `product_read`,
-`products_route`) need no owner token. Every call, its input and the error codes are listed in
+`create_client`, so no call raises for it. Reads of products (`products.list`, `products.get`, `products.figures.get`,
+`products.route`) need no owner token. Every call, its input and the error codes are listed in
 [`llms.txt`](https://github.com/TemporaLabs/client-sdk/blob/main/typescript/llms.txt), written for the TypeScript
 client; the Python names are the same.
 
@@ -81,15 +81,15 @@ that does not name your site, this owner and an expiry minutes away; only a retu
 
 ## Deposits and withdrawals
 
-`deposit` and `withdraw` answer with a request that lists its steps. Check the steps before the owner signs:
+`deposits.prepare` and `withdrawals.prepare` answer with a request that lists its steps. Check the steps before the owner signs:
 
 - `check_steps` for a vault;
 - `check_portfolio_deposit` and `check_portfolio_withdrawal` for a portfolio.
 
 Each check reads every step's own bytes and refuses anything that is not exactly what the owner asked for. None
 of them calls the network or signs. They take `request.steps` as the client returns them, and intents as plain
-dictionaries with the names the docs use. The owner's wallet signs or sends each step, `submit` hands it back, and
-`status` follows the request. See [Requests and steps](https://github.com/TemporaLabs/client-sdk/blob/main/docs/requests-and-steps.md).
+dictionaries with the names the docs use. The owner's wallet signs or sends each step, `requests.steps.submit` hands it back, and
+`requests.get` follows the request. See [Requests and steps](https://github.com/TemporaLabs/client-sdk/blob/main/docs/requests-and-steps.md).
 
 ## The MCP version
 
@@ -102,7 +102,7 @@ client = create_client("https://api.temporalabs.com")
 signed_in = sign_in(client, owner=owner, sign_message=sign_message, audience="mcp")
 if isinstance(signed_in, Ok):
     tempora = create_mcp_client("https://api.temporalabs.com/mcp", owner_token=signed_in.body.token)
-    r = tempora.positions()
+    r = tempora.positions.list()
 ```
 
 - **Same calls:** the same names, inputs and results as `create_client`, except sign-in and sign-out, which are not
