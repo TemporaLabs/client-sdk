@@ -76,7 +76,7 @@ python -c "import temporalabs_client as t; print(t.__version__, t.API_VERSION)" 
 import { createClient } from '@temporalabs/client'
 
 const client = createClient({ baseUrl: 'https://api.temporalabs.com' })
-const r = await client.products({})
+const r = await client.products.list({})
 if (r.ok) console.log(r.body.products.map((p) => p.id))
 else console.error(r.error.code, r.error.outcome)
 ```
@@ -85,7 +85,7 @@ else console.error(r.error.code, r.error.outcome)
 from temporalabs_client import Ok, create_client
 
 client = create_client("https://api.temporalabs.com")
-r = client.products()
+r = client.products.list()
 print([p.id for p in r.body.products] if isinstance(r, Ok) else (r.error.code, r.error.outcome))
 ```
 

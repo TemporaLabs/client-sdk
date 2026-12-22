@@ -45,7 +45,7 @@ It needs Python 3.13 or later. Its runtime dependencies are `httpx` and `pydanti
 from temporalabs_client import create_client
 
 client = create_client("https://api.temporalabs.com")
-r = client.products()
+r = client.products.list()
 if r.ok:
     print(r.body.products)
 else:

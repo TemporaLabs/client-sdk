@@ -44,7 +44,7 @@ More in [Getting started](https://github.com/TemporaLabs/client-sdk/blob/main/do
 import { createClient } from '@temporalabs/client'
 
 const client = createClient({ baseUrl: 'https://api.temporalabs.com' })
-const r = await client.products({})
+const r = await client.products.list({})
 if (r.ok) console.log(r.body)
 else console.error(r.error.code, r.error.outcome)
 ```
