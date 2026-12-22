@@ -519,3 +519,19 @@ describe('an MCP body that never ends', () => {
     expect(Date.now() - started).toBeLessThan(2_000)
   })
 })
+
+describe('the flat call names of 0.2.5 on the MCP client', () => {
+  it.each([
+    ['products', 'products.list'],
+    ['product_read', 'products.figures.get'],
+    ['positions', 'positions.list'],
+    ['withdraw', 'withdrawals.prepare'],
+    ['status', 'requests.get'],
+    ['status_lookup', 'requests.lookup'],
+    ['quote', 'quotes.create'],
+  ])('%s() fails and names %s, and sends nothing', (old, now) => {
+    const { client, seen } = make(() => toolText(PRODUCTS))
+    expect(() => (client as unknown as Record<string, (i: unknown) => unknown>)[old]!({})).toThrow(new TypeError(`${old}() is now ${now}()`))
+    expect(seen).toHaveLength(0)
+  })
+})

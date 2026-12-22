@@ -262,3 +262,45 @@ function checkClientKey(v: string | undefined): void {
 function checkHeaderValue(name: string, v: string | undefined): void {
   if (v !== undefined && !headerSafe(v)) throw new TypeError(`${name} is not a valid header value (it has a line break or a control character)`)
 }
+
+/** The flat call names of 0.2.5 and what each is called now. Not in any type: a call by an old name fails at run time and says what to call. */
+const OLD_NAMES: Record<string, string> = {
+  agent_interaction: 'agent.interactions.create',
+  agent_interaction_stream: 'agent.interactions.stream',
+  agent_interaction_status: 'agent.interactions.get',
+  agent_interaction_cancel: 'agent.interactions.cancel',
+  agent_skills: 'agent.skills.list',
+  products: 'products.list',
+  product: 'products.get',
+  product_read: 'products.figures.get',
+  products_route: 'products.route',
+  chains: 'chains.list',
+  catalog: 'catalog.get',
+  account: 'accounts.get',
+  account_performance: 'accounts.performance.get',
+  positions: 'positions.list',
+  quote: 'quotes.create',
+  deposit: 'deposits.prepare',
+  withdraw: 'withdrawals.prepare',
+  status: 'requests.get',
+  status_lookup: 'requests.lookup',
+  submit: 'requests.steps.submit',
+  cancel: 'requests.cancel',
+  sign_in_challenge: 'signIn.challenge',
+  sign_in_verify: 'signIn.verify',
+  sign_out: 'signIn.revoke',
+}
+
+/** Makes each old flat name fail with a hint, and never work as the old call. A name that is now a group (products, catalog, chains, positions) becomes a function that fails and still holds the group's calls. */
+export function failOldNames<T extends object>(client: T): T {
+  const at = client as Record<string, unknown>
+  for (const [old, now] of Object.entries(OLD_NAMES)) {
+    const fail = () => {
+      throw new TypeError(`${old}() is now ${now}()`)
+    }
+    const group = at[old]
+    if (typeof group === 'object' && group !== null) at[old] = Object.assign(fail, group)
+    else Object.defineProperty(at, old, { value: fail, enumerable: false })
+  }
+  return client
+}
