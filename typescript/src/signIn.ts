@@ -42,6 +42,9 @@ const reason = (e: unknown): string => (e instanceof Error && e.message ? e.mess
  */
 export async function signIn(client: { signIn: Pick<Client['signIn'], 'challenge' | 'verify'> }, options: SignInOptions): Promise<Result<SignedIn>> {
   const { owner, origin, signMessage, check, audience } = options
+  for (const call of ['challenge', 'verify'] as const) {
+    if (typeof client.signIn?.[call] !== 'function') throw new TypeError(`signIn needs a client with signIn.${call}(); the flat sign_in_* calls of 0.2.5 are gone`)
+  }
   const challenge = await client.signIn.challenge({ body: { owner, ...(origin !== undefined ? { origin } : {}) } })
   if (!challenge.ok) return challenge
   const { message, nonce } = challenge.body
