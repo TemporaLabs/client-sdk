@@ -2,6 +2,7 @@
 import type { ApiError } from './generated/types.js'
 import type { Client } from './index.js'
 import type { OutputOf, Result } from './internal.js'
+import { takesNonce } from './signInCheck.js'
 
 /** What a sign-in returns: the owner token and when it stops working. */
 export type SignedIn = OutputOf<'signIn.verify'>
@@ -18,7 +19,8 @@ export type SignInOptions = {
   signMessage: (message: string) => Promise<string>
   /**
    * Called with the challenge text before anything is signed. Return `true` (or a promise of `true`) to go on. Any other
-   * value, nothing included, or a throw refuses it: no signature is asked for and nothing is verified.
+   * value, nothing included, or a throw refuses it: no signature is asked for and nothing is verified. `signInCheck`
+   * makes one. Left out, the owner is asked to sign whatever text the API returns.
    */
   check?: (message: string) => boolean | Promise<boolean>
   /**
@@ -51,7 +53,7 @@ export async function signIn(client: { signIn: Pick<Client['signIn'], 'challenge
   if (check) {
     let verdict: unknown
     try {
-      verdict = await check(message)
+      verdict = await (takesNonce(check) ? check(message, nonce ?? '') : check(message))
     } catch (e) {
       return failed('challenge_refused', `The sign-in challenge was refused before signing: ${reason(e)}. Nothing was signed.`)
     }

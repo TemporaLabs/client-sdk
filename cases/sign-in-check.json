@@ -1,0 +1,1589 @@
+{
+  "comment": "The ready-made sign-in check, alike in both clients. In `cases`, each message is checked with these options, this nonce (null: none is given) and this time in milliseconds, and is admitted, or refused for exactly this reason. In `options`, each set of options is refused before any message is read. typescript/tests/signInCheck.test.ts and python/tests/test_sign_in_check.py both read this file.",
+  "cases": [
+    {
+      "case": "site: the message the API issues",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "site: the owner given in lower case",
+      "options": {
+        "owner": "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "site: no nonce to compare with",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": null,
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "site: an empty message",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: a line break at the end",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z\n",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: a line break at the start",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "\napp.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: a carriage return",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\r\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\r\n\r\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\r\n\r\nURI: https://app.example.com\r\nVersion: 1\r\nChain ID: 56\r\nNonce: 00112233445566778899aabbccddeeff\r\nIssued At: 2027-01-15T08:00:00.000Z\r\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not plain text"
+    },
+    {
+      "case": "site: a character outside ASCII",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\u202e\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not plain text"
+    },
+    {
+      "case": "site: line 1 (app.example.com wants yo) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 1 (app.example.com wants yo) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\napp.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 2 (0x5aAeb6053F3E94C9b9A09f) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 2 (0x5aAeb6053F3E94C9b9A09f) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 3 (blank) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 3 (blank) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 4 (This is only a sign-in c) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 4 (This is only a sign-in c) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 5 (blank) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 5 (blank) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 6 (URI) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 6 (URI) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 7 (Version) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 7 (Version) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 8 (Chain ID) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 8 (Chain ID) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 9 (Nonce) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 9 (Nonce) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 10 (Issued At) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 10 (Issued At) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 11 (Expiration Time) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: line 11 (Expiration Time) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: a line added at the end",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z\nResources:",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: another message for the other form",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: another nonce",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: ffeeddccbbaa99887766554433221100\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's nonce is not the challenge's"
+    },
+    {
+      "case": "site: a nonce that is not letters and digits",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": null,
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 0011-2233-4455\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's nonce is not the challenge's"
+    },
+    {
+      "case": "site: a nonce of seven characters",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": null,
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 0011223\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's nonce is not the challenge's"
+    },
+    {
+      "case": "site: another owner",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x1111111111111111111111111111111111111111\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is for another owner"
+    },
+    {
+      "case": "site: the owner without its checksum",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is for another owner"
+    },
+    {
+      "case": "site: at the moment it expires",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000300000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message has expired; check this machine's clock if it was just issued"
+    },
+    {
+      "case": "site: one millisecond before it expires",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000299999,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "site: exactly 10 minutes",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000000000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:10:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "site: one millisecond more than 10 minutes",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:10:00.001Z",
+      "admit": false,
+      "reason": "the message is valid for more than 10 minutes"
+    },
+    {
+      "case": "site: an expiry more than 10 minutes from now",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1799999699999,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message expires more than 10 minutes from now; check this machine's clock"
+    },
+    {
+      "case": "site: an expiry before the issue",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:05:00.000Z\nExpiration Time: 2027-01-15T08:00:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "site: a day that does not exist",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-02-30T08:00:00.000Z\nExpiration Time: 2027-02-30T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "site: a time with an offset",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000+00:00",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "site: a time with no milliseconds",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00Z\nExpiration Time: 2027-01-15T08:05:00Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "plain: the message the API issues",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "plain: the owner given in lower case",
+      "options": {
+        "owner": "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "plain: no nonce to compare with",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": null,
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "plain: an empty message",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: a line break at the end",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z\n",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: a line break at the start",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "\nTempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: a carriage return",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\r\nHost: api.example.com\r\nClient: treasury-cli\r\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\r\nNonce: 00112233445566778899aabbccddeeff\r\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not plain text"
+    },
+    {
+      "case": "plain: a character outside ASCII",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\u202e\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not plain text"
+    },
+    {
+      "case": "plain: line 1 (Tempora sign-in) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Host: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: line 1 (Tempora sign-in) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nTempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: line 2 (Host) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: line 2 (Host) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: line 3 (Client) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: line 3 (Client) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: line 4 (Owner) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: line 4 (Owner) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: line 5 (Nonce) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: line 5 (Nonce) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: line 6 (Issued) left out",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: line 6 (Issued) repeated",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: a line added at the end",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z\nResources:",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: another message for the other form",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: another nonce",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: ffeeddccbbaa99887766554433221100\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's nonce is not the challenge's"
+    },
+    {
+      "case": "plain: a nonce that is not letters and digits",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": null,
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 0011-2233-4455\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's nonce is not the challenge's"
+    },
+    {
+      "case": "plain: a nonce of seven characters",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": null,
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 0011223\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's nonce is not the challenge's"
+    },
+    {
+      "case": "plain: another owner",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x1111111111111111111111111111111111111111\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is for another owner"
+    },
+    {
+      "case": "plain: the owner without its checksum",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is for another owner"
+    },
+    {
+      "case": "plain: at the moment it expires",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000300000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message has expired; check this machine's clock if it was just issued"
+    },
+    {
+      "case": "plain: one millisecond before it expires",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000299999,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "plain: exactly 10 minutes",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000000000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:10:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "plain: one millisecond more than 10 minutes",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:10:00.001Z",
+      "admit": false,
+      "reason": "the message is valid for more than 10 minutes"
+    },
+    {
+      "case": "plain: an expiry more than 10 minutes from now",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1799999699999,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message expires more than 10 minutes from now; check this machine's clock"
+    },
+    {
+      "case": "plain: an expiry before the issue",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:05:00.000Z   Expires: 2027-01-15T08:00:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "plain: a day that does not exist",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-02-30T08:00:00.000Z   Expires: 2027-02-30T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "plain: a time with an offset",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000+00:00",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "plain: a time with no milliseconds",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00Z   Expires: 2027-01-15T08:05:00Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "site: another host in the first line",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "www.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not for https://app.example.com"
+    },
+    {
+      "case": "site: another URI",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://www.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not for https://app.example.com"
+    },
+    {
+      "case": "site: a path on the URI",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com/\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not for https://app.example.com"
+    },
+    {
+      "case": "site: the first line without its fixed words",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: another version",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 2\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: another statement",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nSign in to the example.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "site: no statement text",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\n\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: a field in place of a blank line",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\nURI: https://app.example.com\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: another chain the API serves",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 8453\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "site: a chain the API does not serve",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 10\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message names a chain the API does not serve"
+    },
+    {
+      "case": "site: a Not Before field",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z\nNot Before: 2027-01-15T08:00:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: a Request ID field",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z\nRequest ID: 1",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: two fields in the other order",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nExpiration Time: 2027-01-15T08:05:00.000Z\nIssued At: 2027-01-15T08:00:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: a local origin with a port",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "http://localhost:3000"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "localhost:3000 wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: http://localhost:3000\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "plain: another host",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.org\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not for api.example.com"
+    },
+    {
+      "case": "plain: another first line",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Example sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: another client label",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: example\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "plain: no client label",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: \nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: one space between the times",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "plain: two expiry times",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: text in place of the first blank line",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nURI: https://app.example.com\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: years of six digits",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: +012027-01-15T08:00:00.000Z\nExpiration Time: +012027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "plain: years of six digits",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: +012027-01-15T08:00:00.000Z   Expires: +012027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "site: an expiry at hour 24",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800057300000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T23:55:00.000Z\nExpiration Time: 2027-01-15T24:00:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "site: an issue time at hour 24",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800057660000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T24:00:00.000Z\nExpiration Time: 2027-01-16T00:05:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "site: the year 0",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": -62166009540000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 0000-01-15T08:00:00.000Z\nExpiration Time: 0000-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "site: an expiry equal to the issue time",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:05:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "site: an issue time ahead of now",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:04:00.000Z\nExpiration Time: 2027-01-15T08:09:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "site: a free line of 200 characters",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "site: a free line of 201 characters",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message has a line of more than 200 characters"
+    },
+    {
+      "case": "plain: an expiry at hour 24",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800057300000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T23:55:00.000Z   Expires: 2027-01-15T24:00:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "plain: an issue time at hour 24",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800057660000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T24:00:00.000Z   Expires: 2027-01-16T00:05:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "plain: the year 0",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": -62166009540000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 0000-01-15T08:00:00.000Z   Expires: 0000-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "plain: an expiry equal to the issue time",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:05:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "plain: an issue time ahead of now",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:04:00.000Z   Expires: 2027-01-15T08:09:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "plain: a free line of 200 characters",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "plain: a free line of 201 characters",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message has a line of more than 200 characters"
+    },
+    {
+      "case": "site: words after the first line",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account: now\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message is not in the form of a sign-in"
+    },
+    {
+      "case": "site: null for the host",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com",
+        "host": null
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000Z\nExpiration Time: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "plain: null for the origin",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com",
+        "origin": null
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "site: times with no zone",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "app.example.com wants you to sign in with your Ethereum account:\n0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\n\nThis is only a sign-in check. It sends no transaction, costs no gas and moves no funds.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 56\nNonce: 00112233445566778899aabbccddeeff\nIssued At: 2027-01-15T08:00:00.000\nExpiration Time: 2027-01-15T08:05:00.000",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    },
+    {
+      "case": "plain: times with no zone",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: treasury-cli\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000   Expires: 2027-01-15T08:05:00.000",
+      "admit": false,
+      "reason": "the message's times cannot be read"
+    }
+  ],
+  "options": [
+    {
+      "case": "no owner",
+      "options": {
+        "origin": "https://app.example.com"
+      }
+    },
+    {
+      "case": "an owner that is not an address",
+      "options": {
+        "owner": "0x1",
+        "origin": "https://app.example.com"
+      }
+    },
+    {
+      "case": "neither origin nor host",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
+      }
+    },
+    {
+      "case": "both origin and host",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com",
+        "host": "api.example.com"
+      }
+    },
+    {
+      "case": "an origin with a path",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com/"
+      }
+    },
+    {
+      "case": "an origin with no scheme",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "app.example.com"
+      }
+    },
+    {
+      "case": "an origin in capitals",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://App.example.com"
+      }
+    },
+    {
+      "case": "an origin that is a number",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": 1
+      }
+    },
+    {
+      "case": "a host with a scheme",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "https://api.example.com"
+      }
+    },
+    {
+      "case": "a host with a path",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com/"
+      }
+    },
+    {
+      "case": "an empty host",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": ""
+      }
+    },
+    {
+      "case": "an https origin with port 443",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com:443"
+      }
+    },
+    {
+      "case": "an http origin with port 80",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "http://localhost:80"
+      }
+    },
+    {
+      "case": "an origin with a port that starts with zero",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": "https://app.example.com:0443"
+      }
+    },
+    {
+      "case": "a host with a port of zero",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com:0"
+      }
+    },
+    {
+      "case": "null for both origin and host",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "origin": null,
+        "host": null
+      }
+    }
+  ]
+}

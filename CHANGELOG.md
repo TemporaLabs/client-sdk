@@ -5,6 +5,13 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+### Added
+
+- **A ready-made sign-in check** (both languages): `signInCheck` in TypeScript, `sign_in_check` in Python. Pass it as
+  `check` to `signIn`, and it confirms that the challenge is for your site or API host, this owner and the next few
+  minutes before the owner is asked to sign. See [Sign-in](docs/sign-in.md#the-ready-made-check). A later minor release
+  will make a check the default.
+
 ### Fixed
 
 - **The checks before signing read your own input alike in both languages.** They compare a step with what you ask for and

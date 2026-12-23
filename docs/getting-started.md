@@ -328,7 +328,7 @@ What differs from TypeScript is spelling, not behaviour:
 | `{ ok: true, status, body, traceId? }` | `Ok(status, body, trace_id)` |
 | `{ ok: false, status, error, traceId?, retryAfter? }` | `Err(status, error, trace_id, retry_after)` |
 | a `TypeError` from `createClient` | a `ValueError` (a bad value) or `TypeError` (a value of the wrong type) from `create_client` |
-| `signIn`, `withOwnerRetry`, `checkSteps`, `checkPortfolioDeposit` | `sign_in`, `with_owner_retry`, `check_steps`, `check_portfolio_deposit` |
+| `signIn`, `signInCheck`, `withOwnerRetry`, `checkSteps`, `checkPortfolioDeposit` | `sign_in`, `sign_in_check`, `with_owner_retry`, `check_steps`, `check_portfolio_deposit` |
 | `@temporalabs/client/mcp`: `createMcpClient`, `toolBreaks`, `listTools()` | `temporalabs_client.mcp`: `create_mcp_client`, `tool_breaks`, `list_tools()` |
 | `for await (const item of client.agent.interactions.stream({ body }, { lastEventId }))` | `for item in client.agent.interactions.stream(body=..., last_event_id=...)`: each item a `StreamEvent(event, data, id)` or, last, an `Err` |
 

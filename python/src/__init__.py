@@ -32,6 +32,7 @@ from .generated import models
 from .generated.models import ApiError, Request, Step, Token
 from .generated.spec import API_VERSION, CLIENT_KEY_HEADER
 from .sign_in import SignedIn, SignInClient, sign_in, with_owner_retry
+from .sign_in_check import SignInCheck, sign_in_check
 
 __version__ = VERSION
 
@@ -51,6 +52,7 @@ __all__ = [
     "PortfolioWithdrawalIntent",
     "Request",
     "Result",
+    "SignInCheck",
     "SignInClient",
     "SignedIn",
     "Step",
@@ -71,5 +73,6 @@ __all__ = [
     "create_client",
     "models",
     "sign_in",
+    "sign_in_check",
     "with_owner_retry",
 ]
