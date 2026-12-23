@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -329,3 +330,12 @@ class TestSignInGoesOnOnlyWhenCheckReturnsTrue:
         )
         assert err(r).error.code == "challenge_refused"
         assert sign.calls == []
+
+
+@pytest.mark.parametrize("missing", ["challenge", "verify", "sign_in"])
+def test_a_client_without_the_sign_in_calls_is_a_type_error(missing: str) -> None:
+    calls = {k: lambda **_: None for k in ("challenge", "verify") if k != missing}
+    client: Any = SimpleNamespace(**({} if missing == "sign_in" else {"sign_in": SimpleNamespace(**calls)}))
+    call = "challenge" if missing == "sign_in" else missing
+    with pytest.raises(TypeError, match=rf"sign_in needs a client with sign_in\.{call}\(\)"):
+        sign_in(client, owner=OWNER, sign_message=lambda _: "0xsig")

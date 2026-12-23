@@ -37,9 +37,9 @@ describe('signIn with a ready-made check', () => {
     expect(signMessage).not.toHaveBeenCalled()
   })
   it('refuses a challenge that came with no nonce', async () => expect((await flow(null as unknown as string)).r).toMatchObject({ ok: false }))
-  it('compares an absent nonce, rather than skipping it, when the client does not check answers', async () => {
+  it.each([['null', { nonce: null }], ['left out', {}]])('compares an absent nonce (%s), rather than skipping it, when the client does not check answers', async (_n, body) => {
     const signMessage = jest.fn(async () => '0xsig')
-    const client = { signIn: { challenge: async () => ({ ok: true, status: 200, body: { message: c.message, nonce: null } }), verify: jest.fn() } } as unknown as Parameters<typeof signIn>[0]
+    const client = { signIn: { challenge: async () => ({ ok: true, status: 200, body: { message: c.message, ...body } }), verify: jest.fn() } } as unknown as Parameters<typeof signIn>[0]
     const r = await signIn(client, { owner: OWNER, signMessage, check: signInCheck({ ...c.options, now: () => c.now }) })
     expect(r).toMatchObject({ ok: false, error: { code: 'challenge_refused' } })
     expect(signMessage).not.toHaveBeenCalled()

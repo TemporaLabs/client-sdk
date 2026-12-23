@@ -80,7 +80,7 @@ class TestSignInWithAReadyMadeCheck:
 
     def test_compares_an_absent_nonce_rather_than_skipping_it(self) -> None:
         body = SimpleNamespace(message=FIRST["message"], nonce=None)
-        calls = SimpleNamespace(challenge=lambda **_: Ok(200, body), verify=None)
+        calls = SimpleNamespace(challenge=lambda **_: Ok(200, body), verify=lambda **_: None)
         client: Any = SimpleNamespace(sign_in=calls)
         signed: list[str] = []
 

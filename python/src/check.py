@@ -165,6 +165,14 @@ def js_json(v: Any) -> str:
     )
 
 
+NOT_A_LIST: Final = "the steps are not a list"
+
+
+def is_list(steps: Any) -> bool:
+    """Whether `steps` is a sequence of steps; text is not one."""
+    return isinstance(steps, Sequence) and not isinstance(steps, str | bytes)
+
+
 def payload_of(payload: Any, kind: str) -> dict[str, Any] | None:
     """The payload as a plain mapping holding only the fields `kind` defines, or None."""
     payload = plain(payload)
@@ -370,6 +378,8 @@ def check_steps(steps: Sequence[Any], intent: VaultIntent | Mapping[str, Any]) -
     problem = _intent_problem(intent)
     if problem:
         return StepsCheck(ok=False, step=None, reason=problem)
+    if not is_list(steps):
+        return StepsCheck(ok=False, step=None, reason=NOT_A_LIST)
     action = intent["action"]
     shapes = _SHAPES[action]
     longest = max(len(s) for s in shapes)

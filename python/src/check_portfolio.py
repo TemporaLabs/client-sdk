@@ -49,12 +49,14 @@ from ._evm import CHAIN, UINT256_DIGITS, same, served_chain
 from ._schema import MAX_SAFE_INTEGER
 from .abi.calldata import Word, decode_call
 from .check import (
+    NOT_A_LIST,
     PAYLOAD_FIELDS,
     UNDEFINED,
     exact_int,
     exact_str,
     get,
     is_address,
+    is_list,
     js_json,
     js_str,
     payload_of,
@@ -320,8 +322,8 @@ def _withdrawal_terms(steps: Sequence[Any], intent: Mapping[str, Any]) -> _Terms
     fraction = _fraction_of(get(intent, "amount"))
     if not fraction:
         return "the fraction asked for is not a decimal above 0 and at most 1"
-    if not isinstance(steps, Sequence) or isinstance(steps, str | bytes):
-        return "the steps are not a list"
+    if not is_list(steps):
+        return NOT_A_LIST
     if len(steps) == 0:
         return "a withdrawal with no steps has nothing to check"
     # A clock or a lifetime that is not a finite number would admit any expiry.
@@ -564,6 +566,8 @@ def check_portfolio_deposit(
     if not no_amount and (not isinstance(amount, str) or not _RAW_POSITIVE.fullmatch(amount)):
         return whole("the amount asked for is zero or not a raw amount")
 
+    if not is_list(steps):
+        return whole(NOT_A_LIST)
     want: list[tuple[str, ...]] = [("enrol",)] if no_amount else [("enrol", "transfer"), ("transfer",)]
     shape = next((w for w in want if len(w) == len(steps)), None)
     if shape is None:

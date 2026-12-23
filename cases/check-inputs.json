@@ -1,5 +1,5 @@
 {
-  "comment": "What the checks before signing refuse in the caller's own input, alike in both clients. Each case takes its base's steps (or request) and intent, puts `intent` over that intent, leaves out the fields in `drop`, and takes `steps` in place of the base's when it has them. typescript/tests/checkInputs.test.ts and python/tests/test_check_inputs.py both read this file.",
+  "comment": "What the checks before signing refuse in the caller's own input, alike in both clients. Each case takes its base's steps (or request) and intent, puts `intent` over that intent (or null in its place), leaves out the fields in `drop`, and takes `steps` in place of the base's when it has them. typescript/tests/checkInputs.test.ts and python/tests/test_check_inputs.py both read this file.",
   "bases": {
     "vaultDeposit": {
       "steps": [
@@ -625,6 +625,199 @@
       "admit": false,
       "reason": "the steps are not a list",
       "steps": "x"
+    },
+    {
+      "case": "withdrawal: one asset twice, malformed, then valid",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "intent": {
+        "holdings": {
+          "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955": "25000000000000000000",
+          "eip155:56/erc20:0xabababababababababababababababababababab": "1.5",
+          "eip155:56/erc20:0xABABABABABABABABABABABABABABABABABABABAB": "5"
+        }
+      },
+      "admit": false,
+      "reason": "the holdings name the same asset twice"
+    },
+    {
+      "case": "withdrawal: one asset twice, valid, then malformed",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "intent": {
+        "holdings": {
+          "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955": "25000000000000000000",
+          "eip155:56/erc20:0xabababababababababababababababababababab": "5",
+          "eip155:56/erc20:0xABABABABABABABABABABABABABABABABABABABAB": "1.5"
+        }
+      },
+      "admit": false,
+      "reason": "the holdings name the same asset twice"
+    },
+    {
+      "case": "checkSteps: steps given as null",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "steps": null,
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkSteps: steps given as a number",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "steps": 5,
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkSteps: steps given as false",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "steps": false,
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkSteps: steps given as text",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "steps": "ab",
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkSteps: steps given as an object with a length",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "steps": {
+        "length": 2
+      },
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkPortfolioDeposit: steps given as null",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "steps": null,
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkPortfolioDeposit: steps given as a number",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "steps": 5,
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkPortfolioDeposit: steps given as false",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "steps": false,
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkPortfolioDeposit: steps given as text",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "steps": "ab",
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkPortfolioDeposit: steps given as an object with a length",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "steps": {
+        "length": 2
+      },
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkStep: a null intent",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": null,
+      "admit": false,
+      "reason": "the intent's action undefined is not deposit or withdraw"
+    },
+    {
+      "case": "checkStep: a null step",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "steps": [
+        null
+      ],
+      "admit": false,
+      "reason": "a step of kind undefined is not a vault transaction"
+    },
+    {
+      "case": "checkSteps: a null intent",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "intent": null,
+      "admit": false,
+      "reason": "the intent's action undefined is not deposit or withdraw"
+    },
+    {
+      "case": "checkSteps: a null step",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "steps": [
+        null,
+        null
+      ],
+      "admit": false,
+      "reason": "a step of kind undefined is not a vault transaction"
+    },
+    {
+      "case": "checkBundle: a null intent",
+      "check": "checkBundle",
+      "base": "vaultBundle",
+      "intent": null,
+      "admit": false,
+      "reason": "the intent's action undefined is not deposit or withdraw"
+    },
+    {
+      "case": "checkPortfolioDeposit: a null intent",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "intent": null,
+      "admit": false,
+      "reason": "the chain undefined is not an EVM chain the API serves"
+    },
+    {
+      "case": "checkPortfolioDeposit: a null step",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "steps": [
+        null
+      ],
+      "admit": false,
+      "reason": "the step is on chain undefined, not eip155:56"
+    },
+    {
+      "case": "checkPortfolioWithdrawal: a null intent",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "intent": null,
+      "admit": false,
+      "reason": "the owner is not an address"
+    },
+    {
+      "case": "checkPortfolioWithdrawal: a null step",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "steps": [
+        null
+      ],
+      "admit": false,
+      "reason": "a step of kind undefined is not a withdrawal authorization"
     }
   ]
 }

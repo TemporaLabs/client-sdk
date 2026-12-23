@@ -59,6 +59,19 @@ export function ownFieldsOnly(o: object): boolean {
   return true
 }
 
+/** Whether `v` is a list of its own entries and nothing else: no other field, none inherited, no gap. */
+export function isPlainList(v: unknown): v is unknown[] {
+  if (!Array.isArray(v) || !ownFieldsOnly(v)) return false
+  // Its fields are exactly 0, 1, 2 and so on. A count alone would let another field stand in for a missing entry.
+  const fields = Object.keys(v)
+  return fields.length === v.length && fields.every((k, i) => k === String(i))
+}
+
+/** Null or undefined as an object with no fields, so that a check refuses it by the first field it needs. */
+export const orEmpty = <T>(v: T): NonNullable<T> => v ?? ({} as NonNullable<T>)
+/** Why steps are refused as a whole. An array is enough for them: each step is read by itself, and the list never goes to a wallet. */
+export const NOT_A_LIST = 'the steps are not a list'
+
 /**
  * The payload as a plain object holding only the fields `kind` defines, or null. An own `__proto__` key is a field like
  * any other, so it is refused, and so is a payload that inherits a field.
@@ -114,7 +127,7 @@ function decode(data: string): Decoded | string {
 
 /** Why an intent is outside its documented shape, read from plain JS or JSON as well as typed code; or nothing. */
 function intentProblem(intent: VaultIntent): string | undefined {
-  const i = intent as { action?: unknown; amount?: { kind?: unknown } }
+  const i = orEmpty(intent) as { action?: unknown; amount?: { kind?: unknown } }
   if (i.action !== 'deposit' && i.action !== 'withdraw') return `the intent's action ${JSON.stringify(i.action)} is not deposit or withdraw`
   if (i.action === 'withdraw' && !AMOUNT_KINDS.includes(i.amount?.kind as string)) return `the withdrawal's amount kind ${JSON.stringify(i.amount?.kind)} is not assets, shares or all`
   // Checked here, so every check (checkSteps too, for a step with nothing to sign yet) reads a complete record.
@@ -129,9 +142,10 @@ const AMOUNT_KINDS = ['assets', 'shares', 'all']
  * One step, checked against the owner's intent. `expected`, when given, is the call this step's position takes in the
  * request (for a deposit's first of two steps, `approve`): any other call is refused, however valid on its own.
  */
-export function checkStep(step: StepToCheck, intent: VaultIntent, expected?: VaultCall): StepCheck {
+export function checkStep(given: StepToCheck, intent: VaultIntent, expected?: VaultCall): StepCheck {
   const problem = intentProblem(intent)
   if (problem) return refuse(problem)
+  const step = orEmpty(given)
   const { vault, owner } = intent
   if (!isAddress(owner)) return refuse('the owner is not an address')
   // An amount of nothing is never asked for: refused before any step is read, so no zero-amount call is admitted.
@@ -195,12 +209,14 @@ const SHAPES: Readonly<Record<VaultIntent['action'], readonly VaultCall[][]>> = 
 export function checkSteps(steps: readonly StepToCheck[], intent: VaultIntent): StepsCheck {
   const problem = intentProblem(intent)
   if (problem) return { ok: false, step: null, reason: problem }
+  if (!Array.isArray(steps)) return { ok: false, step: null, reason: NOT_A_LIST }
   const shapes = SHAPES[intent.action]
   const longest = Math.max(...shapes.map((s) => s.length))
   // Too many steps names the first one past the longest shape; too few (none) names the request.
   if (!shapes.some((s) => s.length === steps.length)) return { ok: false, step: steps.length > longest ? longest : null, reason: `a ${intent.action} request has ${steps.length} step(s), which is not a shape this client admits` }
   const calls: (VaultCall | null)[] = []
-  for (const [i, s] of steps.entries()) {
+  for (const [i, given] of (steps as readonly StepToCheck[]).entries()) {
+    const s = orEmpty(given)
     if (s.payload === undefined) {
       if (s.kind !== 'send_transaction') return { ok: false, step: i, reason: `a step of kind ${s.kind} is not a vault transaction` }
       if (s.chainId !== intent.vault.chain) return { ok: false, step: i, reason: `the step is on chain ${String(s.chainId)}, not the vault's chain ${intent.vault.chain}` }
@@ -255,7 +271,7 @@ export function checkBundle(request: BundleToCheck, intent: VaultIntent): Bundle
   const problem = intentProblem(intent)
   if (problem) return refuse(problem)
   if (intent.action !== 'deposit') return refuse('a bundle is offered only for a deposit')
-  const steps = (request as { steps?: unknown }).steps
+  const steps = (orEmpty(request) as { steps?: unknown }).steps
   if (!Array.isArray(steps)) return refuse('the request has no steps')
   const s = checkSteps(steps, intent)
   if (!s.ok) return refuse(s.step === null ? s.reason : `step ${s.step}: ${s.reason}`)
@@ -264,7 +280,7 @@ export function checkBundle(request: BundleToCheck, intent: VaultIntent): Bundle
   if (b === undefined) return refuse('the request offers no bundle; send its steps one at a time')
   if (!only(b, BUNDLE_FIELDS.bundle)) return refuse(`the bundle is not an object of only ${BUNDLE_FIELDS.bundle.join(', ')}`)
   const ids = b.stepIds
-  if (!Array.isArray(ids) || ids.length !== steps.length || ids.some((id, i) => typeof id !== 'string' || id !== steps[i].stepId)) return refuse("the bundle's stepIds are not the request's steps, in order")
+  if (!isPlainList(ids) || ids.length !== steps.length || ids.some((id, i) => typeof id !== 'string' || id !== steps[i].stepId)) return refuse("the bundle's stepIds are not the request's steps, in order")
   const sc = b.sendCalls
   if (!only(sc, BUNDLE_FIELDS.sendCalls)) return refuse(`the bundle's sendCalls is not an object of only ${BUNDLE_FIELDS.sendCalls.join(', ')}`)
   if (sc.version !== EIP5792_VERSION) return refuse(`the bundle is not EIP-5792 version ${EIP5792_VERSION}`)
@@ -272,7 +288,7 @@ export function checkBundle(request: BundleToCheck, intent: VaultIntent): Bundle
   if (!isAddress(sc.from) || !same(sc.from as string, intent.owner)) return refuse('the bundle is not from the owner')
   if (typeof sc.chainId !== 'string' || !HEX_QUANTITY.test(sc.chainId) || `eip155:${BigInt(sc.chainId)}` !== intent.vault.chain) return refuse(`the bundle is not on the vault's chain ${intent.vault.chain}`)
   const calls = sc.calls
-  if (!Array.isArray(calls) || calls.length !== steps.length) return refuse('the bundle does not have one call per step')
+  if (!isPlainList(calls) || calls.length !== steps.length) return refuse('the bundle does not have one call per step')
   for (const [i, c] of calls.entries()) {
     if (!only(c, BUNDLE_FIELDS.call)) return refuse(`call ${i} is not an object of only ${BUNDLE_FIELDS.call.join(', ')}`)
     const p = steps[i].payload as Record<string, unknown>

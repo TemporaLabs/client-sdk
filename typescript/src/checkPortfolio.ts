@@ -35,7 +35,7 @@
  */
 import { decodeCall } from './abi/calldata.js'
 import { CHAIN, UINT256_DIGITS, isAddress, same, servedChain } from './evm.js'
-import { PAYLOAD_FIELDS, ownFieldsOnly, payloadOf } from './check.js'
+import { NOT_A_LIST, PAYLOAD_FIELDS, isPlainList, orEmpty, ownFieldsOnly, payloadOf } from './check.js'
 
 /** What the owner asked to withdraw from a portfolio, and what the caller knows independently of the steps. */
 export type PortfolioWithdrawalIntent = {
@@ -144,9 +144,12 @@ const keysAre = (o: object, want: readonly string[]) => {
 }
 /** The struct's fields exactly as listed, in order, or false. */
 const fieldsAre = (list: unknown, want: readonly (readonly [string, string])[]) =>
-  Array.isArray(list) &&
+  isPlainList(list) &&
   list.length === want.length &&
-  list.every((f, i) => f !== null && typeof f === 'object' && keysAre(f, ['name', 'type']) && f.name === want[i]![0] && f.type === want[i]![1])
+  list.every((x, i) => {
+    const f = x as { name?: unknown; type?: unknown } | null
+    return f !== null && typeof f === 'object' && keysAre(f, ['name', 'type']) && f.name === want[i]![0] && f.type === want[i]![1]
+  })
 
 /** `all`, or the fraction as `num / den`; null for anything else. */
 function fractionOf(amount: PortfolioWithdrawalIntent['amount']): { num: bigint; den: bigint } | null {
@@ -177,7 +180,7 @@ function withdrawalTerms(steps: readonly PortfolioStepToCheck[], intent: Portfol
   if (!settlement) return 'the settlement asset is not an asset id'
   const fraction = fractionOf(intent.amount)
   if (!fraction) return 'the fraction asked for is not a decimal above 0 and at most 1'
-  if (!Array.isArray(steps)) return 'the steps are not a list'
+  if (!Array.isArray(steps)) return NOT_A_LIST
   if (steps.length === 0) return 'a withdrawal with no steps has nothing to check'
   // Every comparison with NaN is false, so a clock or a lifetime that is not a finite number would admit any expiry.
   if (typeof intent.now !== 'number' || !Number.isFinite(intent.now)) return 'now is not a finite number of milliseconds'
@@ -269,6 +272,7 @@ function checkAuthorization(s: PortfolioStepToCheck, terms: Terms, intent: Portf
 function signedAssets(m: Record<string, unknown>, sale: boolean, terms: Terms, intent: PortfolioWithdrawalIntent): Amounts | string {
   const assets = Array.isArray(m['assets']) ? (m['assets'] as unknown[]) : []
   if (assets.length === 0) return 'it names no asset'
+  if (!isPlainList(assets)) return NOT_THE_FORM
   const signed: Amounts = new Map()
   for (const x of assets) {
     if (x === null || typeof x !== 'object') return NOT_THE_FORM
@@ -302,7 +306,8 @@ function checkBound(totals: Amounts, intent: PortfolioWithdrawalIntent, terms: T
 }
 
 /** Every step of a portfolio withdrawal, together: each batch's authorization, then the totals against the holdings. */
-export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[], intent: PortfolioWithdrawalIntent): PortfolioWithdrawalCheck {
+export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[], asked: PortfolioWithdrawalIntent): PortfolioWithdrawalCheck {
+  const intent = orEmpty(asked)
   const whole = (reason: string) => ({ ok: false as const, step: null, reason })
   const terms = withdrawalTerms(steps, intent)
   if (typeof terms === 'string') return whole(terms)
@@ -312,7 +317,8 @@ export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[],
   const totals: Amounts = new Map()
   let earliest = Infinity
 
-  for (const [i, s] of steps.entries()) {
+  for (const [i, given] of steps.entries()) {
+    const s = orEmpty(given)
     const refuse = (reason: string) => ({ ok: false as const, step: i, reason })
     if (s.kind !== 'sign_typed_data') return refuse(`a step of kind ${s.kind} is not a withdrawal authorization`)
     if (chainRef(s.chainId) !== terms.ref) return refuse(`the step is on chain ${String(s.chainId)}, not ${intent.chain}`)
@@ -361,7 +367,8 @@ function readPlan(plan: unknown): Amounts | null {
 }
 
 /** A portfolio deposit's steps: the enrol signature when there is one, then the transfer. */
-export function checkPortfolioDeposit(steps: readonly PortfolioStepToCheck[], intent: PortfolioDepositIntent): PortfolioDepositCheck {
+export function checkPortfolioDeposit(steps: readonly PortfolioStepToCheck[], asked: PortfolioDepositIntent): PortfolioDepositCheck {
+  const intent = orEmpty(asked)
   const whole = (reason: string) => ({ ok: false as const, step: null, reason })
   const ref = servedChain(intent.chain)
   if (!ref) return whole(`the chain ${JSON.stringify(intent.chain)} is not an EVM chain the API serves`)
@@ -369,12 +376,14 @@ export function checkPortfolioDeposit(steps: readonly PortfolioStepToCheck[], in
   if (!isAddress(intent.tokenAddress)) return whole('the token is not an address')
   if (intent.amount !== undefined && (typeof intent.amount !== 'string' || !RAW_POSITIVE.test(intent.amount))) return whole('the amount asked for is zero or not a raw amount')
 
+  if (!Array.isArray(steps)) return whole(NOT_A_LIST)
   const want: ('enrol' | 'transfer')[][] = intent.amount === undefined ? [['enrol']] : [['enrol', 'transfer'], ['transfer']]
   if (!want.some((w) => w.length === steps.length)) return whole(`a portfolio deposit${intent.amount === undefined ? ' with no amount' : ''} with ${steps.length} steps is not a shape this client admits`)
   const shape = want.find((w) => w.length === steps.length)!
   const pending: number[] = []
 
-  for (const [i, s] of steps.entries()) {
+  for (const [i, given] of (steps as readonly PortfolioStepToCheck[]).entries()) {
+    const s = orEmpty(given)
     const refuse = (reason: string) => ({ ok: false as const, step: i, reason })
     const role = shape[i]!
     const isEnrol = s.kind === 'sign_message'
