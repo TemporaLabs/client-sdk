@@ -467,3 +467,40 @@ describe('check-source and the API release tag', () => {
     }
   })
 })
+
+describe("check-pins: the guides' install pins and printed versions", () => {
+  const FILES = ['scripts/check-pins.mjs', 'typescript/package.json', 'python/pyproject.toml', 'typescript/src/generated/spec.ts', 'README.md', 'typescript/README.md', 'python/README.md', 'docs/getting-started.md']
+  const VERSION = (JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { version: string }).version
+  /** A copy of what the script reads, with `edit` applied to the root README. */
+  const run = (edit: (readme: string) => string = (r) => r) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'client-pins-'))
+    try {
+      for (const rel of FILES) fs.cpSync(path.join(repo, rel), path.join(dir, rel), { recursive: true })
+      const readme = path.join(dir, 'README.md')
+      const before = fs.readFileSync(readme, 'utf8')
+      const after = edit(before)
+      fs.writeFileSync(readme, after)
+      return { ...spawnSync(process.execPath, [path.join(dir, 'scripts', 'check-pins.mjs')], { encoding: 'utf8' }), changed: after !== before }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  it('passes on the guides as they are', () => expect(run().status).toBe(0))
+  it.each([
+    ['an npm pin of another version', `@temporalabs/client@${VERSION}`, '@temporalabs/client@9.9.9', /npm install pin says 9\.9\.9/],
+    ['an npm pin with a suffix', `@temporalabs/client@${VERSION}`, `@temporalabs/client@${VERSION}-rc.1`, /npm install pin says .*-rc\.1/],
+    ['an npm pin cut short', `@temporalabs/client@${VERSION}`, '@temporalabs/client@0.2', /npm install pin says 0\.2,/],
+    ['a Python tag of another version', `client-sdk.git@v${VERSION}#`, 'client-sdk.git@v9.9.9#', /Python install tag says 9\.9\.9/],
+    ['a Python tag with a suffix', `client-sdk.git@v${VERSION}#`, `client-sdk.git@v${VERSION}-rc.1#`, /Python install tag says .*-rc\.1/],
+    ['a tag to keep with a suffix', `\`@v${VERSION}\` tag`, `\`@v${VERSION}-rc.1\` tag`, /Python tag to keep says .*-rc\.1/],
+  ])('fails on %s', (_, from, to, why) => {
+    const r = run((readme) => readme.replace(from, to))
+    expect(r.changed).toBe(true)
+    expect(r.status).toBe(1)
+    expect(r.stderr).toMatch(why)
+  })
+  it('a pin at the end of a sentence still reads as its version', () => {
+    const r = run((readme) => readme + `\nThe pin is @temporalabs/client@${VERSION}.\n`)
+    expect(r.status).toBe(0)
+  })
+})

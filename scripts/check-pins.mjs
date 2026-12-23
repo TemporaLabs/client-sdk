@@ -20,10 +20,12 @@ if (npm !== py) {
 
 const FILES = ['README.md', 'typescript/README.md', 'python/README.md', 'docs/getting-started.md']
 // [what it is, pattern with one capture per version, the versions the captures must equal]
+// A pin is read whole, suffix and all, so `@0.2.6-rc.1` and `@0.2` are compared as written and fail.
+const PIN = String.raw`(\d+(?:\.\d+)*(?:-[0-9A-Za-z.]*[0-9A-Za-z])?)`
 const RULES = [
-  ['npm install pin', /@temporalabs\/client@(\d+\.\d+\.\d+)/g, [npm]],
-  ['Python install tag', /client-sdk\.git@v(\d+\.\d+\.\d+)#/g, [py]],
-  ['Python tag to keep', /`@v(\d+\.\d+\.\d+)` tag/g, [py]],
+  ['npm install pin', new RegExp(String.raw`@temporalabs\/client@${PIN}`, 'g'), [npm]],
+  ['Python install tag', new RegExp(String.raw`client-sdk\.git@v${PIN}`, 'g'), [py]],
+  ['Python tag to keep', new RegExp('`@v' + PIN + '` tag', 'g'), [py]],
   ['printed API version (Node)', /API_VERSION\)\)"\s+# prints (\d+\.\d+\.\d+)/g, [api]],
   ['printed versions (Python)', /# prints (\d+\.\d+\.\d+) (\d+\.\d+\.\d+)/g, [py, api]],
   ['the API this release speaks', /speaks API `(\d+\.\d+\.\d+)`/g, [api]],
