@@ -767,3 +767,30 @@ class TestTheAgentField:
         client, seen = make(lambda _: answer(200, self.INTERACTION))
         client.agent.interactions.create(body=self.BODY)
         assert "agent" not in json.loads(seen[0].content)
+
+
+class TestTheCallsThatMoveNothing:
+    """The POSTs that may be sent again without a check: the whole list, so adding one is a decision."""
+
+    MOVE_NOTHING: ClassVar[list[str]] = [
+        "quotes.create",
+        "sign_in.challenge",
+        "sign_in.revoke",
+        "sign_in.verify",
+    ]
+
+    def posts(self) -> list[str]:
+        return [name for name, op in OPERATIONS.items() if op.method == "POST"]
+
+    def test_are_exactly_these_four_each_a_generated_post(self) -> None:
+        quiet = [n for n in self.posts() if internal.lost("POST", n, "network_error", "x").message == "x"]
+        assert sorted(quiet) == self.MOVE_NOTHING
+        assert len(self.posts()) > len(self.MOVE_NOTHING)
+
+    def test_every_other_post_is_said_to_be_possibly_through_and_no_read_is(self) -> None:
+        for name in self.posts():
+            if name not in self.MOVE_NOTHING:
+                assert internal.lost("POST", name, "unreadable_answer", "x").message == "x" + WARNED
+        for name, op in OPERATIONS.items():
+            if op.method == "GET":
+                assert internal.lost("GET", name, "network_error", "x").message == "x"

@@ -728,3 +728,18 @@ class TestClientNames:
             ),
             "x-sdk-stream-name must be agent.interactions.stream",
         )
+
+    def test_fails_on_a_call_named_like_its_groups_stream(self) -> None:
+        fails(
+            lambda s: self.op(s).__setitem__("x-sdk-name", "agent.interactions.stream"),
+            "a stream name repeats another client name",
+        )
+
+    def test_fails_on_two_names_that_python_writes_the_same(self) -> None:
+        fails(
+            lambda s: self.op(s).__setitem__("x-sdk-name", "signIN.challenge"), "are both sign_in.challenge"
+        )
+
+    @pytest.mark.parametrize("name", ["requests.import", "class.list"])
+    def test_fails_on_a_word_that_is_a_python_keyword(self, name: str) -> None:
+        fails(lambda s: self.op(s).__setitem__("x-sdk-name", name), "is a Python keyword")

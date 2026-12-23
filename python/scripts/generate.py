@@ -509,6 +509,25 @@ def check_groups(names: list[str]) -> None:
                 fail(f"{head} is both a call and a group ({n})")
 
 
+def check_written(names: list[str]) -> None:
+    """Every name must be one Python can hold: no name twice (a call named like its group's stream), no two
+    names that are one name in snake_case, and no word that is a Python keyword."""
+    written: dict[str, str] = {}
+    for n in names:
+        py = py_name(n)
+        if py in written:
+            same = written[py] == n
+            fail(
+                "a stream name repeats another client name"
+                if same
+                else f"{written[py]} and {n} are both {py}"
+            )
+        written[py] = n
+        for word in py.split("."):
+            if keyword.iskeyword(word):
+                fail(f"{n}: {word} is a Python keyword")
+
+
 class Operation:
     def __init__(self, **kw: Any) -> None:
         self.id: str = kw["id"]
@@ -710,7 +729,9 @@ def operations_of(spec: dict[str, Any]) -> list[Operation]:
             # a backslash) or climb out of it (`..`) would carry the credentials elsewhere.
             if not re.fullmatch(r"/(?!/)[A-Za-z0-9._~{}/-]*", path, re.ASCII) or ".." in path.split("/"):
                 fail(f"{op_id}: path {path} is not a plain absolute path")
-    check_groups([n for o in ops for n in ([o.sdk, o.stream_sdk] if o.stream_sdk else [o.sdk])])
+    names = [n for o in ops for n in ([o.sdk, o.stream_sdk] if o.stream_sdk else [o.sdk])]
+    check_groups(names)
+    check_written(names)
     return sorted(ops, key=lambda o: o.sdk)
 
 
