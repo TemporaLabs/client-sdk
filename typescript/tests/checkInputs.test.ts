@@ -40,7 +40,13 @@ describe('a list with a field of its own or an inherited one, or with a gap', ()
     const g = new Array(l.length) as unknown[]
     return Object.setPrototypeOf(g, Object.defineProperties(Object.create(Array.prototype), Object.fromEntries(l.map((v, i) => [i, { value: v }])))) as unknown[]
   }
-  const KINDS = [['its own field', own], ['an inherited field', inherited], ['a gap', gap]] as const
+  // As many fields as entries: one entry deleted, and one other field in its place.
+  const swapped = (at: number) => (l: unknown[]) => {
+    const g = own(l)
+    delete g[at < 0 ? l.length + at : at]
+    return g
+  }
+  const KINDS = [['its own field', own], ['an inherited field', inherited], ['a gap', gap], ['its first entry swapped for a field', swapped(0)], ['its last entry swapped for a field', swapped(-1)]] as const
 
   it.each(KINDS)("is refused as the bundle's stepIds and calls: %s", (_n, put) => {
     const request = copy(vault['request'])

@@ -60,10 +60,16 @@ export function ownFieldsOnly(o: object): boolean {
 }
 
 /** Whether `v` is a list of its own entries and nothing else: no other field, none inherited, no gap. */
-export const isPlainList = (v: unknown): v is unknown[] => Array.isArray(v) && ownFieldsOnly(v) && Object.keys(v).length === v.length
+export function isPlainList(v: unknown): v is unknown[] {
+  if (!Array.isArray(v) || !ownFieldsOnly(v)) return false
+  // Its fields are exactly 0, 1, 2 and so on. A count alone would let another field stand in for a missing entry.
+  const fields = Object.keys(v)
+  return fields.length === v.length && fields.every((k, i) => k === String(i))
+}
 
 /** Null or undefined as an object with no fields, so that a check refuses it by the first field it needs. */
 export const orEmpty = <T>(v: T): NonNullable<T> => v ?? ({} as NonNullable<T>)
+/** Why steps are refused as a whole. An array is enough for them: each step is read by itself, and the list never goes to a wallet. */
 export const NOT_A_LIST = 'the steps are not a list'
 
 /**
