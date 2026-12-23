@@ -264,6 +264,8 @@ export function operationsOf(spec: Spec): Operation[] {
   if (new Set(all).size !== all.length) fail('a stream name repeats another client name')
   // A word every object already has (`constructor`, `toString`) cannot name a group or a call on the client.
   for (const n of all) for (const w of n.split('.')) if (w in Object.prototype) fail(`${n}: ${w} is a name every object already has`)
+  // `await` calls a member named `then`: a call with that name would make its group awaitable. Refused as a group's name too.
+  for (const n of all) if (n.split('.').includes('then')) fail(`${n}: then is the member await calls`)
   return ops.sort((a, b) => a.sdk.localeCompare(b.sdk))
 }
 

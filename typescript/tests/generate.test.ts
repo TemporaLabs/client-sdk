@@ -158,6 +158,8 @@ describe("each call's client name (x-sdk-name, and x-sdk-stream-name on the call
   it("fails on a call named like its group's stream", () => fails((s) => (op(s)['x-sdk-name'] = 'agent.interactions.stream'), /a stream name repeats another client name/))
   it.each(['constructor.list', 'chains.toString'])('fails on %s, a name every object already has', (name) =>
     fails((s) => (op(s)['x-sdk-name'] = name), /is a name every object already has/))
+  it.each(['chains.then', 'then.list'])('fails on %s: then is the member await calls', (name) =>
+    fails((s) => (op(s)['x-sdk-name'] = name), /then is the member await calls/))
   it("fails on a stream name that is not its group's stream", () =>
     fails((s) => (streaming(s)['x-sdk-stream-name'] = 'agent.stream'), /x-sdk-stream-name must be agent\.interactions\.stream/))
 })
