@@ -262,6 +262,8 @@ export function operationsOf(spec: Spec): Operation[] {
   checkGroups(ops.flatMap((o) => (o.streamName ? [o.sdk, o.streamName] : [o.sdk])))
   const all = ops.flatMap((o) => (o.streamName ? [o.sdk, o.streamName] : [o.sdk]))
   if (new Set(all).size !== all.length) fail('a stream name repeats another client name')
+  // A word every object already has (`constructor`, `toString`) cannot name a group or a call on the client.
+  for (const n of all) for (const w of n.split('.')) if (w in Object.prototype) fail(`${n}: ${w} is a name every object already has`)
   return ops.sort((a, b) => a.sdk.localeCompare(b.sdk))
 }
 
