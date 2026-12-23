@@ -215,7 +215,9 @@ The intent (`PortfolioWithdrawalIntent`) is:
   `balances: []`, so holdings built from `balances` alone are empty and the check refuses with "does not hold".
   `idleUsd` is a USD figure (1 USDT taken as 1 USD), not raw units: read the exact USDT balance of the smart account from
   the chain, put that in `holdings`, and check that it agrees with `idleUsd` to the cent. When `idleUsd` is null the API
-  could not read the account, so its holdings are unknown: do not build a withdrawal on them;
+  could not read the account, so its holdings are unknown: do not build a withdrawal on them.
+  Name each asset once: two entries for one address, even in different letter case, are refused. Give each amount as a
+  string; a number counts as nothing held;
 - `now`: the current time in milliseconds since the epoch, required;
 - `maxLifetimeSeconds`: optional, one hour when left out.
 
