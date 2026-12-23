@@ -5,6 +5,13 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+### Changed
+
+- **The docs say what to do when reporting a sent transaction does not succeed.** They said of the outcome `failed` that
+  nothing happened. That is about the call, not about a transaction the owner's wallet already sent. Report that same
+  transaction again, and do not start a new request. The example that submits a request's steps now stops at the first
+  error and keeps the transaction's hash. See [Errors](docs/errors.md#what-is-safe-to-try-again).
+
 ### Added
 
 - **A ready-made sign-in check** (both languages): `signInCheck` in TypeScript, `sign_in_check` in Python. Pass it as
