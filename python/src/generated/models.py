@@ -23,6 +23,8 @@ __all__ = [
     'AgentInteractionId',
     'AgentInteractionResult',
     'AgentInteractionResultData',
+    'AgentInteractionResultDataSpendRoom',
+    'AgentInteractionResultDataSpendRoomDaysItem',
     'AgentInteractionResultText',
     'AgentInteractionsCancelAnswer',
     'AgentInteractionsCreateAnswer',
@@ -330,9 +332,31 @@ class AgentInteractionResultText(JsObject):
     verified: Annotated[Literal[False], JsLiteral(False)]
     truncated: Annotated[Literal[True], JsLiteral(True)] | None = None
 
+class AgentInteractionResultDataSpendRoomDaysItem(JsObject):
+    on: Annotated[str, JsString(pattern='^[0-9]{4}-[0-9]{2}-[0-9]{2}$')]
+    reachable: Annotated[str, JsString(pattern='^(0|[1-9][0-9]*)(\\.[0-9]+)?$')]
+    paid_by_then: Annotated[str, JsString(pattern='^(0|[1-9][0-9]*)(\\.[0-9]+)?$')]
+    reserve: Annotated[str, JsString(pattern='^(0|[1-9][0-9]*)(\\.[0-9]+)?$')]
+    room: Annotated[str, JsString(pattern='^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$')]
+
+class AgentInteractionResultDataSpendRoom(JsObject):
+    js_not_null: ClassVar[frozenset[str]] = frozenset(['asked', 'fits', 'over_by'])
+    as_of: Annotated[str, JsString(pattern='^[0-9]{4}-[0-9]{2}-[0-9]{2}$')]
+    unit: Annotated[str, JsString(min_length=1)]
+    reserve: Annotated[str, JsString(pattern='^(0|[1-9][0-9]*)(\\.[0-9]+)?$')]
+    most: Annotated[str, JsString(pattern='^(0|[1-9][0-9]*)(\\.[0-9]+)?$')]
+    short_by: Annotated[str, JsString(pattern='^(0|[1-9][0-9]*)(\\.[0-9]+)?$')]
+    binding_on: Annotated[str, JsString(pattern='^[0-9]{4}-[0-9]{2}-[0-9]{2}$')]
+    asked: Annotated[str, JsString(pattern='^(0|[1-9][0-9]*)(\\.[0-9]+)?$')] | None = None
+    fits: Annotated[bool, JsBool()] | None = None
+    over_by: Annotated[str, JsString(pattern='^(0|[1-9][0-9]*)(\\.[0-9]+)?$')] | None = None
+    days: Annotated[list[AgentInteractionResultDataSpendRoomDaysItem], JsArray()]
+
 class AgentInteractionResultData(JsObject):
-    js_not_null: ClassVar[frozenset[str]] = frozenset(['absentReason'])
+    js_not_null: ClassVar[frozenset[str]] = frozenset(['absentReason', 'spendRoom', 'spendRoomAbsentReason'])
     absentReason: Annotated[Literal['NO_POLICY'], JsLiteral('NO_POLICY')] | None = None
+    spendRoom: AgentInteractionResultDataSpendRoom | None = None
+    spendRoomAbsentReason: Annotated[Annotated[Literal['NO_PART', 'MORE_THAN_ONE', 'INVALID', 'REQUEST_CHANGED', 'UNREADABLE'], JsLiteral('NO_PART', 'MORE_THAN_ONE', 'INVALID', 'REQUEST_CHANGED', 'UNREADABLE')] | Annotated[str, JsString(min_length=1)], Field(union_mode='left_to_right')] | None = None
 
 class AgentInteractionResult(JsObject):
     js_not_null: ClassVar[frozenset[str]] = frozenset(['text', 'textAbsentReason'])
