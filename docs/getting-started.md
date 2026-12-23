@@ -230,9 +230,20 @@ else if (data?.spendRoomAbsentReason) console.log('no figures:', data.spendRoomA
 - **No figures is not zero.** `spendRoomAbsentReason` is `NO_PART` (the answer gave none), `MORE_THAN_ONE` (it gave more
   than one set, and none is shown), `INVALID` (not in the expected form), `REQUEST_CHANGED` (worked out for an account
   other than the one sent) or `UNREADABLE` (the answer could not be read). Read a value you do not know as no figures.
+- **The figures approve nothing.** They say how much room there is on the dates checked, not that a payment, deposit or
+  trade should be made.
 - **Take the figures from here, not from the text.** `result.text` is written by a model and nothing has checked it.
 
-In Python the fields have the same names: `asked.body.result.data.spendRoom.most`.
+In Python the fields have the same names. Check each level first, since any of them can be `None`:
+
+```python
+result = asked.body.result if asked.ok else None
+data = result.data if result else None
+if data and data.spendRoom:
+    print(data.spendRoom.most, data.spendRoom.unit, "limited by", data.spendRoom.binding_on)
+elif data and data.spendRoomAbsentReason:
+    print("no figures:", data.spendRoomAbsentReason)
+```
 
 ### Streaming the answer
 
