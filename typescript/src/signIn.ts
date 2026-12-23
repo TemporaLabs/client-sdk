@@ -33,8 +33,8 @@ const failed = (code: string, message: string, outcome: 'failed' | 'unknown' = '
 const reason = (e: unknown): string => (e instanceof Error && e.message ? e.message : 'no reason was given')
 
 /**
- * Runs the sign-in: asks for a challenge, has the owner sign it, verifies it. The answer is a `Result` and nothing is
- * thrown. An error from either call comes back unchanged; the three that are this function's own are
+ * Runs the sign-in: asks for a challenge, has the owner sign it, verifies it. The answer is a `Result`. The one throw is a
+ * `TypeError` for a client built without `signIn.challenge` or `signIn.verify`. An error from either call comes back unchanged; the three that are this function's own are
  * `challenge_refused` (the `check` said no), `signing_failed` (the owner did not sign) and `unsupported_token_type`
  * (the token is not a Bearer token, which is the only kind the client sends). Each of the three means nothing was
  * verified, and each carries `status: 0`, which is not an HTTP status: the call never reached the API. It reads the

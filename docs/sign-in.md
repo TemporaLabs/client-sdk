@@ -8,7 +8,7 @@ wallet. The owner's private key never reaches your server or the API.
 ## The short way
 
 `signIn` runs the three steps below for you. You give it the owner and a function that has the owner sign the
-message; it returns the token. It never throws: a refusal at any step is an error result, as for every call.
+message; it returns the token. A refusal at any step is an error result, as for every call. In TypeScript the one throw is a `TypeError` for a client built without `signIn.challenge` or `signIn.verify`.
 
 ```ts
 import { createClient, signIn, withOwnerRetry } from '@temporalabs/client'
