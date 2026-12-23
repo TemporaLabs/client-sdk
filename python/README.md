@@ -68,7 +68,7 @@ A bad option, such as a `base_url` that is not an absolute URL, raises `ValueErr
 `create_client`, so no call raises for it. Reads of products (`products.list`, `products.get`, `products.figures.get`,
 `products.route`) need no owner token. Every call, its input and the error codes are listed in
 [`llms.txt`](https://github.com/TemporaLabs/client-sdk/blob/main/typescript/llms.txt), written for the TypeScript
-client; the Python names are the same.
+client; the Python names are the same words in snake_case (`signIn` is `sign_in`).
 
 ## Sign in an owner
 

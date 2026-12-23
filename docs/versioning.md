@@ -44,8 +44,8 @@ speaks; the package version says which release of the client it is. Before `1.0.
 
 **`0.2.6` is an exception: it breaks every caller of `0.2.5`.** Every call has a new name and the old names are gone.
 A range such as `^0.2.5` or `~0.2.5` installs `0.2.6` on the next update, so pin `0.2.5` exactly until your code uses the
-new names. The MCP client of an earlier version stops working when the API moves to `0.2.6`, whatever you pin, because
-the API's tools are renamed with it. The [changelog](../CHANGELOG.md) has the full table.
+new names. The MCP client of an earlier version no longer works, whatever you pin, because
+the API's tools already have their new names. The [changelog](../CHANGELOG.md) has the full table.
 
 | client | speaks the Tempora API |
 |---|---|

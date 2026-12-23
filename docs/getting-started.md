@@ -141,6 +141,10 @@ const route = await client.products.route({ query: { amount: '250', chain: 'eip1
 if (route.ok) console.log(route.body.productId, route.body.reason)
 ```
 
+`example-product` is a placeholder here and in the other guides: use an `id` that `products.list` answers. A product need
+not have every read: `null` means it has no such figure to show, and `not_found` can mean that a real product has nothing
+under that read.
+
 Each `products.figures.get` answer is checked against the shape of the read you asked for. Its TypeScript type is
 the union of all reads, so narrow it before use, as above.
 
@@ -214,8 +218,13 @@ else if (data?.spendRoomAbsentReason) console.log('no figures:', data.spendRoomA
 | `asked`, `fits`, `over_by` | Only when the question named an amount: that amount, whether it is within `most`, and by how much it is over |
 | `days` | Every check day, with `on`, `reachable`, `paid_by_then`, `reserve` and `room`, where `room` is `reachable - paid_by_then - reserve` |
 
-- **Neither field may be there.** An interaction sent without an account has neither, and a caller cannot add an account
-  as a part of its own. Write your code so that it works without them.
+- **Expect neither field today.** Only the API can send an interaction with an account, and it does not yet do so for any
+  caller: there is no input for one, and a part of your own cannot stand in for it. The fields are in the types so that
+  code written now keeps working when they arrive. Write yours so that it works without them.
+- **The field names are the API's own**, the same in both languages: `spendRoom` in camelCase, the fields inside it in
+  snake_case.
+- **`result.data.absentReason` is about something else:** why there is no target allocation. It says nothing about these
+  figures.
 - **Amounts are decimal strings.** Compare them with a decimal library, never as floating-point numbers. A day's `room`
   is below zero when that day is short.
 - **No figures is not zero.** `spendRoomAbsentReason` is `NO_PART` (the answer gave none), `MORE_THAN_ONE` (it gave more
