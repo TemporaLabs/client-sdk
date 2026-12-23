@@ -5,6 +5,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+## [v0.2.6] - 2026-12-23
+
 ### Added
 
 - **`agent` on an interaction** (both languages). `agent.interactions.create` and `agent.interactions.stream` take an
