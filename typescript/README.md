@@ -30,7 +30,7 @@ Documentation: [docs.temporalabs.com](https://docs.temporalabs.com).
 ## Install
 
 ```bash
-npm install --save-exact @temporalabs/client@0.2.6
+npm install --save-exact @temporalabs/client@0.2.7
 ```
 
 Pin the exact version: before `1.0.0` a minor version may change the interface.
