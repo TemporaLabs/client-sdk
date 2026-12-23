@@ -22,10 +22,11 @@ class Ok[T]:
 
 @dataclass(frozen=True)
 class Err:
-    """A call that did not succeed. `error.outcome` says what happened: `refused` or `failed` (nothing
-    happened) or `unknown` (a write may have gone through: check its status before trying again). `status` is
-    0 when the call got no HTTP answer. `retry_after` is the seconds the API asks the caller to wait, when it
-    says."""
+    """A call that did not succeed. `error.outcome` says what happened: `refused` (nothing happened),
+    `failed` (the call did not do what it asked: the same call can be sent again later) or `unknown` (a
+    write may have gone through: check its status before trying again). If the owner's wallet already sent a
+    transaction, report that same one again: do not start a new request. `status` is 0 when the call got no
+    HTTP answer. `retry_after` is the seconds the API asks the caller to wait, when it says."""
 
     status: int
     error: ApiError

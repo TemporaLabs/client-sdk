@@ -15,7 +15,7 @@ else console.error(r.error.code, r.error.outcome)
 The client key is a server-side secret: call the API from a server, never from a browser.
 `createClient` also takes `ownerToken` (sent on owner calls), `timeoutMs` and `fetch`; every call takes an optional second argument, `{ ownerToken?, signal? }`, whose `ownerToken` wins over the client's.
 A result is `{ ok: true, status, body, traceId? }` or `{ ok: false, status, error: { code, message, outcome }, traceId?, retryAfter? }`, where `retryAfter` is the seconds the API asks a caller to wait, when it says.
-`outcome` is `refused` (nothing happened), `failed` (nothing happened, try again later) or `unknown` (a write may have gone through: check its status before retrying).
+`outcome` is `refused` (nothing happened), `failed` (the call did not do what it asked) or `unknown` (a write may have gone through: check its status before retrying). After `failed`, it is safe to send the same call again later. If the owner's wallet already sent a transaction, report that same one again: do not start a new request.
 
 ## Calls
 

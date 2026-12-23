@@ -323,6 +323,7 @@ for (const planned of request.steps) {
   if (typeof step.chainId !== 'string') continue // a step kind from a newer API
   await wallet.switchChain(step.chainId)
   let r
+  let txHash: string | undefined
   if (is(step, 'sign_message') && step.payload) {
     r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature: await wallet.personalSignRaw(step.payload.bytes) } })
   } else if (is(step, 'sign_typed_data') && step.payload) {
@@ -330,19 +331,28 @@ for (const planned of request.steps) {
   } else if (is(step, 'send_transaction') && step.payload) {
     // Hand the wallet only the checked fields, never the whole payload.
     const { to, data, value } = step.payload
-    const txHash = await wallet.sendTransaction({ to, data, value })
+    txHash = await wallet.sendTransaction({ to, data, value })
     r = await client.requests.steps.submit({ path, body: { kind: 'transaction', txHash, wallet: null } })
   } else {
     continue // a kind this code does not handle
   }
-  if (r.ok) request = r.body
-  else if (r.error.outcome === 'unknown') break // it may have landed: read status before doing anything else
-  else console.error(r.error.code, r.error.message)
+  if (!r.ok) {
+    // Stop, and keep the hash: a transaction the wallet sent still stands, whatever the outcome of reporting it.
+    console.error(r.error.outcome, r.error.code, r.error.message, txHash)
+    break
+  }
+  request = r.body
 }
 ```
 
 `requests.steps.submit` is a write. If its outcome is `unknown`, the API may have taken the step: never submit it again
-blind. Read the request with `requests.get` first ([Errors](errors.md)).
+blind. Read the request with `requests.get` first ([Errors](errors.md)). If the step does not show a transaction the
+owner's wallet already sent, submit the same `txHash` again.
+
+If its outcome is `failed`, submit the same body again later.
+
+Either way, a transaction the owner's wallet already sent still stands. Keep its `txHash` until the step shows it. Do not
+run the loop above again for that step, which would send a second one, and do not start a new request.
 
 ## Follow a request
 
