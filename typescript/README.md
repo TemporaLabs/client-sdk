@@ -54,7 +54,9 @@ Reading products needs no key. An application that has a client key passes it as
 A call resolves to `{ ok: true, status, body }` or `{ ok: false, status, error }`, with the API's `traceId`
 when it sent one. On an error, `error.outcome` says what happened:
 
-- `refused` or `failed`: nothing happened.
+- `refused`: nothing happened.
+- `failed`: the call did not do what it asked. It is safe to send the same call again later. If the owner's wallet already
+  sent a transaction, report that same one again: do not start a new request.
 - `unknown`: a write may have gone through, so check its status before trying again.
 
 A bad option, such as a `baseUrl` that is not an absolute URL, throws a `TypeError` from `createClient`, so no

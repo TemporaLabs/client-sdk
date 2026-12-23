@@ -57,7 +57,9 @@ Reading products needs no key. An application that has a client key passes it as
 A call returns `Ok(status, body, trace_id)` or `Err(status, error, trace_id, retry_after)`; `r.ok` tells them apart.
 On an error, `error.outcome` says what happened:
 
-- `refused` or `failed`: nothing happened.
+- `refused`: nothing happened.
+- `failed`: the call did not do what it asked. It is safe to send the same call again later. If the owner's wallet already
+  sent a transaction, report that same one again: do not start a new request.
 - `unknown`: a write may have gone through, so check its status before trying again.
 
 Inputs are keyword arguments: `path=`, `query=` and `body=` as each call takes them, and `owner_token=` to send a
