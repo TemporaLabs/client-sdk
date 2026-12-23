@@ -29,7 +29,11 @@ changelog records this promise. The client tolerates answer fields it does not k
 the body, not refused. Open lists, such as request and step states, gate ids, error codes and step kinds,
 are typed as their known values or any string, so a value added later still reads.
 
-A step's `payload` is the exception. It goes to the owner's wallet, so the checks before signing refuse a payload
+There are two exceptions. The events of `agent.interactions.stream` and the venue and component entries of the catalog are
+checked against a closed list of fields: one with a field the client does not know reads as `unreadable_answer`, and a
+stream ends there. Read the interaction by its id to get the answer.
+
+The other is a step's `payload`. It goes to the owner's wallet, so the checks before signing refuse a payload
 field they do not know. A field the API adds to a payload later is refused until the client is updated to read it.
 
 Some objects allow fields beyond their named ones (the EIP-712 `domain`, for example). Their types carry

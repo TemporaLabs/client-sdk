@@ -19,7 +19,7 @@ redirect.
 |---|---|---|
 | `refused` | Nothing happened. The API said no to this call as it was. | Do not send it again unchanged. Read `code`, `message` and any `gates`, and change the input or meet the gate first. The exception is `rate_limited` (below): the same call may succeed after the wait. |
 | `failed` | Nothing happened. | It is safe to try again later. |
-| `unknown` | It may have happened: a write may have gone through. | **Never send the write again.** Read the request's state with `requests.get` or `requests.lookup` and continue from there. If there is no request to read (a sign-in call, or a `deposits.prepare` that returned no `requestId`), see below. |
+| `unknown` | It may have happened: a write may have gone through. | **Do not send the write again**, except `agent.interactions.create`, which is safe to repeat with the same `idempotencyKey` and the same body. For a request's write, read its state with `requests.get` or `requests.lookup` and continue from there. If there is no request to read (a sign-in call, or a `deposits.prepare` that returned no `requestId`), see below. |
 
 Branch on `outcome` first, and on `code` for detail. A code you do not know still comes with an outcome
 you can act on.
@@ -79,8 +79,8 @@ Some errors come from the client, not the API:
 `wrong_origin` and `invalid_path_value` will happen again with the same input: fix the configuration or
 the value rather than retrying.
 
-The writes are `deposits.prepare`, `withdrawals.prepare`, `requests.steps.submit`, `requests.cancel`, `signIn.challenge`, `signIn.verify` and
-`signIn.revoke`. `quotes.create` is sent as a `POST`, so a lost answer reads as `unknown`, but it moves nothing: ask again.
+The writes are `deposits.prepare`, `withdrawals.prepare`, `requests.steps.submit`, `requests.cancel`, `signIn.challenge`, `signIn.verify`,
+`signIn.revoke`, `agent.interactions.create` (and its stream) and `agent.interactions.cancel`. `quotes.create` is sent as a `POST`, so a lost answer reads as `unknown`, but it moves nothing: ask again.
 Every other call is a read.
 
 ## Rate limits
@@ -96,7 +96,11 @@ an `until`, wait until then.
   `positions.list`, `requests.get`, `requests.lookup`): reading changes nothing, so it is safe to call again.
 - **A write with outcome `failed`**: nothing happened; try again later.
 - **A write with outcome `refused`**: change something first. The same call will be refused again.
-- **A write with outcome `unknown`**: do not send it again. Read the request with `requests.get` (by
+- **`agent.interactions.create` with outcome `unknown`**: send it again with the same `idempotencyKey` and the same
+  body. It answers the same interaction, never a second one. A new key would start another interaction.
+- **`agent.interactions.cancel` with outcome `unknown`**: read the interaction with `agent.interactions.get`. It has
+  stopped once its `state` is `cancelled`.
+- **Any other write with outcome `unknown`**: do not send it again. Read the request with `requests.get` (by
   `requestId`, which the error may carry) or `requests.lookup` (by `nonce`, `txHash` or `operationId`). When the
   client itself lost or could not read the answer, `message` ends by saying it may have gone through (`quotes.create`,
   `signIn.challenge`, `signIn.verify` and `signIn.revoke` move nothing, so their messages do not).

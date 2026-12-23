@@ -116,13 +116,14 @@ const signedIn = await signIn(own, {
 ```
 
 This check is the minimum: the message names your API, this owner, and an expiry that has not passed and is not far
-off. A stricter one can also confirm the `Client:` line, the nonce's shape, and that `Issued:` is not in the future and
+off. The `Client:` line is a fixed label, not proof of
+which application is asking. A stricter check can also confirm the nonce's shape, and that `Issued:` is not in the future and
 at most five minutes before `Expires:`.
 
 ## The flow
 
 1. **Ask for a challenge.** `signIn.challenge({ body: { owner, origin? } })`. `owner` is the wallet
-   address; `origin` is optional and is a URI (the API document does not describe it further). The answer
+   address; `origin` is your site ([which one to send](#the-origin-to-send)). The answer
    is `{ message, nonce, expiresAt }`.
 2. **The owner signs `message` in their own wallet**, before `expiresAt`. The signature is `0x` followed by
    at least 65 bytes of hex.
@@ -166,6 +167,15 @@ sends an owner call even when it has no token; the call then goes without an `Au
 Treat the owner token like the client key: it acts for the owner until it expires or is revoked. Keep it
 on your server.
 
+## The origin to send
+
+- **With a client key, pass `origin`:** your site's exact https origin, such as `https://app.example.com`, with no path
+  and no trailing slash. It must be one of the sites registered for your key; Tempora Labs registers them when it issues
+  or updates the key. You can leave it out only when your key has exactly one site.
+- **Without a client key, leave it out.**
+
+Anything else is refused with `unknown_origin`, including a key with several sites and no `origin`.
+
 ## Calls that need the token
 
 `accounts.get`, `accounts.performance.get`, `positions.list`, `quotes.create`, `signIn.revoke`, and the request calls in
@@ -189,6 +199,8 @@ const performance = await client.accounts.performance.get({ path: { product: 'ex
 // The body itself may be null.
 if (performance.ok && performance.body !== null) console.log(performance.body.days.length)
 ```
+
+`accounts.performance.get` serves portfolios only. A vault's id is answered with `unknown_product`.
 
 ## A token for the MCP endpoint
 

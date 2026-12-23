@@ -145,7 +145,9 @@ answer fields it does not know yet. See [versioning](https://github.com/TemporaL
   are made from the API document
 
 The usage guides show TypeScript; every call, option and result has the same name in Python, written in
-snake_case where the TypeScript is camelCase (`createClient` is `create_client`, `traceId` is `trace_id`).
+snake_case where the TypeScript is camelCase (`createClient` is `create_client`; a failed result's `retryAfter` is
+`retry_after`). Fields the API sends keep the API's own names, inside an answer's `body` and inside `error`:
+`r.error.traceId`, `r.error.requestId`, `r.error.retryAfterMs`.
 
 ## Contributing
 
