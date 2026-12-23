@@ -30,8 +30,13 @@ CHECKS: Final[dict[str, Callable[[Any, Any, Any], Any]]] = {
 @pytest.mark.parametrize("c", FX["cases"], ids=lambda c: c["case"])
 def test_the_shared_cases(c: dict[str, Any]) -> None:
     base = FX["bases"][c["base"]]
-    intent = {**base["intent"], **c.get("intent", {})}
+    intent: Any = None if c.get("intent", {}) is None else {**base["intent"], **c.get("intent", {})}
     for k in c.get("drop", []):
         del intent[k]
     r = CHECKS[c["check"]](base, c["steps"] if "steps" in c else base.get("steps"), intent)
     assert (r.ok, r.reason or None) == (c["admit"], c.get("reason"))
+
+
+def test_check_bundle_refuses_a_null_request() -> None:
+    r = check_bundle(None, FX["bases"]["vaultBundle"]["intent"])
+    assert (r.ok, r.reason) == (False, "the request has no steps")

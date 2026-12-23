@@ -19,9 +19,13 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   - `checkPortfolioWithdrawal` refuses `holdings` that name one asset twice, in whatever letter case (both languages).
   - In TypeScript, `checkStep`, `checkSteps`, `checkBundle`, `checkPortfolioDeposit` and `checkPortfolioWithdrawal`
     refuse an amount, a fraction or a holding given as a number, as Python does. The types already asked for a string.
-  - `checkPortfolioWithdrawal` returns a refusal for steps that are not a list, and for missing or null `holdings`,
-    instead of raising (both languages).
-  - In TypeScript, a payload, a bundle or typed data with an inherited field is refused, as an own `__proto__` key was.
+  - Every check returns a refusal for a missing intent, for steps that are not a list and for a missing step, and
+    `checkPortfolioWithdrawal` for missing or null `holdings`, instead of raising (both languages).
+  - In TypeScript, a payload, a bundle or typed data with an inherited field is refused, as an own `__proto__` key was,
+    and so is a list in them with anything but its own entries. An application that adds an enumerable field to
+    `Object.prototype` or `Array.prototype` therefore has every step refused.
+- **Python's `sign_in` raises a clear `TypeError`** for a client without `sign_in.challenge` or `sign_in.verify`, as
+  TypeScript's `signIn` does.
 
 ## [v0.2.6] - 2026-12-23
 

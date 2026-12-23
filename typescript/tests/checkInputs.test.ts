@@ -6,7 +6,7 @@ import { checkPortfolioDeposit, checkPortfolioWithdrawal } from '../src/checkPor
 // The caller's own input to the checks before signing, from cases/check-inputs.json, which the Python tests read too.
 // Plain JavaScript and JSON reach these checks without the types, so the input is `any` here on purpose.
 type Json = Record<string, any>
-type Case = { case: string; check: string; base: string; admit: boolean; reason?: string; intent?: Json; drop?: string[]; steps?: unknown }
+type Case = { case: string; check: string; base: string; admit: boolean; reason?: string; intent?: Json | null; drop?: string[]; steps?: unknown }
 const fx = JSON.parse(readFileSync(join(__dirname, '..', '..', 'cases', 'check-inputs.json'), 'utf8')) as { bases: Record<string, Json>; cases: Case[] }
 
 const CHECKS: Record<string, (base: Json, steps: any, intent: any) => { ok: boolean; reason?: string }> = {
@@ -20,9 +20,45 @@ const CHECKS: Record<string, (base: Json, steps: any, intent: any) => { ok: bool
 describe("the caller's own input: the shared cases (cases/check-inputs.json)", () => {
   it.each(fx.cases.map((c) => [c.case, c] as const))('%s', (_name, c) => {
     const base = fx.bases[c.base]!
-    const intent = Object.fromEntries(Object.entries({ ...base['intent'], ...c.intent }).filter(([k]) => !c.drop?.includes(k)))
+    const intent = c.intent === null ? null : Object.fromEntries(Object.entries({ ...base['intent'], ...c.intent }).filter(([k]) => !c.drop?.includes(k)))
     const r = CHECKS[c.check]!(base, 'steps' in c ? c.steps : base['steps'], intent)
     expect({ ok: r.ok, reason: r.reason }).toEqual({ ok: c.admit, reason: c.reason })
+  })
+})
+
+it('checkBundle refuses a null request', () => expect(checkBundle(null as never, fx.bases['vaultBundle']!['intent'])).toEqual({ ok: false, reason: 'the request has no steps' }))
+
+// JavaScript only: a list that goes to the wallet holds its entries and nothing else.
+describe('a list with a field of its own or an inherited one, or with a gap', () => {
+  const vault = fx.bases['vaultBundle']!
+  const portfolio = fx.bases['portfolioWithdrawal']!
+  const copy = (x: Json): Json => JSON.parse(JSON.stringify(x))
+  const own = (l: unknown[]) => Object.assign([...l], { extra: '0x1' })
+  const inherited = (l: unknown[]) => Object.setPrototypeOf([...l], Object.assign(Object.create(Array.prototype), { extra: '0x1' })) as unknown[]
+  // A gap reads through to the prototype, so the entry is there to every check but is not the list's own.
+  const gap = (l: unknown[]) => {
+    const g = new Array(l.length) as unknown[]
+    return Object.setPrototypeOf(g, Object.defineProperties(Object.create(Array.prototype), Object.fromEntries(l.map((v, i) => [i, { value: v }])))) as unknown[]
+  }
+  const KINDS = [['its own field', own], ['an inherited field', inherited], ['a gap', gap]] as const
+
+  it.each(KINDS)("is refused as the bundle's stepIds and calls: %s", (_n, put) => {
+    const request = copy(vault['request'])
+    expect(checkBundle(request as never, vault['intent']).ok).toBe(true)
+    expect(checkBundle({ ...request, bundle: { ...request['bundle'], stepIds: put(request['bundle'].stepIds) } } as never, vault['intent'])).toMatchObject({ ok: false, reason: expect.stringMatching(/stepIds/) })
+    const sendCalls = { ...request['bundle'].sendCalls, calls: put(request['bundle'].sendCalls.calls) }
+    expect(checkBundle({ ...request, bundle: { ...request['bundle'], sendCalls } } as never, vault['intent'])).toMatchObject({ ok: false, reason: expect.stringMatching(/one call per step/) })
+  })
+  it.each(KINDS)("is refused in a withdrawal's types and assets: %s", (_n, put) => {
+    const at = (change: (typed: Json) => void) => {
+      const steps = copy(portfolio['steps']) as Json[]
+      change(steps[0]!['payload'].typedData)
+      return checkPortfolioWithdrawal(steps as never, portfolio['intent'])
+    }
+    expect(at(() => {}).ok).toBe(true)
+    expect(at((t) => (t['types'].Withdrawal = put(t['types'].Withdrawal)))).toMatchObject({ ok: false, step: 0, reason: expect.stringMatching(/not in the form/) })
+    expect(at((t) => (t['types'].WithdrawalAsset = put(t['types'].WithdrawalAsset)))).toMatchObject({ ok: false, step: 0, reason: expect.stringMatching(/not in the form/) })
+    expect(at((t) => (t['message'].assets = put(t['message'].assets)))).toMatchObject({ ok: false, step: 0, reason: expect.stringMatching(/not in the form/) })
   })
 })
 
