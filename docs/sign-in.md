@@ -79,17 +79,19 @@ It refuses the challenge, with nothing signed, unless all of these hold:
 - it names your site (the host and the origin) or the API's host;
 - it names this owner, checksummed;
 - its nonce is the one the API sent beside it (`signIn` passes that in);
-- it has not expired, lasts at most 10 minutes, and expires at most 10 minutes from now.
+- it has not expired, lasts at most 10 minutes, and expires at most 10 minutes from now;
+- no line is longer than 200 characters.
 
 The refusal is `challenge_refused`, and its message says which one failed. The API gives a challenge five minutes, so a
 clock that is wrong by more than that refuses a good one; `now` lets you supply the time. An address, origin or host that
-cannot be compared, such as an origin with a path, throws a `TypeError` (Python: a `ValueError`) when you make the check.
+cannot be compared, such as an origin with a path or with its scheme's default port, throws a `TypeError` (Python: a `ValueError`) when you make the check.
 
 The statement's wording, the `Client:` label and the chain id are not compared with fixed values; the chain only has to be
 one the API serves. The check knows today's two messages, so a client may need an update if the API adds another.
 
 You can still pass a function of your own. It gets the message, and only a return of `true` goes on. Compare the message
-with what you know, never with values read from the message itself.
+with what you know, never with values read from the message itself. If your function calls a ready-made check, it has only
+the message to pass on, so the nonce is then not compared with the API's.
 
 ```python
 from temporalabs_client import sign_in, sign_in_check

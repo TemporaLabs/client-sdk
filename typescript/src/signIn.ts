@@ -53,7 +53,7 @@ export async function signIn(client: { signIn: Pick<Client['signIn'], 'challenge
   if (check) {
     let verdict: unknown
     try {
-      verdict = await (takesNonce(check) ? check(message, nonce) : check(message))
+      verdict = await (takesNonce(check) ? check(message, nonce ?? '') : check(message))
     } catch (e) {
       return failed('challenge_refused', `The sign-in challenge was refused before signing: ${reason(e)}. Nothing was signed.`)
     }

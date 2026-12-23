@@ -36,6 +36,14 @@ describe('signIn with a ready-made check', () => {
     expect(r).toMatchObject({ ok: false, error: { code: 'challenge_refused', message: "The sign-in challenge was refused before signing: the message's nonce is not the challenge's. Nothing was signed." } })
     expect(signMessage).not.toHaveBeenCalled()
   })
+  it('refuses a challenge that came with no nonce', async () => expect((await flow(null as unknown as string)).r).toMatchObject({ ok: false }))
+  it('compares an absent nonce, rather than skipping it, when the client does not check answers', async () => {
+    const signMessage = jest.fn(async () => '0xsig')
+    const client = { signIn: { challenge: async () => ({ ok: true, status: 200, body: { message: c.message, nonce: null } }), verify: jest.fn() } } as unknown as Parameters<typeof signIn>[0]
+    const r = await signIn(client, { owner: OWNER, signMessage, check: signInCheck({ ...c.options, now: () => c.now }) })
+    expect(r).toMatchObject({ ok: false, error: { code: 'challenge_refused' } })
+    expect(signMessage).not.toHaveBeenCalled()
+  })
   it("passes a caller's own check the message alone, as before", async () => {
     const check = jest.fn((..._args: unknown[]) => true)
     const fetch = (async () => new Response(JSON.stringify({ message: 'x', nonce: 'n', expiresAt: '2027-01-15T08:05:00.000Z' }), { status: 200 })) as unknown as typeof globalThis.fetch

@@ -25,8 +25,11 @@ from ._evm import SERVED_CHAINS, is_address, to_checksum
 
 __all__ = ["SignInCheck", "sign_in_check"]
 
-_ORIGIN: Final = re.compile(r"https?://([a-z0-9.-]+(?::[0-9]{1,5})?)", re.ASCII)
-_HOST: Final = re.compile(r"[a-z0-9.-]+(?::[0-9]{1,5})?", re.ASCII)
+_ORIGIN: Final = re.compile(r"(https?)://([a-z0-9.-]+(?::([1-9][0-9]{0,4}))?)", re.ASCII)
+_HOST: Final = re.compile(r"[a-z0-9.-]+(?::[1-9][0-9]{0,4})?", re.ASCII)
+# The port each scheme leaves out of an origin: the API writes none, so an origin that names it would match no
+# message.
+_DEFAULT_PORT: Final = {"http": "80", "https": "443"}
 _PRINTABLE: Final = re.compile(r"[\x20-\x7e\n]*", re.ASCII)
 _NONCE: Final = re.compile(r"[A-Za-z0-9]{8,}", re.ASCII)
 _TIME: Final = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", re.ASCII)
@@ -34,6 +37,8 @@ _SITE_HEADER: Final = " wants you to sign in with your Ethereum account:"
 _PLAIN_HEADING: Final = "Tempora sign-in"
 # The longest a challenge may last, and the furthest ahead its expiry may be. The API gives five minutes.
 _MAX_LIFETIME_MS: Final = 10 * 60_000
+# The longest line, so that the two lines whose words are not compared cannot fill the wallet's screen.
+_MAX_LINE: Final = 200
 _EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
 _SITE_LINES: Final = (
     "", "", "", "", "",
@@ -98,9 +103,13 @@ def _time_of(v: str) -> int | None:
     if not _TIME.fullmatch(v):
         return None
     try:
-        return (datetime.fromisoformat(v) - _EPOCH) // timedelta(milliseconds=1)
-    except ValueError:
+        t = datetime.fromisoformat(v)
+    except (ValueError, OverflowError):
         return None
+    # Written back and compared, since some versions of Python read hour 24 as the next day.
+    if t.isoformat(timespec="milliseconds").replace("+00:00", "Z") != v:
+        return None
+    return (t - _EPOCH) // timedelta(milliseconds=1)
 
 
 class SignInCheck:
@@ -127,6 +136,8 @@ class SignInCheck:
         f = _plain_fields(message) if self._origin is None else _site_fields(message)
         if f is None:
             return "the message is not in the form of a sign-in"
+        if any(len(line) > _MAX_LINE for line in message.split("\n")):
+            return "the message has a line of more than 200 characters"
         if f.place != self._place or f.uri != self._origin:
             return f"the message is not for {self._origin or self._place}"
         if f.owner != self._owner:
@@ -141,8 +152,10 @@ class SignInCheck:
         at: Any = time.time() * 1000 if self._now is None else self._now()
         if not isinstance(at, int | float) or isinstance(at, bool) or not math.isfinite(at):
             return "now is not a finite number of milliseconds"
+        # An issue time ahead of `at` is allowed: the last rule here already keeps the expiry within 10
+        # minutes of it.
         if expires <= at:
-            return "the message has expired"
+            return "the message has expired; check this machine's clock if it was just issued"
         if expires - issued > _MAX_LIFETIME_MS:
             return "the message is valid for more than 10 minutes"
         if expires - at > _MAX_LIFETIME_MS:
@@ -170,12 +183,12 @@ def sign_in_check(
         raise ValueError("sign_in_check needs either origin or host, and not both")
     if origin is not None:
         m = _ORIGIN.fullmatch(origin) if isinstance(origin, str) else None
-        if m is None:
+        if m is None or m.group(3) == _DEFAULT_PORT[m.group(1)]:
             raise ValueError(
                 "sign_in_check needs origin as a lower-case origin, "
-                "such as https://app.example.com, with no path"
+                "such as https://app.example.com, with no path and no default port"
             )
-        return SignInCheck(owner=owner, origin=origin, place=m.group(1), now=now)
+        return SignInCheck(owner=owner, origin=origin, place=m.group(2), now=now)
     if not isinstance(host, str) or not _HOST.fullmatch(host):
         raise ValueError("sign_in_check needs host as a lower-case host, with no scheme and no path")
     return SignInCheck(owner=owner, origin=None, place=host, now=now)

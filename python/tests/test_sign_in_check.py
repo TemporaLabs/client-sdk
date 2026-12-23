@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from typing import Any, Final
 
 import httpx
 import pytest
-from temporalabs_client import Result, SignedIn, create_client, sign_in, sign_in_check
+from temporalabs_client import Ok, Result, SignedIn, create_client, sign_in, sign_in_check
 
 from conftest import read_case
 
@@ -75,6 +76,22 @@ class TestSignInWithAReadyMadeCheck:
         assert not r.ok
         assert r.error.code == "challenge_refused"
         assert "the message's nonce is not the challenge's" in r.error.message
+        assert signed == []
+
+    def test_compares_an_absent_nonce_rather_than_skipping_it(self) -> None:
+        body = SimpleNamespace(message=FIRST["message"], nonce=None)
+        calls = SimpleNamespace(challenge=lambda **_: Ok(200, body), verify=None)
+        client: Any = SimpleNamespace(sign_in=calls)
+        signed: list[str] = []
+
+        def sign(message: str) -> str:
+            signed.append(message)
+            return "0xsig"
+
+        check = sign_in_check(**FIRST["options"], now=lambda: FIRST["now"])
+        r = sign_in(client, owner=FIRST["options"]["owner"], sign_message=sign, check=check)
+        assert not r.ok
+        assert r.error.code == "challenge_refused"
         assert signed == []
 
     def test_passes_a_callers_own_check_the_message_alone(self) -> None:

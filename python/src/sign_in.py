@@ -74,7 +74,7 @@ def sign_in(
     nonce: str = challenge.body.nonce
     if check is not None:
         try:
-            verdict = check(message, nonce) if isinstance(check, SignInCheck) else check(message)
+            verdict = check(message, nonce or "") if isinstance(check, SignInCheck) else check(message)
         except Exception as e:
             return _failed(
                 "challenge_refused",

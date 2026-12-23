@@ -33,8 +33,10 @@ export type SignInCheckOptions = {
 /** Returns `true`, or throws an `Error` whose message says why the challenge is refused. `signIn` passes it the nonce. */
 export type SignInCheck = (message: string, nonce?: string) => true
 
-const ORIGIN = /^https?:\/\/([a-z0-9.-]+(?::[0-9]{1,5})?)$/
-const HOST = /^[a-z0-9.-]+(?::[0-9]{1,5})?$/
+const ORIGIN = /^(https?):\/\/([a-z0-9.-]+(?::([1-9][0-9]{0,4}))?)$/
+const HOST = /^[a-z0-9.-]+(?::[1-9][0-9]{0,4})?$/
+/** The port each scheme leaves out of an origin: the API writes none, so an origin that names it would match no message. */
+const DEFAULT_PORT: Record<string, string> = { http: '80', https: '443' }
 const PRINTABLE = /^[\x20-\x7e\n]*$/
 const NONCE = /^[A-Za-z0-9]{8,}$/
 const TIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/
@@ -42,6 +44,8 @@ const SITE_HEADER = ' wants you to sign in with your Ethereum account:'
 const PLAIN_HEADING = 'Tempora sign-in'
 /** The longest a challenge may last, and the furthest ahead its expiry may be. The API gives five minutes. */
 const MAX_LIFETIME_MS = 10 * 60_000
+/** The longest line, so that the two lines whose words are not compared cannot fill the wallet's screen. */
+const MAX_LINE = 200
 
 /** What a message says, read line by line; or null when it is not in the form. */
 type Fields = { place: string; owner: string; uri?: string; chainId?: string; nonce: string; issued: string; expires: string }
@@ -66,10 +70,16 @@ function plainFields(message: string): Fields | null {
   return { place: l[1]!, owner: l[3]!, nonce: l[4]!, issued: times[0]!, expires: times[1]! }
 }
 
-/** A UTC time in the one form the messages carry, in milliseconds, or null; a date that does not exist is null. */
+/** A UTC time in the one form the messages carry, in milliseconds, or null; a date that does not exist, or the year 0, is null. */
 function timeOf(v: string): number | null {
-  const ms = TIME.test(v) ? Date.parse(v) : NaN
+  const ms = TIME.test(v) && !v.startsWith('0000') ? Date.parse(v) : NaN
   return Number.isFinite(ms) && new Date(ms).toISOString() === v ? ms : null
+}
+
+/** The host an origin names, or undefined when it is not an origin as a browser writes it. */
+function placeOf(origin: unknown): string | undefined {
+  const m = typeof origin === 'string' ? ORIGIN.exec(origin) : null
+  return m && m[3] !== DEFAULT_PORT[m[1]!] ? m[2] : undefined
 }
 
 /**
@@ -78,17 +88,21 @@ function timeOf(v: string): number | null {
  * host it cannot compare with.
  */
 export function signInCheck(options: SignInCheckOptions): SignInCheck {
-  const { owner, origin, host, now = Date.now } = options
+  const { owner, now = Date.now } = options
+  // Null is read as left out, as Python reads None.
+  const origin = options.origin ?? undefined
+  const host = options.host ?? undefined
   if (!isAddress(owner)) throw new TypeError('signInCheck needs owner, a wallet address')
   if ((origin === undefined) === (host === undefined)) throw new TypeError('signInCheck needs either origin or host, and not both')
-  const place = origin === undefined ? (typeof host === 'string' && HOST.test(host) ? host : undefined) : typeof origin === 'string' ? ORIGIN.exec(origin)?.[1] : undefined
-  if (place === undefined) throw new TypeError(origin === undefined ? 'signInCheck needs host as a lower-case host, with no scheme and no path' : 'signInCheck needs origin as a lower-case origin, such as https://app.example.com, with no path')
+  const place = origin === undefined ? (typeof host === 'string' && HOST.test(host) ? host : undefined) : placeOf(origin)
+  if (place === undefined) throw new TypeError(origin === undefined ? 'signInCheck needs host as a lower-case host, with no scheme and no path' : 'signInCheck needs origin as a lower-case origin, such as https://app.example.com, with no path and no default port')
   const checksummed = toChecksum(owner.slice(2))
 
   const refusal = (message: unknown, nonce: unknown): string | null => {
     if (typeof message !== 'string' || !PRINTABLE.test(message)) return 'the message is not plain text'
     const f = origin === undefined ? plainFields(message) : siteFields(message)
     if (!f) return 'the message is not in the form of a sign-in'
+    if (message.split('\n').some((l) => l.length > MAX_LINE)) return 'the message has a line of more than 200 characters'
     if (f.place !== place || (origin !== undefined && f.uri !== origin)) return `the message is not for ${origin ?? place}`
     if (f.owner !== checksummed) return 'the message is for another owner'
     if (f.chainId !== undefined && !SERVED_CHAINS.includes(f.chainId)) return 'the message names a chain the API does not serve'
@@ -98,7 +112,8 @@ export function signInCheck(options: SignInCheckOptions): SignInCheck {
     if (issued === null || expires === null || expires <= issued) return "the message's times cannot be read"
     const at = now()
     if (typeof at !== 'number' || !Number.isFinite(at)) return 'now is not a finite number of milliseconds'
-    if (expires <= at) return 'the message has expired'
+    // An issue time ahead of `at` is allowed: the last rule here already keeps the expiry within 10 minutes of it.
+    if (expires <= at) return "the message has expired; check this machine's clock if it was just issued"
     if (expires - issued > MAX_LIFETIME_MS) return 'the message is valid for more than 10 minutes'
     if (expires - at > MAX_LIFETIME_MS) return "the message expires more than 10 minutes from now; check this machine's clock"
     return null
