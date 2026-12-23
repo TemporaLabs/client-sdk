@@ -134,6 +134,31 @@ describe('a call that streams (text/event-stream with x-events)', () => {
     fails((s) => (content(s, '/v1/agent/interactions/{interactionId}', 'get')['text/event-stream'] = JSON.parse(JSON.stringify(stream(s)))), /only a POST with a body may stream/))
 })
 
+describe("each call's client name (x-sdk-name, and x-sdk-stream-name on the call that streams)", () => {
+  const op = (s: Spec) => s.paths['/v1/chains']!.get!
+  const streaming = (s: Spec) => s.paths['/v1/agent/interactions']!.post!
+  const fails = (mutate: (s: Spec) => void, why: RegExp) => {
+    const s = clone()
+    mutate(s)
+    expect(() => generate(s)).toThrow(why)
+  }
+  it('is read from the document as written', () => {
+    const names = operationsOf(SPEC).map((o) => o.sdk)
+    expect(names).toContain('signIn.challenge')
+    expect(names).toContain('agent.interactions.create')
+    expect(operationsOf(SPEC).filter((o) => o.streamName !== null).map((o) => [o.sdk, o.streamName])).toEqual([['agent.interactions.create', 'agent.interactions.stream']])
+  })
+  it('fails on a missing name', () => fails((s) => delete op(s)['x-sdk-name'], /chains_list has no x-sdk-name/))
+  it.each(['chains', 'Chains.list', 'chains.List', 'chains..list', 'chains.list-all'])('fails on %s, which is not dotted camelCase words', (name) =>
+    fails((s) => (op(s)['x-sdk-name'] = name), /is not dotted camelCase words/))
+  it('fails on a name used twice', () => fails((s) => (op(s)['x-sdk-name'] = 'products.list'), /duplicate x-sdk-name products\.list/))
+  it('fails on a name that is both a call and a group', () => fails((s) => (op(s)['x-sdk-name'] = 'products.get.all'), /products\.get is both a call and a group/))
+  it('fails on a stream without its name', () => fails((s) => delete streaming(s)['x-sdk-stream-name'], /streams but has no x-sdk-stream-name/))
+  it('fails on a stream name with no events', () => fails((s) => (op(s)['x-sdk-stream-name'] = 'chains.stream'), /has x-sdk-stream-name but no stream events/))
+  it("fails on a stream name that is not its group's stream", () =>
+    fails((s) => (streaming(s)['x-sdk-stream-name'] = 'agent.stream'), /x-sdk-stream-name must be agent\.interactions\.stream/))
+})
+
 describe('the type printer fails rather than drop part of a schema', () => {
   it.each([
     ['a $ref beside properties', { $ref: '#/components/schemas/Time', properties: { a: { type: 'string' } } }],
