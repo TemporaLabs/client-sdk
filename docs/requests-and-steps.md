@@ -293,7 +293,9 @@ import type { Request, Step } from '@temporalabs/client'
 // Your own wallet code, run by the owner.
 declare const wallet: {
   switchChain(chainId: string): Promise<void>
-  signRawBytes(bytes: string): Promise<string>
+  // `personal_sign` of the raw bytes (viem: `signMessage({ message: { raw: bytes } })`); never a signature over the
+  // bytes as a bare digest.
+  personalSignRaw(bytes: string): Promise<string>
   signTypedData(typedData: unknown): Promise<string>
   sendTransaction(tx: { to: string; data: string; value: string }): Promise<string>
 }
@@ -306,18 +308,20 @@ type Known = 'sign_message' | 'sign_typed_data' | 'send_transaction'
 const is = <K extends Known>(s: Step, kind: K): s is Extract<Step, { kind: K }> => s.kind === kind
 
 // Check the steps before anything is signed (above): checkSteps for a vault, the two portfolio checks for a
-// portfolio. Run the check again before each signature.
+// portfolio. The loop below runs the check again on the current request before each signature.
 declare function checkBeforeSigning(steps: Request['steps']): { ok: true } | { ok: false; reason: string }
-const verdict = checkBeforeSigning(request.steps)
-if (!verdict.ok) throw new Error(`not signing: ${verdict.reason}`)
-for (const step of request.steps) {
-  if (step.state !== 'ready') continue
+for (const planned of request.steps) {
+  // `request` is replaced by each answer: read the step from its current copy, and check that copy.
+  const step = request.steps.find((s) => s.stepId === planned.stepId)
+  if (!step || step.state !== 'ready') continue
+  const verdict = checkBeforeSigning(request.steps)
+  if (!verdict.ok) throw new Error(`not signing: ${verdict.reason}`)
   const path = { requestId: request.requestId, stepId: step.stepId }
   if (typeof step.chainId !== 'string') continue // a step kind from a newer API
   await wallet.switchChain(step.chainId)
   let r
   if (is(step, 'sign_message') && step.payload) {
-    r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature: await wallet.signRawBytes(step.payload.bytes) } })
+    r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature: await wallet.personalSignRaw(step.payload.bytes) } })
   } else if (is(step, 'sign_typed_data') && step.payload) {
     r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature: await wallet.signTypedData(step.payload.typedData) } })
   } else if (is(step, 'send_transaction') && step.payload) {
