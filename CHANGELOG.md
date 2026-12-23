@@ -26,6 +26,10 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
     `Object.prototype` or `Array.prototype` therefore has every step refused.
 - **Python's `sign_in` raises a clear `TypeError`** for a client without `sign_in.challenge` or `sign_in.verify`, as
   TypeScript's `signIn` does.
+- **A long stream no longer adds to your signal** (TypeScript). `agent.interactions.stream` added an `abort` listener to
+  the `signal` you pass for every piece of the answer it read, and left them there. It now keeps at most one, and none
+  once the stream ends. With a `fetch` of your own that ignores its `signal`, an error answer that stops partway is now
+  closed when the wait for it ends.
 
 ## [v0.2.6] - 2026-12-23
 

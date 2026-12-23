@@ -1,7 +1,9 @@
+import { getEventListeners } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { createClient } from '../src/index'
+import { readEvents } from '../src/stream'
 
 type Answer = { status: number; contentType: string; body: string; retryAfter?: string }
 type Item = { event: string; id?: string } | { failure: { status: number; code: string; outcome: string; retryAfter?: number } }
@@ -193,5 +195,94 @@ describe('agent_interaction_stream', () => {
     const r = await client.agent.interactions.create({ body: { ...BODY, stream: true } })
     expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'stream_needs_stream_call', outcome: 'failed' } })
     expect(sent).toBe(0)
+  })
+
+  it('reading a long stream keeps at most one listener on the caller\'s signal, and none once it ends', async () => {
+    const signal = new AbortController().signal
+    let left = 200
+    let most = 0
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        most = Math.max(most, getEventListeners(signal, 'abort').length)
+        if (left-- === 0) return c.close()
+        c.enqueue(new TextEncoder().encode(`data: ${left}\n\n`))
+      },
+    })
+    expect(await collect(readEvents(body, 5_000, signal))).toHaveLength(200)
+    expect(most).toBeLessThanOrEqual(1)
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0)
+  })
+
+  it('a stream left early, or one that drops, leaves no listener on the caller\'s signal', async () => {
+    const signal = new AbortController().signal
+    const one = () => new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new TextEncoder().encode('data: 1\n\n')) })
+    for await (const _ of readEvents(one(), 5_000, signal)) break
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0)
+    await expect(collect(readEvents(one(), 20, signal))).rejects.toMatchObject({ name: 'TimeoutError' })
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0)
+  })
+
+  it('a caller who stops it while it waits for the next event is answered at once', async () => {
+    const stop = new AbortController()
+    const body = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new TextEncoder().encode('data: 1\n\n')) })
+    const it = readEvents(body, 60_000, stop.signal)
+    expect((await it.next()).value).toMatchObject({ data: '1' })
+    const next = it.next()
+    setTimeout(() => stop.abort(new Error('enough')), 5)
+    await expect(next).rejects.toThrow('enough')
+  })
+
+  it.each(['the timeout', 'the caller'])('an error answer whose body never ends is cancelled when %s stops the wait', async (who) => {
+    const stop = new AbortController()
+    let cancelled = 0
+    let sentWith: AbortSignal | undefined
+    // A given fetch that ignores the signal, so only the client can let the body go.
+    const fetch = (async (_: unknown, init: RequestInit) => {
+      sentWith = init.signal!
+      const body = new ReadableStream<Uint8Array>({
+        start: (c) => c.enqueue(new TextEncoder().encode('{"error":')),
+        cancel: () => void cancelled++,
+      })
+      if (who === 'the caller') setTimeout(() => stop.abort(), 5)
+      return new Response(body, { status: 503, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof globalThis.fetch
+    const client = createClient({ baseUrl: 'https://api.example.com', fetch, timeoutMs: who === 'the caller' ? 5_000 : 30 })
+    const items = await collect(client.agent.interactions.stream({ body: BODY }, { signal: stop.signal }))
+    expect(items).toMatchObject([{ ok: false, status: 503, error: { code: 'unreadable_answer', outcome: 'unknown' } }])
+    expect(cancelled).toBe(1)
+    expect(getEventListeners(sentWith!, 'abort')).toHaveLength(0)
+  })
+
+  it('an error answer is read whole, however its bytes are cut, and leaves no listener', async () => {
+    let sentWith: AbortSignal | undefined
+    const bytes = new TextEncoder().encode(JSON.stringify({ error: { code: 'rate_limited', message: 'trop de requêtes 😀', outcome: 'failed' } }))
+    const fetch = (async (_: unknown, init: RequestInit) => {
+      sentWith = init.signal!
+      let at = 0
+      const body = new ReadableStream<Uint8Array>({
+        pull: (c) => (at < bytes.length ? c.enqueue(bytes.slice(at, ++at)) : c.close()),
+      })
+      return new Response(body, { status: 429, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof globalThis.fetch
+    const client = createClient({ baseUrl: 'https://api.example.com', fetch })
+    const items = await collect(client.agent.interactions.stream({ body: BODY }, { signal: new AbortController().signal }))
+    expect(items).toMatchObject([{ ok: false, status: 429, error: { code: 'rate_limited', message: 'trop de requêtes 😀' } }])
+    expect(getEventListeners(sentWith!, 'abort')).toHaveLength(0)
+  })
+
+  it.each([
+    ['no body', undefined],
+    ['a body that is not a web stream', { pipe: () => {} }],
+  ])('an error answer from a given fetch with json() and %s is still read', async (_, body) => {
+    const error = { code: 'rate_limited', message: 'x', outcome: 'failed' }
+    const fetch = (async () => ({ ok: false, status: 429, headers: new Headers(), body, json: async () => ({ error }) })) as unknown as typeof globalThis.fetch
+    const client = createClient({ baseUrl: 'https://api.example.com', fetch })
+    expect(await collect(client.agent.interactions.stream({ body: BODY }))).toMatchObject([{ ok: false, status: 429, error }])
+  })
+
+  it('an error answer whose json() never settles is bounded by timeoutMs', async () => {
+    const fetch = (async () => ({ ok: false, status: 503, headers: new Headers(), json: () => new Promise(() => {}) })) as unknown as typeof globalThis.fetch
+    const client = createClient({ baseUrl: 'https://api.example.com', fetch, timeoutMs: 30 })
+    expect(await collect(client.agent.interactions.stream({ body: BODY }))).toMatchObject([{ ok: false, status: 503, error: { code: 'unreadable_answer', outcome: 'unknown' } }])
   })
 })
