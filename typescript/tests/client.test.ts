@@ -1,5 +1,6 @@
 import { OPERATIONS } from '../src/generated/spec'
 import { createClient } from '../src/index'
+import { lost } from '../src/internal'
 
 type Seen = { url: string; init: RequestInit }
 const answer = (status: number, body: unknown, headers: Record<string, string> = { 'x-trace-id': 't-1' }) =>
@@ -490,5 +491,20 @@ describe('the agent field', () => {
     const { client, seen } = make(() => answer(200, interaction))
     await client.agent.interactions.create({ body: { parts: [{ kind: 'text', text: 'hi' }], idempotencyKey: 'k-1' } })
     expect(JSON.parse(String(seen[0]!.init.body))).not.toHaveProperty('agent')
+  })
+})
+
+describe('the calls a POST may be sent again for without a check', () => {
+  // The whole list. A call added here stops warning that it may have gone through, so adding one is a decision.
+  const MOVE_NOTHING = ['quotes.create', 'signIn.challenge', 'signIn.revoke', 'signIn.verify']
+  const posts = Object.entries(OPERATIONS).filter(([, o]) => o.method === 'POST').map(([name]) => name)
+  const quiet = (name: string) => lost('POST', name, 'network_error', 'x').message === 'x'
+  it('are exactly these four, each a generated POST', () => {
+    expect(posts.filter(quiet).sort()).toEqual(MOVE_NOTHING)
+    expect(posts.length).toBeGreaterThan(MOVE_NOTHING.length)
+  })
+  it('every other POST is said to be possibly through, and no read ever is', () => {
+    for (const name of posts.filter((n) => !MOVE_NOTHING.includes(n))) expect(lost('POST', name, 'unreadable_answer', 'x').message).toBe('x' + WARNED)
+    for (const [name, o] of Object.entries(OPERATIONS)) if (o.method === 'GET') expect(lost('GET', name, 'network_error', 'x').message).toBe('x')
   })
 })
