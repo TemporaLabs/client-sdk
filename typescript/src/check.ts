@@ -53,11 +53,20 @@ export const PAYLOAD_FIELDS = Object.freeze({
   sign_typed_data: Object.freeze(['generation', 'expiresAt', 'typedData'] as const),
 })
 
-/** The payload as a plain object holding only the fields `kind` defines, or null. An own `__proto__` key is a field like any other, so it is refused. */
+/** Whether every enumerable field of `o` is its own. The checks take an inherited field as an unknown one. */
+export function ownFieldsOnly(o: object): boolean {
+  for (const k in o) if (!Object.hasOwn(o, k)) return false
+  return true
+}
+
+/**
+ * The payload as a plain object holding only the fields `kind` defines, or null. An own `__proto__` key is a field like
+ * any other, so it is refused, and so is a payload that inherits a field.
+ */
 export function payloadOf(payload: unknown, kind: keyof typeof PAYLOAD_FIELDS): Record<string, unknown> | null {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null
   const allowed: readonly string[] = PAYLOAD_FIELDS[kind]
-  return Object.keys(payload).every((k) => allowed.includes(k)) ? (payload as Record<string, unknown>) : null
+  return ownFieldsOnly(payload) && Object.keys(payload).every((k) => allowed.includes(k)) ? (payload as Record<string, unknown>) : null
 }
 
 export type VaultCall = 'approve' | 'deposit' | 'withdraw' | 'redeem'
@@ -85,6 +94,8 @@ const ARGS: Readonly<Record<VaultCall, readonly Word[]>> = {
 const CALLS = Object.fromEntries(Object.entries(SELECTORS).map(([selector, call]) => [selector, ARGS[call]]))
 // A raw amount is a uint256: at most 78 digits; a longer one is refused as malformed.
 const RAW = new RegExp(`^(0|[1-9][0-9]{0,${UINT256_DIGITS - 1}})$`)
+// A string only, as the types ask and as the Python client does.
+const isRaw = (v: unknown): v is string => typeof v === 'string' && RAW.test(v)
 /** An approval this large is unlimited in effect, whatever the intent says: never admitted. */
 const UNLIMITED_APPROVAL = 2n ** 128n
 
@@ -125,7 +136,7 @@ export function checkStep(step: StepToCheck, intent: VaultIntent, expected?: Vau
   if (!isAddress(owner)) return refuse('the owner is not an address')
   // An amount of nothing is never asked for: refused before any step is read, so no zero-amount call is admitted.
   const asked = intent.action === 'deposit' ? intent.assets : intent.amount.kind === 'all' ? null : intent.amount.raw
-  if (asked !== null && (!RAW.test(asked) || BigInt(asked) === 0n)) return refuse('the amount asked for is zero or not a raw amount')
+  if (asked !== null && (!isRaw(asked) || BigInt(asked) === 0n)) return refuse('the amount asked for is zero or not a raw amount')
   if (step.kind !== 'send_transaction') return refuse(`a step of kind ${step.kind} is not a vault transaction`)
   if (step.chainId !== vault.chain) return refuse(`the step is on chain ${String(step.chainId)}, not the vault's chain ${vault.chain}`)
   if (step.payload === undefined) return refuse('the step has nothing to sign yet')
@@ -138,7 +149,7 @@ export function checkStep(step: StepToCheck, intent: VaultIntent, expected?: Vau
   if (typeof d === 'string') return refuse(d)
   if (expected !== undefined && d.call !== expected) return refuse(`a ${d.call} is not the call this step's position takes: ${expected}`)
   const [a, b, c] = d.words
-  const exact = (raw: string, n: bigint | string | undefined) => RAW.test(raw) && typeof n === 'bigint' && n === BigInt(raw)
+  const exact = (raw: string, n: bigint | string | undefined) => isRaw(raw) && typeof n === 'bigint' && n === BigInt(raw)
 
   switch (d.call) {
     case 'approve':
@@ -231,7 +242,7 @@ const HEX_QUANTITY = /^0x(0|[1-9a-f][0-9a-f]*)$/
 const NO_VALUE = '0x0'
 
 const only = (x: unknown, fields: readonly string[]): x is Record<string, unknown> =>
-  typeof x === 'object' && x !== null && !Array.isArray(x) && Object.keys(x).every((k) => fields.includes(k))
+  typeof x === 'object' && x !== null && !Array.isArray(x) && ownFieldsOnly(x) && Object.keys(x).every((k) => fields.includes(k))
 
 /**
  * A vault deposit's `bundle`, the steps offered as one `wallet_sendCalls` batch, checked before it goes to the wallet.
