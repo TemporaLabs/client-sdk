@@ -12,7 +12,7 @@ const read = (...p: string[]): string => readFileSync(path.join(repo, ...p), 'ut
 const SHARED = JSON.parse(read('cases', 'live-check.json')) as { checks: string[]; origins: { accept: string[]; refuse: string[] } }
 const CHECKS = SHARED.checks
 const ANSWERS = JSON.parse(read('cases', 'answers.json')) as { operations: Record<string, { accept: unknown[] }> }
-const [CHAINS, PRODUCTS, PRODUCT] = ['chains', 'products', 'product'].map((op) => ANSWERS.operations[op]!.accept[0])
+const [CHAINS, PRODUCTS, PRODUCT] = ['chains.list', 'products.list', 'products.get'].map((op) => ANSWERS.operations[op]!.accept[0])
 const library = { createClient, createMcpClient }
 
 type Reply = [status: number, body: unknown]
@@ -27,7 +27,7 @@ function api(replace: Record<string, Reply> = {}) {
     const keyed = request.headers.has('tempora-client-key')
     if (pathname === '/mcp') {
       const { params } = (await request.json()) as { params: { name: string } }
-      const [status, value] = replace[`mcp ${params.name}`] ?? [200, params.name === 'products' ? PRODUCTS : CHAINS]
+      const [status, value] = replace[`mcp ${params.name.replace(/_(list|get)$/, '')}`] ?? [200, params.name === 'products_list' ? PRODUCTS : CHAINS]
       return Response.json({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(value) }] } }, { status })
     }
     const routes: Record<string, Reply> = {
@@ -85,7 +85,7 @@ describe('the live check', () => {
     ['an interaction read with another refusal', { '/v1/agent/interactions/00000000-0000-4000-8000-000000000000': refusal(404, 'not_found') }, ['agent_interaction_status, no key']],
     ['a wrong key read as no key', { '/v1/agent/skills keyed': refusal(403, 'not_permitted') }, ['agent_skills, wrong key']],
     ['another product than the one listed', { '/v1/products/example-product': [200, { ...(PRODUCT as object), id: 'other-product' }] as Reply }, ['product']],
-    ['skills answered without a key', { '/v1/agent/skills': [200, ANSWERS.operations.agent_skills!.accept[0]] as Reply }, ['agent_skills, no key']],
+    ['skills answered without a key', { '/v1/agent/skills': [200, ANSWERS.operations['agent.skills.list']!.accept[0]] as Reply }, ['agent_skills, no key']],
     ['another code under the refusal status', { '/v1/agent/skills': refusal(403, 'gate_failed') }, ['agent_skills, no key']],
     ['a wrong key given another code', { '/v1/agent/skills keyed': refusal(401, 'wallet_proof_required') }, ['agent_skills, wrong key']],
     ['a refusal sent as a server error', { '/v1/agent/skills': refusal(500, 'not_permitted') }, ['agent_skills, no key']],
@@ -104,9 +104,9 @@ describe('the live check', () => {
     ['another origin', 'https://api.example.com/v1/chains', undefined],
     ['plain http', 'http://api.temporalabs.com/v1/chains', undefined],
     ['a write', `${ORIGIN}/v1/agent/interactions`, { method: 'POST', body: '{}' }],
-    ['another MCP tool', `${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify({ method: 'tools/call', params: { name: 'withdraw' } }) }],
+    ['another MCP tool', `${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify({ method: 'tools/call', params: { name: 'withdrawals_prepare' } }) }],
     ['another MCP method', `${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify({ method: 'resources/read', params: { name: 'products' } }) }],
-    ['an MCP call sent elsewhere', `${ORIGIN}/v1/chains`, { method: 'POST', body: JSON.stringify({ method: 'tools/call', params: { name: 'chains' } }) }],
+    ['an MCP call sent elsewhere', `${ORIGIN}/v1/chains`, { method: 'POST', body: JSON.stringify({ method: 'tools/call', params: { name: 'chains_list' } }) }],
     ['another method', `${ORIGIN}/v1/chains`, { method: 'DELETE' }],
   ])('refuses to send %s', async (_, url, init) => {
     const send = jest.fn()
@@ -171,7 +171,7 @@ describe('the origin option', () => {
 
   it.each([
     ['the default origin', `${ORIGIN}/v1/chains`, undefined],
-    ['an MCP read on the default origin', `${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify({ method: 'tools/call', params: { name: 'chains' } }) }],
+    ['an MCP read on the default origin', `${ORIGIN}/mcp`, { method: 'POST', body: JSON.stringify({ method: 'tools/call', params: { name: 'chains_list' } }) }],
     ['another port', 'https://api.example.com/v1/chains', undefined],
   ])('keeps a chosen origin from sending to %s', async (_, url, init) => {
     const send = jest.fn()

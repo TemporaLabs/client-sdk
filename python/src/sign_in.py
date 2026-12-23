@@ -17,15 +17,19 @@ __all__ = ["SignInClient", "SignedIn", "sign_in", "with_owner_retry"]
 SignedIn = models.SignInVerifyAnswer
 
 
-class SignInClient(Protocol):
-    """The two calls a sign-in makes, as `create_client` returns them."""
-
-    def sign_in_challenge(
+class _SignInCalls(Protocol):
+    def challenge(
         self, *, body: Any, owner_token: str | None = None
     ) -> Result[models.SignInChallengeAnswer]: ...
-    def sign_in_verify(
-        self, *, body: Any, owner_token: str | None = None
-    ) -> Result[models.SignInVerifyAnswer]: ...
+    def verify(self, *, body: Any, owner_token: str | None = None) -> Result[models.SignInVerifyAnswer]: ...
+
+
+class SignInClient(Protocol):
+    """The two calls a sign-in makes, as `create_client` returns them: `client.sign_in.challenge` and
+    `client.sign_in.verify`."""
+
+    @property
+    def sign_in(self) -> _SignInCalls: ...
 
 
 def _failed(code: str, message: str, outcome: Literal["failed", "unknown"] = "failed") -> Err:
@@ -59,7 +63,7 @@ def sign_in(
     `unsupported_token_type` (the token is not a Bearer token, the only kind the client sends). Each means
     nothing was verified, and each has `status` 0: the call never reached the API.
     """
-    challenge = client.sign_in_challenge(
+    challenge = client.sign_in.challenge(
         body={"owner": owner, **({"origin": origin} if origin is not None else {})}
     )
     if not challenge.ok:
@@ -86,7 +90,7 @@ def sign_in(
         return _failed(
             "signing_failed", f"The owner did not sign the challenge: {_reason(e)}. Nothing was verified."
         )
-    verified = client.sign_in_verify(
+    verified = client.sign_in.verify(
         body={
             "owner": owner,
             "nonce": nonce,

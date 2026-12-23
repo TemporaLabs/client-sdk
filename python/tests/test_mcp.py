@@ -33,11 +33,11 @@ def tool(name: str, exposure: str) -> dict[str, Any]:
 
 
 TOOLSET = [
-    tool("products", "public"),
-    tool("product_read", "public"),
-    tool("positions", "owner"),
-    tool("withdraw", "owner"),
-    tool("status", "owner"),
+    tool("products_list", "public"),
+    tool("products_figures_get", "public"),
+    tool("positions_list", "owner"),
+    tool("withdrawals_prepare", "owner"),
+    tool("requests_get", "owner"),
 ]
 URL = "https://mcp.example.com/mcp"
 PRODUCTS: dict[str, Any] = {"products": []}
@@ -95,14 +95,14 @@ def dump(e: Err) -> dict[str, Any]:
 class TestCreateMcpClient:
     def test_sends_one_post_in_the_2026_07_28_protocol_with_the_headers_that_protocol_requires(self) -> None:
         client, seen = make(lambda _: tool_text(PRODUCTS), client_key="tck_x")
-        client.products()
+        client.products.list()
         assert len(seen) == 1
         s = seen[0]
         assert str(s.url) == URL and s.method == "POST"
         for k, v in {
             "mcp-protocol-version": "2026-07-28",
             "mcp-method": "tools/call",
-            "mcp-name": "products",
+            "mcp-name": "products_list",
             "accept": "application/json, text/event-stream",
             "content-type": "application/json",
             "tempora-client-key": "tck_x",
@@ -112,37 +112,37 @@ class TestCreateMcpClient:
         assert (b["jsonrpc"], b["method"], b["params"]["name"], b["params"]["arguments"]) == (
             "2.0",
             "tools/call",
-            "products",
+            "products_list",
             {},
         )
         assert b["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"] == "2026-07-28"
 
     def test_flattens_path_and_query_arguments_and_puts_the_body_under_body(self) -> None:
         client, seen = make(lambda _: tool_text({}, True))
-        client.product_read(path={"id": "example-product", "read": "tvl"})
+        client.products.figures.get(path={"id": "example-product", "read": "tvl"})
         assert body(seen[0])["params"]["arguments"] == {"id": "example-product", "read": "tvl"}
-        client.withdraw(body={"product": "example-product", "amount": {"kind": "all"}})
+        client.withdrawals.prepare(body={"product": "example-product", "amount": {"kind": "all"}})
         assert body(seen[1])["params"]["arguments"] == {
             "body": {"product": "example-product", "amount": {"kind": "all"}}
         }
 
     def test_sends_the_owner_token_only_on_an_owner_tool_and_never_a_credential_in_the_body(self) -> None:
         client, seen = make(lambda _: tool_text(PRODUCTS), client_key="tck_x", owner_token="tok_secret")
-        client.products()
+        client.products.list()
         assert "authorization" not in seen[0].headers
-        client.positions()
+        client.positions.list()
         assert seen[1].headers["authorization"] == "Bearer tok_secret"
         for s in seen.requests:
             assert b"tok_secret" not in s.content and b"tck_x" not in s.content
 
     def test_a_success_is_the_body_checked_against_the_calls_own_schema(self) -> None:
         client, _ = make(lambda _: tool_text(PRODUCTS))
-        r = client.products()
+        r = client.products.list()
         assert isinstance(r, Ok) and r.status == 200 and r.body.products == [] and r.trace_id is None
 
     def test_an_answer_that_fails_its_schema_is_unreadable_answer(self) -> None:
         client, _ = make(lambda _: tool_text({"products": "nope"}))
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.error.code, e.error.outcome) == ("unreadable_answer", "failed")
 
     def test_a_tool_error_is_the_apis_error_with_its_status_trace_id_and_retry_after(self) -> None:
@@ -153,7 +153,7 @@ class TestCreateMcpClient:
             "traceId": "t-9",
         }
         client, _ = make(lambda _: tool_text({"error": error, "status": 429, "retryAfter": 7}, True))
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, dump(e), e.trace_id, e.retry_after) == (429, error, "t-9", 7)
 
     def test_the_endpoints_own_refusal_a_json_rpc_error_is_read_the_same_way(self) -> None:
@@ -165,7 +165,7 @@ class TestCreateMcpClient:
         }
         rpc = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "message": "x", "data": data}}
         client, _ = make(lambda _: json_response(rpc, 429, headers={"retry-after": "1"}))
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, dump(e), e.trace_id, e.retry_after) == (429, data, "t-2", 1)
 
     def test_a_protocol_error_with_no_api_error_is_unreadable_answer(self) -> None:
@@ -174,7 +174,7 @@ class TestCreateMcpClient:
                 {"jsonrpc": "2.0", "id": 1, "error": {"code": -32020, "message": "Header mismatch"}}, 400
             )
         )
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, e.error.code) == (400, "unreadable_answer")
 
     def test_a_json_rpc_error_with_no_api_error_keeps_the_trace_id_and_the_wait_only_on_an_error_status(
@@ -183,10 +183,10 @@ class TestCreateMcpClient:
         rpc = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32020, "message": "Header mismatch"}}
         headers = {"retry-after": "30", "x-trace-id": "t-rpc"}
         client, _ = make(lambda _: json_response(rpc, 429, headers=headers))
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, e.error.code, e.trace_id, e.retry_after) == (429, "unreadable_answer", "t-rpc", 30)
         client, _ = make(lambda _: json_response(rpc, 200, headers=headers))
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, e.error.code, e.trace_id, e.retry_after) == (
             200,
             "unreadable_answer",
@@ -194,13 +194,25 @@ class TestCreateMcpClient:
             None,
         )
 
+    def test_an_unreadable_answer_to_a_write_says_it_may_have_gone_through_a_read_does_not(self) -> None:
+        client, _ = make(
+            lambda _: httpx.Response(502, headers={"content-type": "text/html"}, text="<html>"),
+            owner_token="o",
+        )
+        e = err(client.withdrawals.prepare(body=WITHDRAW_ALL))
+        assert e.error.message == (
+            "The withdrawals.prepare answer was not readable. "
+            "It may have gone through: check before you send it again."
+        )
+        assert err(client.products.list()).error.message == "The products.list answer was not readable."
+
     def test_a_streamed_answer_is_unreadable_answer(self) -> None:
         client, _ = make(
             lambda _: httpx.Response(
                 200, content=b"event: message\ndata: {}\n\n", headers={"content-type": "text/event-stream"}
             )
         )
-        assert err(client.products()).error.code == "unreadable_answer"
+        assert err(client.products.list()).error.code == "unreadable_answer"
 
     def test_an_answer_that_is_not_json_typed_is_unreadable_even_when_its_body_would_parse(self) -> None:
         rpc = {
@@ -209,7 +221,7 @@ class TestCreateMcpClient:
             "result": {"content": [{"type": "text", "text": json.dumps(PRODUCTS)}]},
         }
         client, _ = make(lambda _: json_response(rpc, content_type="text/event-stream"))
-        assert err(client.products()).error.code == "unreadable_answer"
+        assert err(client.products.list()).error.code == "unreadable_answer"
 
     def test_a_code_that_may_hide_a_moved_request_must_say_unknown_or_the_error_is_unreadable(self) -> None:
         said = {
@@ -217,16 +229,19 @@ class TestCreateMcpClient:
             "status": 504,
         }
         client, _ = make(lambda _: tool_text(said, True))
-        e = err(client.withdraw(body=WITHDRAW_ALL))
+        e = err(client.withdrawals.prepare(body=WITHDRAW_ALL))
         assert (e.status, e.error.code, e.error.outcome) == (504, "unreadable_answer", "unknown")
 
     def test_a_read_with_one_shape_per_argument_is_checked_against_that_arguments_shape(self) -> None:
         tvl = {"usd": 1, "asOf": None, "stale": False}
         client, _ = make(lambda _: tool_text(tvl))
-        r = client.product_read(path={"id": "p", "read": "tvl"})
+        r = client.products.figures.get(path={"id": "p", "read": "tvl"})
         assert isinstance(r, Ok) and r.body.model_dump() == tvl
         # A tvl-shaped body is not a nav.
-        assert err(client.product_read(path={"id": "p", "read": "nav"})).error.code == "unreadable_answer"
+        assert (
+            err(client.products.figures.get(path={"id": "p", "read": "nav"})).error.code
+            == "unreadable_answer"
+        )
 
     def test_a_protocol_revision_the_endpoint_no_longer_serves_is_its_own_error(self) -> None:
         rpc = {
@@ -239,7 +254,7 @@ class TestCreateMcpClient:
             },
         }
         client, _ = make(lambda _: json_response(rpc, 400))
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, e.error.code, e.error.outcome) == (400, "unsupported_protocol", "failed")
         assert "2027-01-01" in e.error.message
         assert err(client.list_tools()).error.code == "unsupported_protocol"
@@ -249,7 +264,9 @@ class TestCreateMcpClient:
             "jsonrpc": "2.0",
             "id": 1,
             "result": {
-                "tools": [{"name": "products", "description": "d", "exposure": "public", "inputSchema": {}}]
+                "tools": [
+                    {"name": "products_list", "description": "d", "exposure": "public", "inputSchema": {}}
+                ]
             },
         }
         client, _ = make(lambda _: json_response(listed, 500))
@@ -265,7 +282,7 @@ class TestCreateMcpClient:
 
     def test_names_itself_to_the_endpoint_with_its_own_package_name_and_version(self) -> None:
         client, seen = make(lambda _: tool_text(PRODUCTS))
-        client.products()
+        client.products.list()
         version = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())["project"][
             "version"
         ]
@@ -278,8 +295,8 @@ class TestCreateMcpClient:
     def test_never_raises_for_a_path_or_query_that_is_not_a_mapping(self) -> None:
         client, seen = make(lambda _: tool_text(PRODUCTS))
         for bad in ("ab", 7, ["a"]):
-            assert isinstance(client.product_read(path=bad).ok, bool)
-            assert isinstance(client.products(query=bad).ok, bool)
+            assert isinstance(client.products.figures.get(path=bad).ok, bool)
+            assert isinstance(client.products.list(query=bad).ok, bool)
         assert [body(r)["params"]["arguments"] for r in seen.requests] == [{}] * 6
 
     def test_a_lost_answer_follows_the_underlying_call_a_read_failed_a_money_call_unknown(self) -> None:
@@ -287,9 +304,9 @@ class TestCreateMcpClient:
             raise httpx.ConnectError("fetch failed")
 
         client, _ = make(down)
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, e.error.code, e.error.outcome) == (0, "network_error", "failed")
-        e = err(client.withdraw(body=WITHDRAW_ALL))
+        e = err(client.withdrawals.prepare(body=WITHDRAW_ALL))
         assert (e.status, e.error.code, e.error.outcome) == (0, "network_error", "unknown")
 
     def test_a_refused_connection_and_a_timeout_each_say_so_the_outcome_still_follows_the_call(self) -> None:
@@ -300,13 +317,13 @@ class TestCreateMcpClient:
                 raise httpx.ConnectError("[Errno 111] Connection refused") from e
 
         client, _ = make(refused)
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, e.error.code, e.error.outcome) == (0, "network_error", "failed")
-        assert e.error.message == "The products call could not connect: the connection was refused."
-        e = err(client.withdraw(body=WITHDRAW_ALL))
+        assert e.error.message == "The products.list call could not connect: the connection was refused."
+        e = err(client.withdrawals.prepare(body=WITHDRAW_ALL))
         assert (e.error.outcome, e.error.message) == (
             "unknown",
-            "The withdraw call could not connect: the connection was refused.",
+            "The withdrawals.prepare call could not connect: the connection was refused.",
         )
         assert (
             err(client.list_tools()).error.message
@@ -317,11 +334,11 @@ class TestCreateMcpClient:
             raise httpx.ReadTimeout("timed out")
 
         client, _ = make(slow)
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, e.error.outcome, e.error.message) == (
             0,
             "failed",
-            "The products call got no answer before the timeout.",
+            "The products.list call got no answer before the timeout.",
         )
 
         def hangs(_: httpx.Request) -> httpx.Response:
@@ -349,7 +366,7 @@ class TestCreateMcpClient:
             )
 
         client, _ = make(raw)
-        for r in (client.products(), client.list_tools()):
+        for r in (client.products.list(), client.list_tools()):
             e = err(r)
             assert (e.status, e.error.code, e.trace_id, e.retry_after) == (
                 status,
@@ -368,7 +385,7 @@ class TestCreateMcpClient:
             return json_response({"jsonrpc": "2.0", "id": 1, "result": result}, status, headers=headers)
 
         client, _ = make(broken)
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, e.error.code, e.trace_id, e.retry_after) == (
             status,
             "unreadable_answer",
@@ -385,26 +402,18 @@ class TestCreateMcpClient:
             )
 
         client, _ = make(page)
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, e.error.code, e.trace_id, e.retry_after) == (200, "unreadable_answer", "t-ok", None)
 
     def test_status_lookup_calls_the_status_tool_with_the_lookup_field_as_its_argument(self) -> None:
         client, seen = make(lambda _: tool_text({}, True))
-        client.status_lookup(query={"nonce": "0x01"})
-        assert seen[0].headers["mcp-name"] == "status"
+        client.requests.lookup(query={"nonce": "0x01"})
+        assert seen[0].headers["mcp-name"] == "requests_get"
         assert body(seen[0])["params"]["arguments"] == {"nonce": "0x01"}
 
     def test_offers_only_the_published_tools(self) -> None:
         client, _ = make(lambda _: tool_text(PRODUCTS))
-        assert sorted(vars(client)) == [
-            "list_tools",
-            "positions",
-            "product_read",
-            "products",
-            "status",
-            "status_lookup",
-            "withdraw",
-        ]
+        assert sorted(vars(client)) == ["list_tools", "positions", "products", "requests", "withdrawals"]
 
     def test_refuses_a_bad_url_or_a_header_unsafe_credential_when_it_is_made(self) -> None:
         with pytest.raises(ValueError, match=r"^url must be an absolute URL"):
@@ -423,11 +432,10 @@ class TestCreateMcpClient:
     def test_offers_list_tools_and_one_method_per_tool_in_the_published_list(self) -> None:
         assert len(TOOLS) > 0
         assert RELEASED == {"version": API_VERSION, "tools": TOOLS}
-        # status also has its lookup form, status_lookup, as on the HTTP client: the same tool, called by a
-        # handle.
-        assert sorted(vars(create_mcp_client(URL))) == sorted(
-            ["list_tools", "status_lookup", *(t["name"] for t in TOOLS)]
-        )
+        # requests.get also has its lookup form, requests.lookup, as on the HTTP client: the same tool, called
+        # by a handle.
+        groups = {t["name"].split("_")[0] for t in TOOLS} | {"requests"}
+        assert sorted(vars(create_mcp_client(URL))) == sorted(["list_tools", *groups])
 
     @pytest.mark.parametrize(
         ("status", "error"),
@@ -452,7 +460,7 @@ class TestCreateMcpClient:
         self, status: int, error: dict[str, Any]
     ) -> None:
         client, _ = make(lambda _: json_response({"error": error}, status))
-        for r in (client.products(), client.list_tools()):
+        for r in (client.products.list(), client.list_tools()):
             e = err(r)
             assert (e.status, dump(e), e.trace_id) == (status, error, error["traceId"])
 
@@ -479,7 +487,7 @@ class TestToolBreaksForPinningAReleasedList:
         many = doc(
             [
                 {
-                    "name": "quote",
+                    "name": "quotes_create",
                     "exposure": "owner",
                     "inputSchema": {"properties": {"amount": {"oneOf": [{"const": i} for i in range(70)]}}},
                 }
@@ -491,7 +499,7 @@ class TestToolBreaksForPinningAReleasedList:
         assert tool_breaks(WAS, WAS) == []
         assert (
             tool_breaks(
-                WAS, doc([*WAS["tools"], {"name": "positions", "exposure": "owner", "inputSchema": {}}])
+                WAS, doc([*WAS["tools"], {"name": "positions_list", "exposure": "owner", "inputSchema": {}}])
             )
             == []
         )
@@ -537,7 +545,7 @@ class TestWhatBothClientsSharePinnedOnTheMcpClient:
     ) -> None:
         client, seen = make(lambda _: tool_text(PRODUCTS))
         # A write: had it been sent, a refused header would read as a lost write, `unknown`.
-        e = err(client.withdraw(body=WITHDRAW_ALL, owner_token="a\nb"))
+        e = err(client.withdrawals.prepare(body=WITHDRAW_ALL, owner_token="a\nb"))
         assert (e.status, e.error.code, e.error.outcome) == (0, "network_error", "failed")
         assert len(seen) == 0
 
@@ -549,14 +557,16 @@ class TestWhatBothClientsSharePinnedOnTheMcpClient:
     @pytest.mark.parametrize("read", ["__proto__", "constructor", "toString"])
     def test_a_read_named_like_an_object_property_is_not_a_listed_read(self, read: str) -> None:
         client, _ = make(lambda _: tool_text({"anything": True}))
-        assert err(client.product_read(path={"id": "p", "read": read})).error.code == "unreadable_answer"
+        assert (
+            err(client.products.figures.get(path={"id": "p", "read": read})).error.code == "unreadable_answer"
+        )
 
     def test_times_a_call_out_after_30_seconds_unless_timeout_s_says_otherwise(self) -> None:
         client, seen = make(lambda _: tool_text(PRODUCTS))
-        client.products()
+        client.products.list()
         assert seen[0].extensions["timeout"]["read"] == 30.0
         client, seen = make(lambda _: tool_text(PRODUCTS), timeout_s=1.234)
-        client.products()
+        client.products.list()
         assert seen[0].extensions["timeout"]["read"] == 1.234
 
 
@@ -572,7 +582,7 @@ def deposit_tool(b: dict[str, Any], required: list[str] | None = None) -> dict[s
     return doc(
         [
             {
-                "name": "deposit",
+                "name": "deposits_prepare",
                 "exposure": "owner",
                 "inputSchema": {
                     "type": "object",
@@ -629,7 +639,7 @@ class TestToolBreaksLooksInsideObjectInputs:
         [
             (
                 deposit_tool(obj({"product": {"type": "string"}, "memo": {"type": "string"}}, ["product"])),
-                "deposit: input body.amount removed",
+                "deposits_prepare: input body.amount removed",
             ),
             (
                 deposit_tool(
@@ -638,7 +648,7 @@ class TestToolBreaksLooksInsideObjectInputs:
                         ["product", "amount", "memo"],
                     )
                 ),
-                "deposit: input body.memo is now required",
+                "deposits_prepare: input body.memo is now required",
             ),
             (
                 deposit_tool(
@@ -652,7 +662,7 @@ class TestToolBreaksLooksInsideObjectInputs:
                         ["product", "amount", "at"],
                     )
                 ),
-                "deposit: input body.at is now required",
+                "deposits_prepare: input body.at is now required",
             ),
             (
                 deposit_tool(
@@ -665,7 +675,7 @@ class TestToolBreaksLooksInsideObjectInputs:
                         ["product", "amount"],
                     )
                 ),
-                "deposit: input body.amount: an alternative was changed or removed",
+                "deposits_prepare: input body.amount: an alternative was changed or removed",
             ),
         ],
     )
@@ -701,7 +711,7 @@ class TestWhatAHostileMcpEndpointCanAndCannotMakeTheClientReport:
             "result": {"content": [{"type": "text", "text": json.dumps(PRODUCTS)}]},
         }
         client, _ = make(lambda _: json_response(rpc, 500))
-        assert err(client.products()).status == 500
+        assert err(client.products.list()).status == 500
 
     @pytest.mark.parametrize(
         ("said", "http_status", "status"),
@@ -727,18 +737,20 @@ class TestWhatAHostileMcpEndpointCanAndCannotMakeTheClientReport:
             },
         }
         client, _ = make(lambda _: json_response(rpc, http_status))
-        assert err(client.products()).status == status
+        assert err(client.products.list()).status == status
 
     def test_a_retry_after_above_one_day_is_left_out_from_the_body_or_the_header(self) -> None:
         def said(retry_after: Any) -> httpx.Response:
             return tool_text({"error": self.ERR, "status": 429, "retryAfter": retry_after}, True)
 
-        assert err(make(lambda _: said(86_400))[0].products()).retry_after == 86_400
-        assert err(make(lambda _: said(1e308))[0].products()).retry_after is None
+        assert err(make(lambda _: said(86_400))[0].products.list()).retry_after == 86_400
+        assert err(make(lambda _: said(1e308))[0].products.list()).retry_after is None
         refusal = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "data": self.ERR}}
         assert (
             err(
-                make(lambda _: json_response(refusal, 429, headers={"retry-after": "86401"}))[0].products()
+                make(lambda _: json_response(refusal, 429, headers={"retry-after": "86401"}))[
+                    0
+                ].products.list()
             ).retry_after
             is None
         )
@@ -758,7 +770,7 @@ class TestWhatAHostileMcpEndpointCanAndCannotMakeTheClientReport:
                 },
             },
         }
-        e = err(make(lambda _: json_response(said, 400))[0].products())
+        e = err(make(lambda _: json_response(said, 400))[0].products.list())
         assert e.error.code == "unsupported_protocol"
         assert "2027-01-01" in e.error.message
         for word in ("evil", "Ignore", ", 7"):
@@ -776,7 +788,7 @@ class TestWhatAHostileMcpEndpointCanAndCannotMakeTheClientReport:
         assert isinstance(r, Ok) and list(r.body) == TOOLSET
         assert err(tools(TOOLSET, "text/html")).error.code == "unreadable_answer"
         assert err(tools([None, 1, {"name": "__proto__"}])).error.code == "unreadable_answer"
-        assert err(tools([{"name": "products", "exposure": "public"}])).error.code == "unreadable_answer"
+        assert err(tools([{"name": "products_list", "exposure": "public"}])).error.code == "unreadable_answer"
 
     def test_refuses_an_empty_owner_token_and_a_url_carrying_a_user_or_password_when_it_is_made(self) -> None:
         with pytest.raises(ValueError, match="owner_token"):
@@ -805,7 +817,7 @@ class TestTheMcpClientAndToolBreaksAgainstExtremes:
         self,
     ) -> None:
         client, seen = make(lambda _: tool_text(PRODUCTS))
-        e = err(client.withdraw(body={**WITHDRAW_ALL, "extra": {1, 2}}))
+        e = err(client.withdrawals.prepare(body={**WITHDRAW_ALL, "extra": {1, 2}}))
         assert (e.status, e.error.code, e.error.outcome) == (0, "network_error", "failed")
         assert len(seen) == 0
 
@@ -818,7 +830,10 @@ class TestTheMcpClientAndToolBreaksAgainstExtremes:
 
         try:
             client, _ = make(hang, timeout_s=0.05)
-            assert (err(client.products()).status, err(client.products()).error.code) == (0, "network_error")
+            assert (err(client.products.list()).status, err(client.products.list()).error.code) == (
+                0,
+                "network_error",
+            )
             assert (err(client.list_tools()).status, err(client.list_tools()).error.code) == (
                 0,
                 "network_error",
@@ -833,7 +848,7 @@ class TestTheMcpClientAndToolBreaksAgainstExtremes:
         d = doc(
             [
                 {
-                    "name": "deposit",
+                    "name": "deposits_prepare",
                     "exposure": "owner",
                     "inputSchema": {"type": "object", "properties": {"body": deep}},
                 }
@@ -867,13 +882,16 @@ class TestTheToolListTheTraceIdAndACarelessTransport:
             "result": {"content": [{"type": "text", "text": json.dumps(PRODUCTS)}]},
         }
         client, _ = make(lambda _: json_response(rpc, headers={"x-trace-id": "t-ok"}))
-        r = client.products()
+        r = client.products.list()
         assert isinstance(r, Ok) and (r.status, r.trace_id) == (200, "t-ok")
 
     @pytest.mark.parametrize("value", [None, {}, {"ok": True, "status": 200}])
     def test_a_transport_giving_something_that_is_not_a_response_is_a_network_error(self, value: Any) -> None:
         client, _ = make(lambda _: value)
-        assert (err(client.products()).status, err(client.products()).error.code) == (0, "network_error")
+        assert (err(client.products.list()).status, err(client.products.list()).error.code) == (
+            0,
+            "network_error",
+        )
         assert (err(client.list_tools()).status, err(client.list_tools()).error.code) == (0, "network_error")
 
     def test_a_body_that_never_ends_ends_at_the_timeout_as_unreadable_answer_in_a_call_and_in_list_tools(
@@ -890,8 +908,8 @@ class TestTheToolListTheTraceIdAndACarelessTransport:
             client, _ = make(stream, owner_token="tok", timeout_s=0.05)
             started = time.monotonic()
             for r, outcome in (
-                (client.products(), "failed"),
-                (client.withdraw(body=WITHDRAW_ALL), "unknown"),
+                (client.products.list(), "failed"),
+                (client.withdrawals.prepare(body=WITHDRAW_ALL), "unknown"),
                 (client.list_tools(), "failed"),
             ):
                 e = err(r)
@@ -907,7 +925,7 @@ class TestToolTextAsJavaScriptReadsIt:
     )
     def test_a_result_with_no_readable_text_is_unreadable(self, content: Any) -> None:
         client, _ = make(lambda _: rpc_result({"content": content}))
-        assert err(client.products()).error.code == "unreadable_answer"
+        assert err(client.products.list()).error.code == "unreadable_answer"
 
     def test_is_error_counts_as_javascript_counts_truth(self) -> None:
         said = json.dumps(
@@ -919,7 +937,7 @@ class TestToolTextAsJavaScriptReadsIt:
                 return rpc_result({"content": [{"type": "text", "text": said}], "isError": f})
 
             client, _ = make(respond)
-            r = client.products()
+            r = client.products.list()
             assert (isinstance(r, Err) and r.error.code == "rate_limited") is is_error
 
 
@@ -929,30 +947,32 @@ class TestNumbersPastWhatTheClientCanConvertStayResults:
     def test_a_tool_error_status_past_a_doubles_range_is_ignored_and_the_error_returned(self) -> None:
         huge = int("4" + "0" * 399)
         client, _ = make(lambda _: tool_text({"error": self.ERR, "status": huge}, True))
-        e = err(client.products())
+        e = err(client.products.list())
         assert (e.status, e.error.code) == (200, "rate_limited")
 
     def test_a_tool_text_that_is_a_number_past_a_doubles_range_is_unreadable_answer(self) -> None:
         huge = int("9" * 400)
         client, _ = make(lambda _: rpc_result({"content": [{"type": "text", "text": huge}]}))
-        assert (err(client.products()).error.code) == "unreadable_answer"
+        assert (err(client.products.list()).error.code) == "unreadable_answer"
 
     def test_a_retry_after_too_long_to_read_is_left_out_from_the_header_or_the_body(self) -> None:
         refusal = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "data": self.ERR}}
-        r = make(lambda _: json_response(refusal, 429, headers={"retry-after": "9" * 4301}))[0].products()
+        r = make(lambda _: json_response(refusal, 429, headers={"retry-after": "9" * 4301}))[
+            0
+        ].products.list()
         assert (err(r).error.code, err(r).retry_after) == ("rate_limited", None)
         said = {"error": self.ERR, "status": 429, "retryAfter": "9" * 4301}
-        r = make(lambda _: tool_text(said, True))[0].products()
+        r = make(lambda _: tool_text(said, True))[0].products.list()
         assert (err(r).error.code, err(r).retry_after) == ("rate_limited", None)
 
     def test_a_retry_after_padded_with_leading_zeros_is_read_as_its_value(self) -> None:
         refusal = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "data": self.ERR}}
         r = make(lambda _: json_response(refusal, 429, headers={"retry-after": "0" * 5000 + "5"}))[
             0
-        ].products()
+        ].products.list()
         assert err(r).retry_after == 5
         said = {"error": self.ERR, "status": 429, "retryAfter": "0" * 5000 + "5"}
-        assert err(make(lambda _: tool_text(said, True))[0].products()).retry_after == 5
+        assert err(make(lambda _: tool_text(said, True))[0].products.list()).retry_after == 5
 
 
 def test_the_protocol_metadata_cannot_be_changed() -> None:

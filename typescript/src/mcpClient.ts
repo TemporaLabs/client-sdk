@@ -5,7 +5,7 @@
 import { CLIENT_KEY_HEADER, OPERATIONS } from './generated/spec.js'
 import { CLIENT_VERSION } from './version.js'
 import type { ApiError } from './generated/types.js'
-import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, checkOptions, headersSafe, local, noAnswer, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type Op, type Result } from './internal.js'
+import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, checkOptions, headersSafe, local, lost, noAnswer, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type Op, type Result } from './internal.js'
 
 /** Whether a value has a tool's shape: a name, an exposure and an input schema object. */
 export const isTool = (t: unknown): t is Tool => {
@@ -41,13 +41,13 @@ const META = Object.freeze({
 const JSON_RPC = Object.freeze({ jsonrpc: '2.0', id: 1 } as const)
 // The tool list goes out as a POST but only reads, so a lost list is `failed`, never `unknown`.
 const LIST_METHOD = 'GET'
-const STATUS = 'status'
-const STATUS_LOOKUP = 'status_lookup'
+const STATUS = 'requests.get'
+const STATUS_LOOKUP = 'requests.lookup'
 
 type Input = { path?: Record<string, unknown>; query?: Record<string, unknown>; body?: unknown }
 type Rpc = { result?: { content?: Array<{ type?: string; text?: string }>; isError?: boolean; tools?: unknown }; error?: { code?: unknown; data?: unknown } }
 
-const unreadable = (method: string, name: string): ApiError => local(method, 'unreadable_answer', `The ${name} answer was not readable.`)
+const unreadable = (method: string, name: string): ApiError => lost(method, name, 'unreadable_answer', `The ${name} answer was not readable.`)
 /** An answer that is not the endpoint's (a gateway's raw 429 or 503, a page) as a Result. It keeps what the HTTP layer said, the trace id and, on an error status, the Retry-After wait, as the HTTP client does. */
 const unreadableAt = (res: Answer, error: ApiError) => {
   const traceId = res.headers.get(TRACE_HEADER) ?? undefined
@@ -168,18 +168,27 @@ function listTools(opts: McpClientOptions) {
   }
 }
 
-/** The client over a given tool list: each tool a method, plus `status_lookup` when `status` is a tool, and `listTools`. */
+/** The client over a given tool list: each tool a method in its group, plus `requests.lookup` when `requests.get` is a tool, and `listTools`. */
 export function mcpClientFor(options: McpClientOptions, tools: readonly Tool[]): Record<string, unknown> {
   // Each option is read once, here: the copy is what was checked and what every call uses.
   const opts: McpClientOptions = Object.freeze({ url: options.url, clientKey: options.clientKey, ownerToken: options.ownerToken, timeoutMs: options.timeoutMs, fetch: options.fetch })
   checkOptions('url', opts.url, opts)
   const ops = OPERATIONS as unknown as Record<string, Op>
+  // A tool is named by its operation id; the client names it by its dotted client name, in groups, as the HTTP client does.
+  const nameOfId = new Map(Object.entries(ops).map(([sdk, op]) => [op.id, sdk]))
   const methods: Record<string, unknown> = { listTools: listTools(opts) }
+  const put = (dotted: string, fn: unknown) => {
+    const path = dotted.split('.')
+    let at = methods
+    for (const g of path.slice(0, -1)) at = (at[g] ??= {}) as Record<string, unknown>
+    at[path[path.length - 1]!] = fn
+  }
   for (const t of tools) {
-    const op = ops[t.name]
-    if (!op) continue
-    methods[t.name] = callTool(opts, t, t.name, op)
-    if (t.name === STATUS && ops[STATUS_LOOKUP]) methods[STATUS_LOOKUP] = callTool(opts, t, STATUS_LOOKUP, ops[STATUS_LOOKUP])
+    const sdk = nameOfId.get(t.name)
+    const op = sdk === undefined ? undefined : ops[sdk]
+    if (sdk === undefined || !op) continue
+    put(sdk, callTool(opts, t, sdk, op))
+    if (sdk === STATUS && ops[STATUS_LOOKUP]) put(STATUS_LOOKUP, callTool(opts, t, STATUS_LOOKUP, ops[STATUS_LOOKUP]))
   }
   return methods
 }

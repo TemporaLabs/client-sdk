@@ -233,3 +233,10 @@ describe('signIn goes on only when check returns true', () => {
     expect(signMessage).not.toHaveBeenCalled()
   })
 })
+
+describe('signIn with a client that lacks the signIn group', () => {
+  it('says which call is missing, and sends nothing', async () => {
+    const old = { sign_in_challenge: async () => ({}), sign_in_verify: async () => ({}) } as never
+    await expect(signIn(old, { owner: '0x0', signMessage: async () => '0x' } as never)).rejects.toThrow(/signIn\.challenge\(\)/)
+  })
+})

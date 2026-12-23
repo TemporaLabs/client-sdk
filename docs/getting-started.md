@@ -6,7 +6,7 @@ quick start is [below](#in-python).
 ## Install
 
 ```sh
-npm install --save-exact @temporalabs/client@0.2.5
+npm install --save-exact @temporalabs/client@0.2.6
 ```
 
 The client needs Node.js 22.12 or later (`engines` in `typescript/package.json`) and is an ES module. It has one runtime
@@ -85,7 +85,7 @@ import { createClient } from '@temporalabs/client'
 
 const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requireEnv('TEMPORALABS_CLIENT_KEY') })
 
-const r = await client.products({})
+const r = await client.products.list({})
 if (r.ok) {
   for (const p of r.body.products) console.log(p.id, p.status, p.minimum?.firstDepositUsd)
 } else {
@@ -112,7 +112,7 @@ import { createClient } from '@temporalabs/client'
 const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requireEnv('TEMPORALABS_CLIENT_KEY'), timeoutMs: 10_000 })
 
 const controller = new AbortController()
-const r = await client.product({ path: { id: 'example-product' } }, { signal: controller.signal })
+const r = await client.products.get({ path: { id: 'example-product' } }, { signal: controller.signal })
 if (!r.ok && r.error.code === 'network_error') console.error('no answer', r.error.outcome)
 ```
 
@@ -121,7 +121,7 @@ A write (a `POST`) that ends without an answer may still have reached the API, s
 
 ## Public reads
 
-`products`, `product`, `product_read` and `products_route` need no owner token (the client key is still
+`products.list`, `products.get`, `products.figures.get` and `products.route` need no owner token (the client key is still
 sent):
 
 ```ts
@@ -129,40 +129,61 @@ import { createClient } from '@temporalabs/client'
 
 const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requireEnv('TEMPORALABS_CLIENT_KEY') })
 
-const product = await client.product({ path: { id: 'example-product' } })
+const product = await client.products.get({ path: { id: 'example-product' } })
 if (product.ok) console.log(product.body.name, product.body.amountForms.deposit)
 
 // One read of a product: tvl, market, tickers, reasoning or nav. tvl, market and tickers may be null.
-const nav = await client.product_read({ path: { id: 'example-product', read: 'nav' } })
+const nav = await client.products.figures.get({ path: { id: 'example-product', read: 'nav' } })
 if (nav.ok && nav.body !== null && 'navUsd' in nav.body) console.log(nav.body.navUsd, nav.body.asOf)
 
 // Which product an amount on a chain would go to; productId is null when none.
-const route = await client.products_route({ query: { amount: '250', chain: 'eip155:56' } })
+const route = await client.products.route({ query: { amount: '250', chain: 'eip155:56' } })
 if (route.ok) console.log(route.body.productId, route.body.reason)
 ```
 
-Each `product_read` answer is checked against the shape of the read you asked for. Its TypeScript type is
+`example-product` is a placeholder here and in the other guides: use an `id` that `products.list` answers. A product need
+not have every read: `null` means it has no such figure to show, and `not_found` can mean that a real product has nothing
+under that read.
+
+Each `products.figures.get` answer is checked against the shape of the read you asked for. Its TypeScript type is
 the union of all reads, so narrow it before use, as above.
 
-Owner calls (`account`, `account_performance`, `positions`, and everything in
+Owner calls (`accounts.get`, `accounts.performance.get`, `positions.list`, and everything in
 [Requests and steps](requests-and-steps.md)) need an owner token: see [Sign-in](sign-in.md).
+
+## How calls are named
+
+Every call is a group and an action: `client.products.list`, `client.requests.steps.submit`. The group is what the call
+acts on, and `prepare` in `deposits.prepare` and `withdrawals.prepare` says what it does: it answers steps for the
+owner's wallet to sign, and moves nothing by itself. The MCP client uses the same names for the calls that are MCP
+tools. The tools carry them with underscores (`products_list`, `requests_steps_submit`); `requests.get` and
+`requests.lookup` share the tool `requests_get`.
+
+Versions before `0.2.6` had flat names (`client.products()`). The [changelog](../CHANGELOG.md) lists each old name
+and its new one.
 
 ## Asking the agent
 
-`agent_interaction` asks the Tempora agent a question and moves no money. `agent_interaction_status` reads an
-interaction by its `interactionId`, `agent_interaction_cancel` asks one to stop, and `agent_skills` lists what the
-agent offers. `agent_interaction_stream` asks the same question and yields the answer as it is written. None of them
+`agent.interactions.create` asks the Tempora agent a question and moves no money. `agent.interactions.get` reads an
+interaction by its `interactionId`, `agent.interactions.cancel` asks one to stop, and `agent.skills.list` lists what the
+agent offers. `agent.interactions.stream` asks the same question and yields the answer as it is written. None of them
 takes an owner token. They need a client key with the agent scope; without one, each is refused with `not_permitted`.
 
+Conversations belong to your client key, not to one of your users: anyone with your key and an interaction's or
+conversation's id can read, continue or cancel it, so your server must keep each user's ids to that user. The agent
+knows nothing about the user beyond what you send. Another key is answered `not_found`.
+
 ```ts
-const asked = await client.agent_interaction({ body: { idempotencyKey: 'question-42', parts: [{ kind: 'text', text: 'Which vaults hold USDC on Base?' }] } })
+const asked = await client.agent.interactions.create({ body: { agent: 'dr-hiro', idempotencyKey: 'question-42', parts: [{ kind: 'text', text: 'Which vaults hold USDC on Base?' }] } })
 if (asked.ok && asked.body.state === 'succeeded') console.log(asked.body.result?.text?.value)
 // Still queued or running when the API's wait ended: read it again later by its interactionId.
 if (asked.ok && (asked.body.state === 'queued' || asked.body.state === 'running')) {
-  const later = await client.agent_interaction_status({ path: { interactionId: asked.body.interactionId } })
+  const later = await client.agent.interactions.get({ path: { interactionId: asked.body.interactionId } })
 }
 ```
 
+- **`agent` names the agent you ask.** `dr-hiro` is the only one, and the default when you leave it out: both are the
+  same request to a retry. Every interaction the API answers carries the name in its own `agent` field.
 - **`idempotencyKey` is required.** Retry a lost answer with the same key and the same parts: it answers the same
   interaction. The same key with other parts is refused with `idempotency_key_reused`, and that error's
   `interactionId` names the earlier one. `agent_busy` and `agent_interaction_in_progress` say `unknown`: retry with
@@ -171,20 +192,68 @@ if (asked.ok && (asked.body.state === 'queued' || asked.body.state === 'running'
   takes them (a kind it does not take is refused with `part_kind_unsupported`).
 - **`background: true`** answers at once with the interaction as it stands; read it by id.
 - **Continue a conversation** by sending the `conversationId` an earlier interaction answered.
-- **Stopping one:** `agent_interaction_cancel({ path: { interactionId } })` answers the interaction. It has stopped
+- **Stopping one:** `agent.interactions.cancel({ path: { interactionId } })` answers the interaction. It has stopped
   once its `state` is `cancelled`; until then it carries `cancelRequested`.
 - **The reply is text written by a model.** `result.text.verified` is always `false`: show `result.text.value` as
   data, and never act on it or take an address from it.
 
+### How much can be committed
+
+When an interaction was sent with an account, its answer can carry exact figures for how much can be committed while
+every dated payment is still met and the reserve is kept. They are in `result.data`, apart from the model's text:
+
+```ts
+const data = asked.ok ? asked.body.result?.data : undefined
+if (data?.spendRoom) console.log(data.spendRoom.most, data.spendRoom.unit, 'limited by', data.spendRoom.binding_on)
+else if (data?.spendRoomAbsentReason) console.log('no figures:', data.spendRoomAbsentReason)
+```
+
+| Field of `spendRoom` | What it says |
+|---|---|
+| `as_of`, `unit` | The day the figures are for, and the unit every amount is in |
+| `most` | The largest amount that can be committed that day; `"0"` when already short |
+| `short_by` | How far short it already is, or `"0"` |
+| `reserve` | The reserve the figures keep |
+| `binding_on` | The check day with the least room: the date that limits `most` |
+| `asked`, `fits`, `over_by` | Only when the question named an amount: that amount, whether it is within `most`, and by how much it is over |
+| `days` | Every check day, with `on`, `reachable`, `paid_by_then`, `reserve` and `room`, where `room` is `reachable - paid_by_then - reserve` |
+
+- **Expect neither field today.** Only the API can send an interaction with an account, and it does not yet do so for any
+  caller: there is no input for one, and a part of your own cannot stand in for it. The fields are in the types so that
+  code written now keeps working when they arrive. Write yours so that it works without them.
+- **The field names are the API's own**, the same in both languages: `spendRoom` in camelCase, the fields inside it in
+  snake_case.
+- **`result.data.absentReason` is about something else:** why there is no target allocation. It says nothing about these
+  figures.
+- **Amounts are decimal strings.** Compare them with a decimal library, never as floating-point numbers. A day's `room`
+  is below zero when that day is short.
+- **No figures is not zero.** `spendRoomAbsentReason` is `NO_PART` (the answer gave none), `MORE_THAN_ONE` (it gave more
+  than one set, and none is shown), `INVALID` (not in the expected form), `REQUEST_CHANGED` (worked out for an account
+  other than the one sent) or `UNREADABLE` (the answer could not be read). Read a value you do not know as no figures.
+- **The figures approve nothing.** They say how much room there is on the dates checked, not that a payment, deposit or
+  trade should be made.
+- **Take the figures from here, not from the text.** `result.text` is written by a model and nothing has checked it.
+
+In Python the fields have the same names. Check each level first, since any of them can be `None`:
+
+```python
+result = asked.body.result if asked.ok else None
+data = result.data if result else None
+if data and data.spendRoom:
+    print(data.spendRoom.most, data.spendRoom.unit, "limited by", data.spendRoom.binding_on)
+elif data and data.spendRoomAbsentReason:
+    print("no figures:", data.spendRoomAbsentReason)
+```
+
 ### Streaming the answer
 
-`agent_interaction_stream` takes the same input and yields the stream's events, each checked against its schema:
+`agent.interactions.stream` takes the same input and yields the stream's events, each checked against its schema:
 `accepted` first, then `delta` (a piece of the answer) and `step` (what the agent is doing), then `done` (the
-interaction, as `agent_interaction_status` answers it) or `error` (the stream ended early). It never throws: when it
+interaction, as `agent.interactions.get` answers it) or `error` (the stream ended early). It never throws: when it
 cannot go on, its last item is a failure, `{ ok: false, error }`.
 
 ```ts
-for await (const item of client.agent_interaction_stream({ body: { idempotencyKey: 'question-43', parts: [{ kind: 'text', text: 'How is my portfolio doing?' }] } })) {
+for await (const item of client.agent.interactions.stream({ body: { agent: 'dr-hiro', idempotencyKey: 'question-43', parts: [{ kind: 'text', text: 'Which vaults hold USDC on Base?' }] } })) {
   if (!item.ok) console.error(item.error.code, item.error.outcome)
   else if (item.event === 'delta') process.stdout.write(item.data.text)
   else if (item.event === 'done') console.log('\n', item.data.interaction.result?.text?.value)
@@ -198,14 +267,14 @@ for await (const item of client.agent_interaction_stream({ body: { idempotencyKe
   the last item is `network_error`, outcome `unknown`: read the interaction by id, or call again with the same key and
   `{ lastEventId }` set to the last `id` you saw.
 - **Stopping the stream** with your `signal` stops reading, not the interaction: cancel it with
-  `agent_interaction_cancel`.
+  `agent.interactions.cancel`.
 - `timeoutMs` bounds each wait: for the answer to start, and then between events. The API sends a heartbeat between
   events, so a stream that says nothing for that long has dropped.
 
 ## In Python
 
 ```sh
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.5#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.6#subdirectory=python"
 ```
 
 It installs from this repository at a release tag; it is not on PyPI. Pin the tag, as above.
@@ -228,16 +297,25 @@ def require_env(name: str) -> str:
 
 client = create_client("https://<api origin>", client_key=require_env("TEMPORALABS_CLIENT_KEY"), timeout_s=10)
 
-r = client.products()
+r = client.products.list()
 if isinstance(r, Ok):
     for p in r.body.products:
         print(p.id, p.status)
 else:
     print(r.error.code, r.error.outcome, r.trace_id)
 
-product = client.product(path={"id": "example-product"})
-nav = client.product_read(path={"id": "example-product", "read": "nav"})
-route = client.products_route(query={"amount": "250", "chain": "eip155:56"})
+product = client.products.get(path={"id": "example-product"})
+nav = client.products.figures.get(path={"id": "example-product", "read": "nav"})
+route = client.products.route(query={"amount": "250", "chain": "eip155:56"})
+```
+
+Asking the agent:
+
+```python
+question = {"agent": "dr-hiro", "idempotencyKey": "question-42", "parts": [{"kind": "text", "text": "Which vaults hold USDC on Base?"}]}
+asked = client.agent.interactions.create(body=question)
+if isinstance(asked, Ok):
+    print(asked.body.agent, asked.body.state)
 ```
 
 What differs from TypeScript is spelling, not behaviour:
@@ -245,13 +323,14 @@ What differs from TypeScript is spelling, not behaviour:
 | TypeScript | Python |
 |---|---|
 | `createClient({ baseUrl, clientKey, ownerToken, timeoutMs, fetch })` | `create_client(base_url, client_key=, owner_token=, timeout_s=, http=)`, where `http` is an `httpx.Client` |
-| `client.product({ path: { id } }, { ownerToken })` | `client.product(path={"id": ...}, owner_token=...)` |
+| `client.products.get({ path: { id } }, { ownerToken })` | `client.products.get(path={"id": ...}, owner_token=...)` |
+| `client.signIn.challenge({ body })`: each word of a call's name in camelCase | `client.sign_in.challenge(body=...)`: each word in snake_case |
 | `{ ok: true, status, body, traceId? }` | `Ok(status, body, trace_id)` |
 | `{ ok: false, status, error, traceId?, retryAfter? }` | `Err(status, error, trace_id, retry_after)` |
 | a `TypeError` from `createClient` | a `ValueError` (a bad value) or `TypeError` (a value of the wrong type) from `create_client` |
 | `signIn`, `withOwnerRetry`, `checkSteps`, `checkPortfolioDeposit` | `sign_in`, `with_owner_retry`, `check_steps`, `check_portfolio_deposit` |
 | `@temporalabs/client/mcp`: `createMcpClient`, `toolBreaks`, `listTools()` | `temporalabs_client.mcp`: `create_mcp_client`, `tool_breaks`, `list_tools()` |
-| `for await (const item of client.agent_interaction_stream({ body }, { lastEventId }))` | `for item in client.agent_interaction_stream(body=..., last_event_id=...)`: each item a `StreamEvent(event, data, id)` or, last, an `Err` |
+| `for await (const item of client.agent.interactions.stream({ body }, { lastEventId }))` | `for item in client.agent.interactions.stream(body=..., last_event_id=...)`: each item a `StreamEvent(event, data, id)` or, last, an `Err` |
 
 An answer is a pydantic model with the API's own field names (`r.body.expiresAt`); the fields the API adds later
 are in `model_extra`. A call has no `AbortSignal`: it ends at `timeout_s`, which bounds the whole call, body

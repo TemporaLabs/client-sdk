@@ -1,4 +1,4 @@
-"""A call's answer as server-sent events: the `_stream` method of every call whose document names events."""
+"""A call's answer as server-sent events: the `stream` method of every call whose document names events."""
 
 from __future__ import annotations
 
@@ -19,10 +19,8 @@ from ._result import Err
 from .generated.models import ApiError
 from .generated.spec import CLIENT_KEY_HEADER, Operation
 
-__all__ = ["STREAM_SUFFIX", "StreamEvent", "StreamItem"]
+__all__ = ["StreamEvent", "StreamItem"]
 
-# The suffix that names a call's streaming method: `agent_interaction` streams as `agent_interaction_stream`.
-STREAM_SUFFIX = "_stream"
 # The events after which a stream has said all it will: the answer, or why it ended early.
 _LAST_EVENTS = ("done", "error")
 # The event a stream opens with, sent again when a stream is resumed.
@@ -228,7 +226,9 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                     error=error
                     if error is not None
                     else internal.api_error(
-                        "unreadable_answer", f"The {name} error answer was not readable.", "unknown"
+                        "unreadable_answer",
+                        f"The {name} error answer was not readable.{internal.MAY_HAVE_GONE_THROUGH}",
+                        "unknown",
                     ),
                     trace_id=trace_id,
                     retry_after=internal.retry_after(response.headers.get(internal.RETRY_AFTER_HEADER)),
@@ -239,7 +239,7 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                 yield _unknown(
                     response.status_code,
                     "unreadable_answer",
-                    f"The {name} answer was not an event stream.",
+                    f"The {name} answer was not an event stream.{internal.MAY_HAVE_GONE_THROUGH}",
                     trace_id,
                 )
                 return
@@ -259,7 +259,8 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                         yield _unknown(
                             response.status_code,
                             "unreadable_answer",
-                            f"A {name} {raw.event} event did not match its schema.",
+                            f"A {name} {raw.event} event did not match its schema."
+                            + internal.MAY_HAVE_GONE_THROUGH,
                             trace_id,
                         )
                         return
@@ -286,6 +287,7 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                 return
             attempt += 1
 
-    call.__name__ = f"{name}{STREAM_SUFFIX}"
-    call.__qualname__ = f"Client.{name}{STREAM_SUFFIX}"
+    stream = op.stream or f"{name}.stream"
+    call.__name__ = stream.rsplit(".", 1)[-1]
+    call.__qualname__ = f"Client.{stream}"
     return call

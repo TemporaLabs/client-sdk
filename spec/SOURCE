@@ -1,5 +1,5 @@
 The Tempora API document this client is generated from.
-api-version: 0.2.5
-api-tag: v0.2.5-alpha
-sha256: 695733b2d3f3979d95559fb2a14f0388547663ba3761133f9d47aa2bd13aba35
-tools-sha256: a03af8900011f8281c1acb40406d279a0b70b3becaac151e51355d848e6206d3
+api-version: 0.2.6
+api-tag: v0.2.6-alpha
+sha256: 9460aff39525ef11eb453bb883cbcda55cb89eeb57353bd02014117009e728a6
+tools-sha256: 51fee1323eab76abdaa8b20cfd7d86243eedea72746b51ef6c5f13aa7e7f2e1a

@@ -55,10 +55,10 @@ try {
     [
       "import { createClient, type Result } from '@temporalabs/client'",
       "const c = createClient({ baseUrl: 'https://api.example', clientKey: 'k' })",
-      "const r: Promise<Result<unknown>> = c.withdraw({ body: { product: 'example-product', amount: { kind: 'all' } } })",
+      "const r: Promise<Result<unknown>> = c.withdrawals.prepare({ body: { product: 'example-product', amount: { kind: 'all' } } })",
       // The types are real, not `any`: an amount kind outside the union must not compile.
       '// @ts-expect-error',
-      "void c.withdraw({ body: { product: 'example-product', amount: { kind: 'everything' } } })",
+      "void c.withdrawals.prepare({ body: { product: 'example-product', amount: { kind: 'everything' } } })",
       'void r',
       // The MCP entry point resolves, type-checks, and keeps its own types.
       "import { createMcpClient, toolBreaks, TOOLS, type McpClient } from '@temporalabs/client/mcp'",
@@ -80,11 +80,24 @@ try {
     if (got !== `Version ${ts}`) fail(`asked for TypeScript ${ts}, got ${got}`)
     run('node', [tsc, '-p', '.'], app)
   }
+  // The README's first call, as written, against a stub in place of the network.
+  const readme = readFileSync(join(root, '..', 'README.md'), 'utf8')
+  const first = /### Make a first call\s+```ts\n([\s\S]*?)```/.exec(readme)
+  if (!first) fail("README.md has no TypeScript first-call example under 'Make a first call'")
+  const answers = JSON.parse(readFileSync(join(root, '..', 'cases', 'answers.json'), 'utf8'))
+  const products = answers.operations['products.list'].accept[0]
+  writeFileSync(
+    join(app, 'first-call.mjs'),
+    `globalThis.fetch = async (url) => (new URL(String(url)).pathname === '/v1/products' ? new Response(${JSON.stringify(JSON.stringify(products))}, { status: 200, headers: { 'content-type': 'application/json' } }) : new Response('{}', { status: 404 }))\n${first[1]}`,
+  )
+  const printed = run('node', ['first-call.mjs'], app)
+  const ids = products.products.map((p) => p.id)
+  if (!ids.every((id) => printed.includes(id))) fail(`the README's first call printed ${JSON.stringify(printed)}, not the product ids ${ids.join(', ')}`)
   const loaded = run('node', ['--input-type=module', '-e', "import('@temporalabs/client').then((m) => console.log(typeof m.createClient))"], app).trim()
   if (loaded !== 'function') fail(`import gave ${loaded}`)
   const loadedMcp = run('node', ['--input-type=module', '-e', "import('@temporalabs/client/mcp').then((m) => console.log(typeof m.createMcpClient, typeof m.toolBreaks))"], app).trim()
   if (loadedMcp !== 'function function') fail(`import of /mcp gave ${loadedMcp}`)
-  console.log(`client-pack: ${packed.filename} has ${files.length} files, builds identically twice, scans clean, installs and type-checks with TypeScript ${OLDEST_TS} and ${readTs()} in a clean project`)
+  console.log(`client-pack: ${packed.filename} has ${files.length} files, builds identically twice, scans clean, runs the README's first call, installs and type-checks with TypeScript ${OLDEST_TS} and ${readTs()} in a clean project`)
 } finally {
   rmSync(work, { recursive: true, force: true })
 }

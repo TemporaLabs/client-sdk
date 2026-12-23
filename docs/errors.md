@@ -19,7 +19,7 @@ redirect.
 |---|---|---|
 | `refused` | Nothing happened. The API said no to this call as it was. | Do not send it again unchanged. Read `code`, `message` and any `gates`, and change the input or meet the gate first. The exception is `rate_limited` (below): the same call may succeed after the wait. |
 | `failed` | Nothing happened. | It is safe to try again later. |
-| `unknown` | It may have happened: a write may have gone through. | **Never send the write again.** Read the request's state with `status` or `status_lookup` and continue from there. If there is no request to read (a sign-in call, or a `deposit` that returned no `requestId`), see below. |
+| `unknown` | It may have happened: a write may have gone through. | **Do not send the write again**, except `agent.interactions.create`, which is safe to repeat with the same `idempotencyKey` and the same body. For a request's write, read its state with `requests.get` or `requests.lookup` and continue from there. If there is no request to read (a sign-in call, or a `deposits.prepare` that returned no `requestId`), see below. |
 
 Branch on `outcome` first, and on `code` for detail. A code you do not know still comes with an outcome
 you can act on.
@@ -32,7 +32,7 @@ declare function requireEnv(name: string): string
 declare const token: string
 const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requireEnv('TEMPORALABS_CLIENT_KEY'), ownerToken: token })
 
-const r = await client.withdraw({ body: { product: 'example-product', amount: { kind: 'all' } } })
+const r = await client.withdrawals.prepare({ body: { product: 'example-product', amount: { kind: 'all' } } })
 if (!r.ok) {
   switch (r.error.outcome) {
     case 'refused':
@@ -44,7 +44,7 @@ if (!r.ok) {
     case 'unknown':
       // Do not send the withdrawal again. Find out what happened first.
       if (r.error.requestId) {
-        const s = await client.status({ path: { requestId: r.error.requestId } })
+        const s = await client.requests.get({ path: { requestId: r.error.requestId } })
         if (s.ok) console.log('the request is', s.body.state)
       }
       break
@@ -69,7 +69,7 @@ Some errors come from the client, not the API:
 | `unreadable_answer` | An answer arrived but did not match the API document's schema, or an error body could not be read. Either client keeps the answer's `traceId`, and, on an error status, its `retryAfter`, so the wait in a gateway's raw 429 or 503 is kept too. | `unknown` on a write, `failed` on a read | the answer's status |
 | `wrong_origin` | The call's URL would have left `baseUrl`'s origin. Nothing was sent. | `failed` | `0` |
 | `invalid_path_value` | A path value was missing, empty, not a string, `.` or `..`, or could not be written into a URL. Nothing was sent. | `failed` | `0` |
-| `stream_needs_stream_call` | `agent_interaction` was given `stream: true`. That call reads a whole JSON answer; to stream, call `agent_interaction_stream` with the same input. Nothing was sent. | `failed` | `0` |
+| `stream_needs_stream_call` | `agent.interactions.create` was given `stream: true`. That call reads a whole JSON answer; to stream, call `agent.interactions.stream` with the same input. Nothing was sent. | `failed` | `0` |
 | `challenge_refused` | `signIn`'s `check` refused the challenge. Nothing was signed. | `failed` | `0` |
 | `signing_failed` | The owner did not sign the challenge. Nothing was verified. | `failed` | `0` |
 | `unsupported_token_type` | The API issued a token that is not a Bearer token, the only kind the client sends. | `failed` | `0` |
@@ -79,8 +79,8 @@ Some errors come from the client, not the API:
 `wrong_origin` and `invalid_path_value` will happen again with the same input: fix the configuration or
 the value rather than retrying.
 
-The writes are `deposit`, `withdraw`, `submit`, `cancel`, `sign_in_challenge`, `sign_in_verify` and
-`sign_out`. `quote` is sent as a `POST`, so a lost answer reads as `unknown`, but it moves nothing: ask again.
+The writes are `deposits.prepare`, `withdrawals.prepare`, `requests.steps.submit`, `requests.cancel`, `signIn.challenge`, `signIn.verify`,
+`signIn.revoke`, `agent.interactions.create` (and its stream) and `agent.interactions.cancel`. `quotes.create` is sent as a `POST`, so a lost answer reads as `unknown`, but it moves nothing: ask again.
 Every other call is a read.
 
 ## Rate limits
@@ -92,18 +92,24 @@ an `until`, wait until then.
 
 ## What is safe to try again
 
-- **A read** (`products`, `product`, `product_read`, `products_route`, `account`, `account_performance`,
-  `positions`, `status`, `status_lookup`): reading changes nothing, so it is safe to call again.
+- **A read** (`products.list`, `products.get`, `products.figures.get`, `products.route`, `accounts.get`, `accounts.performance.get`,
+  `positions.list`, `requests.get`, `requests.lookup`): reading changes nothing, so it is safe to call again.
 - **A write with outcome `failed`**: nothing happened; try again later.
 - **A write with outcome `refused`**: change something first. The same call will be refused again.
-- **A write with outcome `unknown`**: do not send it again. Read the request with `status` (by
-  `requestId`, which the error may carry) or `status_lookup` (by `nonce`, `txHash` or `operationId`).
+- **`agent.interactions.create` with outcome `unknown`**: send it again with the same `idempotencyKey` and the same
+  body. It answers the same interaction, never a second one. A new key would start another interaction.
+- **`agent.interactions.cancel` with outcome `unknown`**: read the interaction with `agent.interactions.get`. It has
+  stopped once its `state` is `cancelled`.
+- **Any other write with outcome `unknown`**: do not send it again. Read the request with `requests.get` (by
+  `requestId`, which the error may carry) or `requests.lookup` (by `nonce`, `txHash` or `operationId`). When the
+  client itself lost or could not read the answer, `message` ends by saying it may have gone through (`quotes.create`,
+  `signIn.challenge`, `signIn.verify` and `signIn.revoke` move nothing, so their messages do not).
   - For a sign-in call, start sign-in again from a new challenge. A challenge is used once, so nothing is
     repeated.
-  - For a `deposit` that returned no `requestId` and carried no `sent`, nothing has moved. Funds move only
+  - For a `deposits.prepare` that returned no `requestId` and carried no `sent`, nothing has moved. Funds move only
     when your wallet sends a step and you submit it, so you can start the deposit again.
-  - A `deposit` that carried `sent` reports a transfer your wallet already made. Look it up with
-    `status_lookup` by that `txHash` before starting again.
+  - A `deposits.prepare` that carried `sent` reports a transfer your wallet already made. Look it up with
+    `requests.lookup` by that `txHash` before starting again.
 
 ## Every code in the API document
 
@@ -126,8 +132,8 @@ The document does not describe each code or say which calls return it. Three nee
   kept).
 - A `not_found` for an `operationId` means none was found just now, not that the withdrawal is gone.
 
-The agent calls (`agent_interaction` and its `_stream` method, `agent_interaction_status`, `agent_interaction_cancel`,
-`agent_skills`) need a client key with the agent scope. Without one, each is refused with `not_permitted` (a client key
+The agent calls (`agent.interactions.create`, `agent.interactions.stream`, `agent.interactions.get`, `agent.interactions.cancel`,
+`agent.skills.list`) need a client key with the agent scope. Without one, each is refused with `not_permitted` (a client key
 that does not authenticate is refused with `unauthenticated`). A stream that ends early says so in its last item: an
 `error` event (`stream_lost`, `stream_timeout` or `replay_gap`, always outcome `unknown`), or, when the connection
 drops and one resume does not finish it, the client's own `network_error`, outcome `unknown`. Either way, read the

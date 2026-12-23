@@ -25,7 +25,7 @@ ORIGIN = "https://api.temporalabs.com"
 # Which of those a URL library accepts differs between runtimes and versions, so none is.
 BARE_ORIGIN = re.compile(r"https://(?:(?!xn--)[a-z0-9-]+\.)*(?!xn--)[a-z][a-z0-9-]*(?::([1-9][0-9]{0,4}))?")
 USAGE = "usage: live_check.py [--origin https://<host>[:<port>]]"
-MCP_READS = ("products", "chains")
+MCP_READS = ("products_list", "chains_list")
 WRONG_KEY = "not-a-real-key"
 NO_SUCH_INTERACTION = "00000000-0000-4000-8000-000000000000"
 # The two refusals, each with the status the API sends it under.
@@ -97,27 +97,27 @@ def live_check(http: httpx.Client, origin: str = ORIGIN) -> list[Check]:
     wrong = create_client(origin, client_key=WRONG_KEY, http=http)
     mcp = create_mcp_client(f"{origin}/mcp", http=http)
 
-    chains = _read("chains", api.chains(), lambda b: b.chains)
-    listed = api.products()
+    chains = _read("chains", api.chains.list(), lambda b: b.chains)
+    listed = api.products.list()
     products = _read("products", listed, lambda b: b.products)
     if isinstance(listed, Ok) and listed.body.products:
         pid = listed.body.products[0].id
-        product = _read("product", api.product(path={"id": pid}), lambda b: b.id == pid)
+        product = _read("product", api.products.get(path={"id": pid}), lambda b: b.id == pid)
     else:
         product = Check("product", False, "no product to read")
     return [
         chains,
         products,
         product,
-        _refused("agent_skills, no key", api.agent_skills(), NOT_PERMITTED),
+        _refused("agent_skills, no key", api.agent.skills.list(), NOT_PERMITTED),
         _refused(
             "agent_interaction_status, no key",
-            api.agent_interaction_status(path={"interactionId": NO_SUCH_INTERACTION}),
+            api.agent.interactions.get(path={"interactionId": NO_SUCH_INTERACTION}),
             NOT_PERMITTED,
         ),
-        _refused("agent_skills, wrong key", wrong.agent_skills(), UNAUTHENTICATED),
-        _read("mcp products", mcp.products(), lambda b: b.products),
-        _read("mcp chains", mcp.chains(), lambda b: b.chains),
+        _refused("agent_skills, wrong key", wrong.agent.skills.list(), UNAUTHENTICATED),
+        _read("mcp products", mcp.products.list(), lambda b: b.products),
+        _read("mcp chains", mcp.chains.list(), lambda b: b.chains),
     ]
 
 

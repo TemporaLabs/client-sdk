@@ -8,7 +8,7 @@ wallet. The owner's private key never reaches your server or the API.
 ## The short way
 
 `signIn` runs the three steps below for you. You give it the owner and a function that has the owner sign the
-message; it returns the token. It never throws: a refusal at any step is an error result, as for every call.
+message; it returns the token. A refusal at any step is an error result, as for every call. In TypeScript the one throw is a `TypeError` for a client built without `signIn.challenge` or `signIn.verify`.
 
 ```ts
 import { createClient, signIn, withOwnerRetry } from '@temporalabs/client'
@@ -47,7 +47,7 @@ let token = signedIn.body.token
 // An owner call that signs in once more, and repeats once, when the token is refused with `wallet_proof_required`.
 const positions = await withOwnerRetry(
   { token, signIn: () => signIn(client, options), onSignIn: (s) => { token = s.token } },
-  (t) => client.positions({}, { ownerToken: t }),
+  (t) => client.positions.list({}, { ownerToken: t }),
 )
 ```
 
@@ -116,17 +116,18 @@ const signedIn = await signIn(own, {
 ```
 
 This check is the minimum: the message names your API, this owner, and an expiry that has not passed and is not far
-off. A stricter one can also confirm the `Client:` line, the nonce's shape, and that `Issued:` is not in the future and
+off. The `Client:` line is a fixed label, not proof of
+which application is asking. A stricter check can also confirm the nonce's shape, and that `Issued:` is not in the future and
 at most five minutes before `Expires:`.
 
 ## The flow
 
-1. **Ask for a challenge.** `sign_in_challenge({ body: { owner, origin? } })`. `owner` is the wallet
-   address; `origin` is optional and is a URI (the API document does not describe it further). The answer
+1. **Ask for a challenge.** `signIn.challenge({ body: { owner, origin? } })`. `owner` is the wallet
+   address; `origin` is your site ([which one to send](#the-origin-to-send)). The answer
    is `{ message, nonce, expiresAt }`.
 2. **The owner signs `message` in their own wallet**, before `expiresAt`. The signature is `0x` followed by
    at least 65 bytes of hex.
-3. **Verify.** `sign_in_verify({ body: { owner, nonce, signature } })`, with the same `owner` and the
+3. **Verify.** `signIn.verify({ body: { owner, nonce, signature } })`, with the same `owner` and the
    `nonce` from step 1. The answer is `{ token, tokenType, expiresAt }`. The document types `tokenType` as `"Bearer"` or
    another string; the client always sends the token as `Bearer <token>`.
 4. **Use the token** as `ownerToken`, on the client or per call, until its `expiresAt`. Then sign in again.
@@ -140,22 +141,22 @@ declare function askOwnerToSign(owner: string, message: string): Promise<string>
 const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requireEnv('TEMPORALABS_CLIENT_KEY') })
 const owner = '0x1111111111111111111111111111111111111111'
 
-const challenge = await client.sign_in_challenge({ body: { owner, origin: 'https://app.example.com' } })
+const challenge = await client.signIn.challenge({ body: { owner, origin: 'https://app.example.com' } })
 if (!challenge.ok) throw new Error(`${challenge.error.code}: ${challenge.error.message}`)
 
 const signature = await askOwnerToSign(owner, challenge.body.message)
 
-const verified = await client.sign_in_verify({ body: { owner, nonce: challenge.body.nonce, signature } })
+const verified = await client.signIn.verify({ body: { owner, nonce: challenge.body.nonce, signature } })
 if (!verified.ok) throw new Error(`${verified.error.code}: ${verified.error.message}`)
 
 const { token, expiresAt } = verified.body
 console.log('signed in until', expiresAt)
 
 // Per call:
-const positions = await client.positions({}, { ownerToken: token })
+const positions = await client.positions.list({}, { ownerToken: token })
 // Or on a client of its own for this owner:
 const asOwner = createClient({ baseUrl: 'https://<api origin>', clientKey: requireEnv('TEMPORALABS_CLIENT_KEY'), ownerToken: token })
-const account = await asOwner.account({ path: { product: 'example-product' } })
+const account = await asOwner.accounts.get({ path: { product: 'example-product' } })
 if (positions.ok && account.ok) console.log(positions.body.positions.length, account.body.standing.state)
 ```
 
@@ -166,11 +167,20 @@ sends an owner call even when it has no token; the call then goes without an `Au
 Treat the owner token like the client key: it acts for the owner until it expires or is revoked. Keep it
 on your server.
 
+## The origin to send
+
+- **With a client key, pass `origin`:** your site's exact https origin, such as `https://app.example.com`, with no path
+  and no trailing slash. It must be one of the sites registered for your key; Tempora Labs registers them when it issues
+  or updates the key. You can leave it out only when your key has exactly one site.
+- **Without a client key, leave it out.**
+
+Anything else is refused with `unknown_origin`, including a key with several sites and no `origin`.
+
 ## Calls that need the token
 
-`account`, `account_performance`, `positions`, `quote`, `sign_out`, and the request calls in
-[Requests and steps](requests-and-steps.md): `deposit`, `withdraw`, `submit`, `status`, `status_lookup`
-and `cancel`.
+`accounts.get`, `accounts.performance.get`, `positions.list`, `quotes.create`, `signIn.revoke`, and the request calls in
+[Requests and steps](requests-and-steps.md): `deposits.prepare`, `withdrawals.prepare`, `requests.steps.submit`, `requests.get`, `requests.lookup`
+and `requests.cancel`.
 
 ```ts
 import { createClient } from '@temporalabs/client'
@@ -178,17 +188,19 @@ import { createClient } from '@temporalabs/client'
 declare const token: string
 const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requireEnv('TEMPORALABS_CLIENT_KEY'), ownerToken: token })
 
-const account = await client.account({ path: { product: 'example-product' } })
+const account = await client.accounts.get({ path: { product: 'example-product' } })
 if (account.ok) {
   // enrolled is null when the portfolio could not be read, which is not the same as "not enrolled".
   console.log(account.body.account.enrolled)
   for (const g of account.body.gates) if (g.status !== 'pass') console.log(g.id, g.status, g.reason, g.satisfy)
 }
 
-const performance = await client.account_performance({ path: { product: 'example-product' } })
+const performance = await client.accounts.performance.get({ path: { product: 'example-product' } })
 // The body itself may be null.
 if (performance.ok && performance.body !== null) console.log(performance.body.days.length)
 ```
+
+`accounts.performance.get` serves portfolios only. A vault's id is answered with `unknown_product`.
 
 ## A token for the MCP endpoint
 
@@ -220,7 +232,7 @@ above), or reconnect after signing in.
 
 ## Sign out
 
-`sign_out({})` revokes the owner token it is sent with. The answer is `{ revoked: true }`.
+`signIn.revoke({})` revokes the owner token it is sent with. The answer is `{ revoked: true }`.
 
 ```ts
 import { createClient } from '@temporalabs/client'
@@ -228,7 +240,7 @@ import { createClient } from '@temporalabs/client'
 declare const token: string
 const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requireEnv('TEMPORALABS_CLIENT_KEY') })
 
-const out = await client.sign_out({}, { ownerToken: token })
+const out = await client.signIn.revoke({}, { ownerToken: token })
 if (out.ok) console.log('revoked', out.body.revoked)
 ```
 

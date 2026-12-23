@@ -25,13 +25,13 @@ Documentation: [docs.temporalabs.com](https://docs.temporalabs.com).
 ## Install
 
 ```bash
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.5#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.6#subdirectory=python"
 ```
 
 With uv:
 
 ```bash
-uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.5#subdirectory=python"
+uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.6#subdirectory=python"
 ```
 
 It installs from this repository at a release tag; it is not on PyPI. In a `requirements.txt`, or under `dependencies`
@@ -45,7 +45,7 @@ It needs Python 3.13 or later. Its runtime dependencies are `httpx` and `pydanti
 from temporalabs_client import create_client
 
 client = create_client("https://api.temporalabs.com")
-r = client.products()
+r = client.products.list()
 if r.ok:
     print(r.body.products)
 else:
@@ -65,10 +65,10 @@ token other than the client's. A call's answer is a model generated from the API
 field names (`r.body.expiresAt`). Fields the API adds later are kept, in `model_extra`.
 
 A bad option, such as a `base_url` that is not an absolute URL, raises `ValueError` or `TypeError` from
-`create_client`, so no call raises for it. Reads of products (`products`, `product`, `product_read`,
-`products_route`) need no owner token. Every call, its input and the error codes are listed in
+`create_client`, so no call raises for it. Reads of products (`products.list`, `products.get`, `products.figures.get`,
+`products.route`) need no owner token. Every call, its input and the error codes are listed in
 [`llms.txt`](https://github.com/TemporaLabs/client-sdk/blob/main/typescript/llms.txt), written for the TypeScript
-client; the Python names are the same.
+client; the Python names are the same words in snake_case (`signIn` is `sign_in`).
 
 ## Sign in an owner
 
@@ -81,15 +81,15 @@ that does not name your site, this owner and an expiry minutes away; only a retu
 
 ## Deposits and withdrawals
 
-`deposit` and `withdraw` answer with a request that lists its steps. Check the steps before the owner signs:
+`deposits.prepare` and `withdrawals.prepare` answer with a request that lists its steps. Check the steps before the owner signs:
 
 - `check_steps` for a vault;
 - `check_portfolio_deposit` and `check_portfolio_withdrawal` for a portfolio.
 
 Each check reads every step's own bytes and refuses anything that is not exactly what the owner asked for. None
 of them calls the network or signs. They take `request.steps` as the client returns them, and intents as plain
-dictionaries with the names the docs use. The owner's wallet signs or sends each step, `submit` hands it back, and
-`status` follows the request. See [Requests and steps](https://github.com/TemporaLabs/client-sdk/blob/main/docs/requests-and-steps.md).
+dictionaries with the names the docs use. The owner's wallet signs or sends each step, `requests.steps.submit` hands it back, and
+`requests.get` follows the request. See [Requests and steps](https://github.com/TemporaLabs/client-sdk/blob/main/docs/requests-and-steps.md).
 
 ## The MCP version
 
@@ -102,7 +102,7 @@ client = create_client("https://api.temporalabs.com")
 signed_in = sign_in(client, owner=owner, sign_message=sign_message, audience="mcp")
 if isinstance(signed_in, Ok):
     tempora = create_mcp_client("https://api.temporalabs.com/mcp", owner_token=signed_in.body.token)
-    r = tempora.positions()
+    r = tempora.positions.list()
 ```
 
 - **Same calls:** the same names, inputs and results as `create_client`, except sign-in and sign-out, which are not
@@ -133,7 +133,7 @@ if isinstance(signed_in, Ok):
 
 ## Compatibility
 
-`API_VERSION` names the Tempora API version the client was generated from; this release speaks API `0.2.5`.
+`API_VERSION` names the Tempora API version the client was generated from; this release speaks API `0.2.6`.
 Within an API version the API only adds: new optional inputs, new answer fields, new calls. The client keeps
 answer fields it does not know yet. See [versioning](https://github.com/TemporaLabs/client-sdk/blob/main/docs/versioning.md).
 
@@ -145,7 +145,9 @@ answer fields it does not know yet. See [versioning](https://github.com/TemporaL
   are made from the API document
 
 The usage guides show TypeScript; every call, option and result has the same name in Python, written in
-snake_case where the TypeScript is camelCase (`createClient` is `create_client`, `traceId` is `trace_id`).
+snake_case where the TypeScript is camelCase (`createClient` is `create_client`; a failed result's `retryAfter` is
+`retry_after`). Fields the API sends keep the API's own names, inside an answer's `body` and inside `error`:
+`r.error.traceId`, `r.error.requestId`, `r.error.retryAfterMs`.
 
 ## Contributing
 

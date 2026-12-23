@@ -29,7 +29,11 @@ changelog records this promise. The client tolerates answer fields it does not k
 the body, not refused. Open lists, such as request and step states, gate ids, error codes and step kinds,
 are typed as their known values or any string, so a value added later still reads.
 
-A step's `payload` is the exception. It goes to the owner's wallet, so the checks before signing refuse a payload
+There are two exceptions. The events of `agent.interactions.stream` and the venue and component entries of the catalog are
+checked against a closed list of fields: one with a field the client does not know reads as `unreadable_answer`, and a
+stream ends there. Read the interaction by its id to get the answer.
+
+The other is a step's `payload`. It goes to the owner's wallet, so the checks before signing refuse a payload
 field they do not know. A field the API adds to a payload later is refused until the client is updated to read it.
 
 Some objects allow fields beyond their named ones (the EIP-712 `domain`, for example). Their types carry
@@ -40,7 +44,12 @@ fields deliberately.
 
 The client has its own version, separate from the API's. `API_VERSION` says which API version a client
 speaks; the package version says which release of the client it is. Before `1.0.0`, a minor version
-(`0.2.0`) may change the client's interface; a patch version (`0.1.1`) does not.
+(`0.2.0`) may change the client's interface, and a patch version (`0.1.1`) normally does not.
+
+**`0.2.6` is an exception: it breaks every caller of `0.2.5`.** Every call has a new name and the old names are gone.
+A range such as `^0.2.5` or `~0.2.5` installs `0.2.6` on the next update, so pin `0.2.5` exactly until your code uses the
+new names. The MCP client of an earlier version no longer works, whatever you pin, because
+the API's tools already have their new names. The [changelog](../CHANGELOG.md) has the full table.
 
 | client | speaks the Tempora API |
 |---|---|
@@ -55,6 +64,7 @@ speaks; the package version says which release of the client it is. Before `1.0.
 | `0.2.3` | `0.2.3` |
 | `0.2.4` | `0.2.4` |
 | `0.2.5` | `0.2.5` |
+| `0.2.6` | `0.2.6` |
 
 ## Release tags
 

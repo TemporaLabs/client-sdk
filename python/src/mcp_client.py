@@ -39,8 +39,10 @@ _JSON_RPC: Final[Mapping[str, Any]] = MappingProxyType({"jsonrpc": "2.0", "id": 
 _LIST_METHOD: Final = "GET"
 # A protocol revision is a date.
 _REVISION: Final = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
-STATUS: Final = "status"
-STATUS_LOOKUP: Final = "status_lookup"
+STATUS: Final = "requests.get"
+STATUS_LOOKUP: Final = "requests.lookup"
+# A tool is named by its call's operationId; the client names it as the HTTP client does, in groups.
+_BY_ID: Final = {op.id: (name, op) for name, op in OPERATIONS.items()}
 _U = internal.UNDEFINED
 
 
@@ -92,7 +94,7 @@ def _seconds(v: Any) -> float | None:
 
 
 def _unreadable(method: str, name: str) -> ApiError:
-    return internal.local(method, "unreadable_answer", f"The {name} answer was not readable.")
+    return internal.lost(method, name, "unreadable_answer", f"The {name} answer was not readable.")
 
 
 def _unreadable_at(res: internal.Answer, error: ApiError) -> Err:
@@ -256,7 +258,7 @@ def _call_tool(
             return Ok(status=res.status, body=data, trace_id=trace_id)
         return Err(status=res.status, error=internal.schema_mismatch(op.method, name), trace_id=trace_id)
 
-    call.__name__ = name
+    call.__name__ = name.rsplit(".", 1)[-1]
     return call
 
 
@@ -294,21 +296,24 @@ def _list_tools(opts: internal.Options) -> Callable[..., Result[tuple[dict[str, 
 
 
 class _McpClient:
-    """The client: one attribute per published tool, `status_lookup` beside `status`, and `list_tools`."""
+    """The client: one group per kind of published tool, `requests.lookup` beside `requests.get`, and
+    `list_tools`."""
 
     def __repr__(self) -> str:
         return f"<temporalabs_client.McpClient {', '.join(sorted(vars(self)))}>"
 
 
 def mcp_client_for(opts: internal.Options, tools: Sequence[Mapping[str, Any]]) -> Any:
-    """The client over a given tool list: each tool a method, plus `status_lookup` when `status` is a tool."""
+    """The client over a given tool list: each tool a method in its group, plus `requests.lookup` when
+    `requests.get` is a tool."""
     client = _McpClient()
     client.list_tools = _list_tools(opts)  # type: ignore[attr-defined]
     for t in tools:
-        op = OPERATIONS.get(t["name"])
-        if op is None:
+        found = _BY_ID.get(t["name"])
+        if found is None:
             continue
-        setattr(client, t["name"], _call_tool(opts, t, t["name"], op))
-        if t["name"] == STATUS and STATUS_LOOKUP in OPERATIONS:
-            setattr(client, STATUS_LOOKUP, _call_tool(opts, t, STATUS_LOOKUP, OPERATIONS[STATUS_LOOKUP]))
+        name, op = found
+        internal.put(client, name, _call_tool(opts, t, name, op))
+        if name == STATUS and STATUS_LOOKUP in OPERATIONS:
+            internal.put(client, STATUS_LOOKUP, _call_tool(opts, t, STATUS_LOOKUP, OPERATIONS[STATUS_LOOKUP]))
     return client

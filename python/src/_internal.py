@@ -62,6 +62,22 @@ def local(method: str, code: Literal["network_error", "unreadable_answer"], mess
     return api_error(code, message, "unknown" if method == "POST" else "failed")
 
 
+# Said after a message that would otherwise read as if a write never happened.
+MAY_HAVE_GONE_THROUGH = " It may have gone through: check before you send it again."
+
+
+# Calls sent as a POST that move nothing, so there is nothing to check before sending one again.
+_MOVES_NOTHING = ("quotes.create", "sign_in.challenge", "sign_in.verify", "sign_in.revoke")
+
+
+def lost(
+    method: str, name: str, code: Literal["network_error", "unreadable_answer"], message: str
+) -> ApiError:
+    """`local`, saying so when a write is left `unknown`."""
+    warn = method == "POST" and name not in _MOVES_NOTHING
+    return local(method, code, message + MAY_HAVE_GONE_THROUGH if warn else message)
+
+
 def off_origin(name: str) -> ApiError:
     return api_error(
         "wrong_origin", f"The {name} call would leave the configured origin; nothing was sent.", "failed"
@@ -83,7 +99,7 @@ def unsent_header(name: str) -> ApiError:
 
 
 def schema_mismatch(method: str, name: str) -> ApiError:
-    return local(method, "unreadable_answer", f"The {name} answer did not match its schema.")
+    return lost(method, name, "unreadable_answer", f"The {name} answer did not match its schema.")
 
 
 # ------------------------------------------------------------------------------------------------------------
@@ -331,12 +347,12 @@ def no_answer(method: str, name: str, e: BaseException | None = None) -> ApiErro
     """A call that got no answer. A refused connection and the client's timeout say so, so a caller can tell
     nothing listening from no answer in time. Its outcome follows the method (see `local`) either way."""
     if _in_chain(e, (TimedOut, httpx.TimeoutException)):
-        return local(method, "network_error", f"The {name} call got no answer before the timeout.")
+        return lost(method, name, "network_error", f"The {name} call got no answer before the timeout.")
     if _in_chain(e, (ConnectionRefusedError,)):
         return local(
             method, "network_error", f"The {name} call could not connect: the connection was refused."
         )
-    return local(method, "network_error", f"The {name} call got no answer.")
+    return lost(method, name, "network_error", f"The {name} call got no answer.")
 
 
 @dataclass
@@ -421,3 +437,23 @@ def send(opts: Options, url: str, method: str, headers: dict[str, str], body: st
     return Answer(
         status=value.status_code, headers=value.headers, _results=results, _deadline=deadline, _stop=stop
     )
+
+
+class Group:
+    """A group of calls on a client: `client.products` holds `list`, `get` and the groups inside it."""
+
+    def __repr__(self) -> str:
+        return f"<temporalabs_client.Group {', '.join(sorted(vars(self)))}>"
+
+
+def put(root: object, dotted: str, value: object) -> None:
+    """Sets `a.b.c` on `root`, opening each group the name passes through."""
+    *groups, last = dotted.split(".")
+    node = root
+    for g in groups:
+        inner = getattr(node, g, None)
+        if inner is None:
+            inner = Group()
+            setattr(node, g, inner)
+        node = inner
+    setattr(node, last, value)

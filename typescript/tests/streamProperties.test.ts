@@ -121,7 +121,7 @@ const WIRE = [
   wire(0, 'delta', { text: 'a', message: 0 }),
   wire(1, 'step', { step: 'tool_started', stepId: '0123456789abcdef', label: 'Working é' }),
   wire(1, 'delta', { text: 'b', message: 0 }),
-  wire(2, 'done', { interaction: { ...STARTED, state: 'succeeded', policyRevision: null, result: RESULT } }),
+  wire(2, 'done', { interaction: { ...STARTED, agent: 'dr-hiro', state: 'succeeded', policyRevision: null, result: RESULT } }),
 ]
 
 /** What a resume after `seq` sends: `accepted` again under that id, then the whole events after it. */
@@ -138,7 +138,7 @@ async function call(bodyFor: (request: number, lastEventId: string | undefined) 
   }) as unknown as typeof globalThis.fetch
   const client = createClient({ baseUrl: 'https://api.example.com', fetch })
   const items: string[] = []
-  for await (const i of client.agent_interaction_stream({ body: BODY })) items.push(i.ok ? i.event : i.error.code)
+  for await (const i of client.agent.interactions.stream({ body: BODY })) items.push(i.ok ? i.event : i.error.code)
   return { items, sent }
 }
 

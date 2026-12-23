@@ -36,8 +36,10 @@ copy cannot pass for the API's.
 
 - `operationsOf` checks every assumption the client makes, once, and fails on the first one that does not
   hold. Among them: the document is OpenAPI 3.1; the API version is `X.Y.Z`; the client-key scheme is an
-  API-key header and the owner scheme is HTTP bearer; every call has an `operationId`, states its security,
-  answers 200 with JSON, and sends every other status through the shared `Error` response; every write is a
+  API-key header and the owner scheme is HTTP bearer; every call has an `operationId` and an `x-sdk-name`
+  (the dotted name the client calls it by, used once, and never both a call and a group), states its security,
+  answers 200 with JSON (a call that can stream also
+  offers server-sent events, names them in `x-events`, and names its streaming method in `x-sdk-stream-name`), and sends every other status through the shared `Error` response; every write is a
   POST (so that a lost answer to a write can always be read as `unknown`); a path cannot name another host
   or climb out with `..`; the `Error` response carries `x-unknown-codes`, the codes whose outcome is always
   `unknown`.
@@ -56,15 +58,18 @@ tool list. `typescript/llms.txt` lists the same calls and error codes as text, f
 four start with a "do not edit" header.
 
 **4. The client: `typescript/src/`.** Every file outside `typescript/src/generated/` is written by hand. `typescript/src/index.ts` is the
-package's main entry: `createClient` walks `OPERATIONS` and makes one method per call, so a call added to the
+package's main entry: `createClient` walks `OPERATIONS` and makes one method per call, in the
+groups its dotted name spells (`products.list` is `client.products.list`), so a call added to the
 document becomes a method with no edit here. `typescript/src/mcp.ts` is the `@temporalabs/client/mcp` entry, and
 `typescript/src/mcpClient.ts` makes the same calls over the API's MCP endpoint. Both share `typescript/src/internal.ts`: the option
 checks, sending a request (the timeout and the refused redirects), the answer checks and the reading of an
 error. Each builds its own headers, and the HTTP client also checks that every call stays on `baseUrl`'s
 origin. `typescript/src/signIn.ts` is the owner sign-in, and
-`typescript/src/check.ts` and `typescript/src/checkPortfolio.ts` are the checks before signing, over
+`typescript/src/stream.ts` makes the streaming method of each call that can stream (`agent.interactions.stream`). `typescript/src/check.ts` and
+`typescript/src/checkPortfolio.ts` are the checks before signing, over `typescript/src/abi/calldata.ts`, which
+decodes calldata against a fixed list of calls, and
 `typescript/src/evm.ts`: the chains the API serves (`SERVED_CHAINS`), the EIP-55 address check and Keccak-256. The
-types come from `Operations` through `InputOf` and `OutputOf`; `status_lookup` is typed with `OneOf`, so
+types come from `Operations` through `InputOf` and `OutputOf`; `requests.lookup` is typed with `OneOf`, so
 exactly one lookup key type-checks. What a call does at run time is in [One call traced](one-call-traced.md).
 
 **5. The build: `typescript/scripts/build.mjs`.** esbuild bundles each entry, `typescript/src/index.ts` and `typescript/src/mcp.ts`, into
@@ -94,7 +99,7 @@ declaration files are reachable only through those two.
 | `check:source` | `spec/openapi.json` or `spec/tools.json` is not the copy `spec/SOURCE` describes, or `spec/SOURCE` has no `api-tag` naming its version |
 | `check:generated` | a file in `typescript/src/generated/` or `typescript/llms.txt` differs from what the generator writes from the document: a hand edit, or a document copied in without regenerating |
 | `typecheck` | the hand-written client, the tests or the scripts no longer type-check against the generated types |
-| `test` | behaviour changed: `typescript/tests/generate.test.ts` covers the document, the fail-closed cases, the printed types and the checks themselves; `typescript/tests/client.test.ts` covers requests, credentials, outcomes and answer checks; `typescript/tests/mcp.test.ts` the MCP client; `typescript/tests/signIn.test.ts`, `typescript/tests/check.test.ts` and `typescript/tests/checkPortfolio.test.ts` the sign-in and the checks before signing; `typescript/tests/evm.test.ts` the served chains, the EIP-55 check and Keccak-256; `typescript/tests/answers.test.ts` the verdicts in `cases/answers.json`; `typescript/tests/scan.test.ts` the public-text scanner |
+| `test` | behaviour changed: `typescript/tests/generate.test.ts` covers the document, the fail-closed cases, the printed types and the checks themselves; `typescript/tests/client.test.ts` covers requests, credentials, outcomes and answer checks; `typescript/tests/mcp.test.ts` the MCP client; `typescript/tests/stream.test.ts` and `typescript/tests/streamProperties.test.ts` the streaming calls; `typescript/tests/signIn.test.ts`, `typescript/tests/check.test.ts` and `typescript/tests/checkPortfolio.test.ts` the sign-in and the checks before signing; `typescript/tests/evm.test.ts` the served chains, the EIP-55 check and Keccak-256; `typescript/tests/answers.test.ts` the verdicts in `cases/answers.json`; `typescript/tests/scan.test.ts` the public-text scanner |
 | `check:public-text` | a tracked file contains text on the deny list in `scripts/public-text/deny.json` |
 | `check:client-pack` | the package holds an unexpected file, builds differently twice, or does not install and type-check |
 | `check:copies` | a package folder's `LICENSE` or `NOTICE` is not the same as the root's |
@@ -130,7 +135,8 @@ other shape, each named as in the document; an inline object is a model named fr
 not a Python name (`from`) takes an alias. A model is frozen, keeps the fields it does not know in `model_extra`
 unless the schema sets `additionalProperties: false`, and takes null in an optional field only where the schema
 allows null. `spec.py` holds `API_VERSION`, `CLIENT_KEY_HEADER`, `UNKNOWN_CODES`, `ERROR_BODY` and `OPERATIONS`;
-`operations.py` the `Client` and `McpClient` protocols, which give every method its inputs and answer type;
+`operations.py` the `Client` and `McpClient` protocols, which give every method its inputs and answer type, in the
+same groups as the TypeScript client with each word in snake_case (`sign_in.challenge`);
 `tools.py` holds `TOOLS`.
 
 **The answer checks: `python/src/_schema.py`.** The TypeScript client checks answers with the validator zod builds
@@ -144,7 +150,8 @@ first branch that fits and `oneOf` exactly one; an `enum` or `const` matches onl
 
 **The client: `python/src/`.** `client.py` (`create_client`), `mcp.py` and `mcp_client.py` (`create_mcp_client`,
 `tool_breaks`), `sign_in.py`, `check.py` and `check_portfolio.py` are ports of the TypeScript files of the same
-role, over `_internal.py`, the port of `internal.ts`, and `_evm.py`, the port of `evm.ts`. A call is synchronous, on an `httpx.Client`; it runs on a
+role, over `_internal.py`, the port of `internal.ts`, `_evm.py`, the port of `evm.ts`, and `abi/calldata.py`. `_stream.py`
+is the port of `stream.ts`, and `_result.py` holds `Ok` and `Err`, which a call returns. A call is synchronous, on an `httpx.Client`; it runs on a
 thread of its own, so the timeout holds through the answer's last byte whatever the transport does.
 
 **The checks.** `.github/workflows/ci-python.yml` runs, on Python 3.13 and 3.14: `ruff`, `mypy src tests`,

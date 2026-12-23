@@ -13,6 +13,11 @@ and withdrawals into its vaults and portfolios, over the API's HTTP routes or it
 
 Documentation: [docs.temporalabs.com](https://docs.temporalabs.com).
 
+> **Breaking in 0.2.6: every call has a new, dotted name, and the old flat names are removed.** For example,
+> `client.products()` is now `client.products.list()`, and `client.cancel(...)` is `client.requests.cancel(...)`.
+> Pinning 0.2.5 keeps the old HTTP methods, but its MCP client no longer works: the API's tools already have their new
+> names. The full table of 24 names is in the [changelog](CHANGELOG.md).
+
 ## Install
 
 | | TypeScript | Python |
@@ -28,14 +33,14 @@ Pin an exact version in both languages.
 ### TypeScript
 
 ```bash
-npm install --save-exact @temporalabs/client@0.2.5
+npm install --save-exact @temporalabs/client@0.2.6
 ```
 
 The package has two entry points: `@temporalabs/client` for the HTTP API and `@temporalabs/client/mcp` for the MCP
 endpoint. Check the install:
 
 ```bash
-node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))"   # prints 0.2.5
+node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))"   # prints 0.2.6
 ```
 
 ### Python
@@ -43,21 +48,21 @@ node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))" 
 Install from this repository at the release tag. With pip:
 
 ```bash
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.5#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.6#subdirectory=python"
 ```
 
 With uv:
 
 ```bash
-uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.5#subdirectory=python"
+uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.6#subdirectory=python"
 ```
 
 In a `requirements.txt`, or under `dependencies` in a `pyproject.toml`, use the same quoted string. Keep the
-`@v0.2.5` tag: without it, pip installs whatever `main` holds at the time. The MCP client is in
+`@v0.2.6` tag: without it, pip installs whatever `main` holds at the time. The MCP client is in
 `temporalabs_client.mcp`. Check the install:
 
 ```bash
-python -c "import temporalabs_client as t; print(t.__version__, t.API_VERSION)"     # prints 0.2.5 0.2.5
+python -c "import temporalabs_client as t; print(t.__version__, t.API_VERSION)"     # prints 0.2.6 0.2.6
 ```
 
 ## Quick start
@@ -76,7 +81,7 @@ python -c "import temporalabs_client as t; print(t.__version__, t.API_VERSION)" 
 import { createClient } from '@temporalabs/client'
 
 const client = createClient({ baseUrl: 'https://api.temporalabs.com' })
-const r = await client.products({})
+const r = await client.products.list({})
 if (r.ok) console.log(r.body.products.map((p) => p.id))
 else console.error(r.error.code, r.error.outcome)
 ```
@@ -85,7 +90,7 @@ else console.error(r.error.code, r.error.outcome)
 from temporalabs_client import Ok, create_client
 
 client = create_client("https://api.temporalabs.com")
-r = client.products()
+r = client.products.list()
 print([p.id for p in r.body.products] if isinstance(r, Ok) else (r.error.code, r.error.outcome))
 ```
 

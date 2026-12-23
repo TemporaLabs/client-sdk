@@ -9,11 +9,16 @@ type Part<K extends string, T> = [T] extends [never] ? unknown : { [P in K]: T }
 type BodyPart<O extends { body: unknown; bodyRequired: boolean }> = [O['body']] extends [never] ? unknown : O['bodyRequired'] extends true ? { body: O['body'] } : { body?: O['body'] }
 // Exactly one lookup key per call.
 type OneOf<T> = { [K in keyof T]-?: { [P in K]-?: NonNullable<T[K]> } & { [P in Exclude<keyof T, K>]?: never } }[keyof T]
-/** A call's input: its path, query and body, each present only when the call takes it. status_lookup takes one key. */
-export type InputOf<N extends Name> = N extends 'status_lookup'
+/** A call's input: its path, query and body, each present only when the call takes it. requests.lookup takes one key. */
+export type InputOf<N extends Name> = N extends 'requests.lookup'
   ? { query: OneOf<Operations[N]['query']> }
   : Part<'path', Operations[N]['path']> & Part<'query', Operations[N]['query']> & BodyPart<Operations[N]>
 export type OutputOf<N extends Name> = Operations[N]['output']
+
+type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never
+type NestOne<K extends string, V> = K extends `${infer H}.${infer R}` ? { [P in H]: NestOne<R, V> } : { [P in K]: V }
+/** A flat map of dotted names as nested objects: `{ 'a.b.c': F }` becomes `{ a: { b: { c: F } } }`. */
+export type Nest<F> = UnionToIntersection<{ [K in keyof F & string]: NestOne<K, F[K]> }[keyof F & string]>
 
 export type Result<T> =
   | { ok: true; status: number; body: T; traceId?: string }
@@ -21,7 +26,7 @@ export type Result<T> =
 
 export type CallOptions = { ownerToken?: string; signal?: AbortSignal }
 
-export type Op = { method: string; path: string; auth: 'owner' | 'client' | 'none'; response: unknown; outputs?: Record<string, unknown>; events?: Record<string, unknown> }
+export type Op = { id?: string; stream?: string; method: string; path: string; auth: 'owner' | 'client' | 'none'; response: unknown; outputs?: Record<string, unknown>; events?: Record<string, unknown> }
 /** The options both clients share beside their address. */
 export type SharedOptions = { clientKey?: string; ownerToken?: string; timeoutMs?: number; fetch?: typeof fetch }
 
@@ -146,13 +151,20 @@ export const local = (method: string, code: 'network_error' | 'unreadable_answer
   message,
   outcome: method === 'POST' ? 'unknown' : 'failed',
 })
+/** Said after a message that would otherwise read as if a write never happened. */
+export const MAY_HAVE_GONE_THROUGH = ' It may have gone through: check before you send it again.'
+/** Calls sent as a POST that move nothing, so there is nothing to check before sending one again. */
+const MOVES_NOTHING = ['quotes.create', 'signIn.challenge', 'signIn.verify', 'signIn.revoke']
+/** `local`, saying so when a write is left `unknown`. */
+export const lost = (method: string, name: string, code: 'network_error' | 'unreadable_answer', message: string): ApiError =>
+  local(method, code, method === 'POST' && !MOVES_NOTHING.includes(name) ? message + MAY_HAVE_GONE_THROUGH : message)
 export const offOrigin = (name: string): ApiError => ({ code: 'wrong_origin', message: `The ${name} call would leave the configured origin; nothing was sent.`, outcome: 'failed' })
 export const headersSafe = (headers: Record<string, string>) => Object.values(headers).every(headerSafe)
 export const unwritableBody = (name: string): ApiError => ({ code: 'network_error', message: `The ${name} call was not sent: its body cannot be written as JSON.`, outcome: 'failed' })
 /** The longest wait the client passes on as `retryAfter`, in seconds: one day. A longer one is left out. */
 export const MAX_RETRY_AFTER_S = 86_400
 export const unsentHeader = (name: string): ApiError => ({ code: 'network_error', message: `The ${name} call was not sent: a key or token is not a valid header value.`, outcome: 'failed' })
-export const schemaMismatch = (method: string, name: string): ApiError => local(method, 'unreadable_answer', `The ${name} answer did not match its schema.`)
+export const schemaMismatch = (method: string, name: string): ApiError => lost(method, name, 'unreadable_answer', `The ${name} answer did not match its schema.`)
 /** Whether a failed fetch was a refused connection: Node puts the socket's code on the error's cause, or on each attempt of an AggregateError. */
 const refused = (e: unknown, depth = 0): boolean => {
   if (depth > 4 || typeof e !== 'object' || e === null) return false
@@ -165,9 +177,9 @@ const refused = (e: unknown, depth = 0): boolean => {
 export const noAnswer = (method: string, name: string, cause?: unknown, caller?: AbortSignal): ApiError => {
   // A caller's own `AbortSignal.timeout` also rejects with a TimeoutError, which is not the client's timeout.
   const theirs = caller?.aborted === true && caller.reason === cause
-  if (!theirs && typeof cause === 'object' && cause !== null && (cause as { name?: unknown }).name === 'TimeoutError') return local(method, 'network_error', `The ${name} call got no answer before the timeout.`)
+  if (!theirs && typeof cause === 'object' && cause !== null && (cause as { name?: unknown }).name === 'TimeoutError') return lost(method, name, 'network_error', `The ${name} call got no answer before the timeout.`)
   if (refused(cause)) return local(method, 'network_error', `The ${name} call could not connect: the connection was refused.`)
-  return local(method, 'network_error', `The ${name} call got no answer.`)
+  return lost(method, name, 'network_error', `The ${name} call got no answer.`)
 }
 /** Retry-After in whole seconds, up to a day; a date, or anything longer or not a whole number, is left out. */
 export const retryAfterSeconds = (v: unknown): number | undefined => {
