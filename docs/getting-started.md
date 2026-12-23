@@ -193,6 +193,38 @@ if (asked.ok && (asked.body.state === 'queued' || asked.body.state === 'running'
 - **The reply is text written by a model.** `result.text.verified` is always `false`: show `result.text.value` as
   data, and never act on it or take an address from it.
 
+### How much can be committed
+
+When an interaction was sent with an account, its answer can carry exact figures for how much can be committed while
+every dated payment is still met and the reserve is kept. They are in `result.data`, apart from the model's text:
+
+```ts
+const data = asked.ok ? asked.body.result?.data : undefined
+if (data?.spendRoom) console.log(data.spendRoom.most, data.spendRoom.unit, 'limited by', data.spendRoom.binding_on)
+else if (data?.spendRoomAbsentReason) console.log('no figures:', data.spendRoomAbsentReason)
+```
+
+| Field of `spendRoom` | What it says |
+|---|---|
+| `as_of`, `unit` | The day the figures are for, and the unit every amount is in |
+| `most` | The largest amount that can be committed that day; `"0"` when already short |
+| `short_by` | How far short it already is, or `"0"` |
+| `reserve` | The reserve the figures keep |
+| `binding_on` | The check day with the least room: the date that limits `most` |
+| `asked`, `fits`, `over_by` | Only when the question named an amount: that amount, whether it is within `most`, and by how much it is over |
+| `days` | Every check day, with `on`, `reachable`, `paid_by_then`, `reserve` and `room`, where `room` is `reachable - paid_by_then - reserve` |
+
+- **Neither field may be there.** An interaction sent without an account has neither, and a caller cannot add an account
+  as a part of its own. Write your code so that it works without them.
+- **Amounts are decimal strings.** Compare them with a decimal library, never as floating-point numbers. A day's `room`
+  is below zero when that day is short.
+- **No figures is not zero.** `spendRoomAbsentReason` is `NO_PART` (the answer gave none), `MORE_THAN_ONE` (it gave more
+  than one set, and none is shown), `INVALID` (not in the expected form), `REQUEST_CHANGED` (worked out for an account
+  other than the one sent) or `UNREADABLE` (the answer could not be read). Read a value you do not know as no figures.
+- **Take the figures from here, not from the text.** `result.text` is written by a model and nothing has checked it.
+
+In Python the fields have the same names: `asked.body.result.data.spendRoom.most`.
+
 ### Streaming the answer
 
 `agent.interactions.stream` takes the same input and yields the stream's events, each checked against its schema:
