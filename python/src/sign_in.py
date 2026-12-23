@@ -10,6 +10,7 @@ from typing import Any, Literal, Protocol
 from . import _internal as internal
 from ._result import Err, Result
 from .generated import models
+from .sign_in_check import SignInCheck
 
 __all__ = ["SignInClient", "SignedIn", "sign_in", "with_owner_retry"]
 
@@ -53,7 +54,8 @@ def sign_in(
 
     `sign_message` has the owner sign the challenge text with their own wallet and returns the signature: the
     client never sees a wallet or a key. `check` is called with the challenge text before anything is signed;
-    only a return of `True` goes on, and anything else, nothing included, or a raise refuses it. `origin` (a
+    only a return of `True` goes on, and anything else, nothing included, or a raise refuses it.
+    `sign_in_check` makes one; left out, the owner is asked to sign whatever text the API returns. `origin` (a
     URI) is sent with the challenge request when given. `audience` is where the token works: `http` (the
     default when left out), `mcp` or `both`; a token is refused where it was not made to work, as
     `wallet_proof_required`.
@@ -72,7 +74,7 @@ def sign_in(
     nonce: str = challenge.body.nonce
     if check is not None:
         try:
-            verdict = check(message)
+            verdict = check(message, nonce) if isinstance(check, SignInCheck) else check(message)
         except Exception as e:
             return _failed(
                 "challenge_refused",

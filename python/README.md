@@ -73,8 +73,10 @@ client; the Python names are the same words in snake_case (`signIn` is `sign_in`
 ## Sign in an owner
 
 `sign_in(client, owner=..., sign_message=..., check=...)` runs the challenge, the owner's signature and the verify
-call, and returns an owner token. `check` sees the challenge text before anything is signed, so you can refuse one
-that does not name your site, this owner and an expiry minutes away; only a return of `True` goes on.
+call, and returns an owner token. Always pass a `check`: without one, the owner is asked to sign whatever text the API
+returns. `sign_in_check(owner=..., origin=...)` makes one that refuses, before anything is signed, a challenge that is
+not for your site, this owner and the next few minutes; for an owner's own application it is
+`sign_in_check(owner=..., host=...)`. A function of your own works too; only a return of `True` goes on.
 `with_owner_retry` signs in again and repeats a call once, and only once, when the token is refused as
 `wallet_proof_required`. Neither one takes a wallet library or stores the token. See
 [Sign-in](https://github.com/TemporaLabs/client-sdk/blob/main/docs/sign-in.md).
@@ -94,12 +96,13 @@ dictionaries with the names the docs use. The owner's wallet signs or sends each
 ## The MCP version
 
 ```python
-from temporalabs_client import Ok, create_client, sign_in
+from temporalabs_client import Ok, create_client, sign_in, sign_in_check
 from temporalabs_client.mcp import create_mcp_client
 
 # Sign in over HTTP, with a token made for the MCP endpoint.
 client = create_client("https://api.temporalabs.com")
-signed_in = sign_in(client, owner=owner, sign_message=sign_message, audience="mcp")
+check = sign_in_check(owner=owner, host="api.temporalabs.com")
+signed_in = sign_in(client, owner=owner, sign_message=sign_message, check=check, audience="mcp")
 if isinstance(signed_in, Ok):
     tempora = create_mcp_client("https://api.temporalabs.com/mcp", owner_token=signed_in.body.token)
     r = tempora.positions.list()

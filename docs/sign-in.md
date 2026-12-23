@@ -5,13 +5,16 @@ challenge with their own wallet. Your server runs the two sign-in calls with its
 application runs them with no key ([below](#without-a-client-key)). Only the signature comes from the owner's
 wallet. The owner's private key never reaches your server or the API.
 
+**Always pass a `check`.** A `signIn` with no `check` asks the owner to sign whatever text the API returns.
+[`signInCheck`](#the-ready-made-check) makes one from what you already know: the owner, and your site or the API's host.
+
 ## The short way
 
 `signIn` runs the three steps below for you. You give it the owner and a function that has the owner sign the
 message; it returns the token. A refusal at any step is an error result, as for every call. In TypeScript the one throw is a `TypeError` for a client built without `signIn.challenge` or `signIn.verify`.
 
 ```ts
-import { createClient, signIn, withOwnerRetry } from '@temporalabs/client'
+import { createClient, signIn, signInCheck, withOwnerRetry } from '@temporalabs/client'
 
 // Your own code that has the owner sign a message in their wallet, and returns the signature.
 declare function askOwnerToSign(owner: string, message: string): Promise<string>
@@ -25,19 +28,8 @@ const options = {
   owner,
   origin: SITE,
   signMessage: (message: string) => askOwnerToSign(owner, message),
-  // Called with the challenge text before anything is signed. Return true to go on; anything else, or a throw, refuses it. Check it against
-  // what you expect, never against values read from the challenge itself: your site, this owner, an expiry minutes away.
-  check: (message: string) => {
-    const lines = message.split('\n')
-    // Read the fields only from the block after the last blank line, so a statement line cannot pose as one.
-    const fields = lines.slice(lines.lastIndexOf('') + 1)
-    const field = (key: string) => fields.find((l) => l.startsWith(`${key}: `))?.slice(key.length + 2)
-    const expires = Date.parse(field('Expiration Time') ?? '')
-    return lines[0] === `${new URL(SITE).host} wants you to sign in with your Ethereum account:`
-      && lines[1]?.toLowerCase() === owner.toLowerCase()
-      && field('URI') === SITE
-      && expires > Date.now() && expires - Date.now() <= 10 * 60_000
-  },
+  // Refuses a challenge that is not for this site, this owner and the next few minutes, before anything is signed.
+  check: signInCheck({ owner, origin: SITE }),
 }
 
 const signedIn = await signIn(client, options)
@@ -59,7 +51,6 @@ const positions = await withOwnerRetry(
   outcome is `unknown`, and a call refused with a token it has just obtained is not repeated. With no token it signs in
   first.
   The repeat relies on the API's word that `wallet_proof_required` means the call was not run.
-- Always pass a `check`. Without one, `signIn` asks the owner to sign whatever challenge text the API sends.
 - `wallet_proof_required` is what the API answers for a missing token, or one that is unknown, expired, signed out or not
   this caller's. The call was not run, so one repeat cannot do a write twice. A malformed `Authorization` header, or a
   client key that is sent but wrong, is answered `unauthenticated`. Signing in again does not fix that, so it is not
@@ -72,6 +63,45 @@ const positions = await withOwnerRetry(
   Share one sign-in between them yourself if that matters.
 - Both functions need the client's two sign-in calls, made with a client key or [without one](#without-a-client-key).
 - Neither stores the token: `onSignIn` is where you keep it.
+
+## The ready-made check
+
+`signInCheck` (Python: `sign_in_check`) makes the function `signIn` takes as `check`. Tell it which message to expect:
+
+| You sign in | Pass | The message it expects |
+|---|---|---|
+| for a site, with a client key | `signInCheck({ owner, origin })`, with the exact `origin` you give `signIn`, or your key's one site if you leave that out | the "Sign-In with Ethereum" message (EIP-4361), eleven lines |
+| with no site, from an owner's own application | `signInCheck({ owner, host })`, with [the API's host](#without-a-client-key) | the plain message, six lines |
+
+It refuses the challenge, with nothing signed, unless all of these hold:
+
+- the message has exactly the lines of that form, in order, with none added, missing or repeated;
+- it names your site (the host and the origin) or the API's host;
+- it names this owner, checksummed;
+- its nonce is the one the API sent beside it (`signIn` passes that in);
+- it has not expired, lasts at most 10 minutes, and expires at most 10 minutes from now.
+
+The refusal is `challenge_refused`, and its message says which one failed. The API gives a challenge five minutes, so a
+clock that is wrong by more than that refuses a good one; `now` lets you supply the time. An address, origin or host that
+cannot be compared, such as an origin with a path, throws a `TypeError` (Python: a `ValueError`) when you make the check.
+
+The statement's wording, the `Client:` label and the chain id are not compared with fixed values; the chain only has to be
+one the API serves. The check knows today's two messages, so a client may need an update if the API adds another.
+
+You can still pass a function of your own. It gets the message, and only a return of `true` goes on. Compare the message
+with what you know, never with values read from the message itself.
+
+```python
+from temporalabs_client import sign_in, sign_in_check
+
+signed_in = sign_in(
+    client,
+    owner=owner,
+    origin="https://app.example.com",
+    sign_message=sign_message,
+    check=sign_in_check(owner=owner, origin="https://app.example.com"),
+)
+```
 
 ## Without a client key
 
@@ -90,8 +120,7 @@ The challenge text is six plain lines:
 5. `Nonce: ...`;
 6. one line with `Issued:` and `Expires:` times.
 
-Before anything is signed, your `check` should confirm the host is the API you meant to call, the owner is the
-wallet you are signing in, and the expiry is a few minutes away.
+`signInCheck({ owner, host })` checks all six before anything is signed.
 
 Sign-ins without a key are limited per network address. Past the limit, `signIn` returns `rate_limited` with
 `retryAfter` in seconds.
@@ -100,32 +129,25 @@ A token from this sign-in works only on calls made without a client key. A token
 only with that key. Sent the other way, either is refused with `wallet_proof_required`.
 
 ```ts
-const API_HOST = '<api host>' // a constant in your application, never read from the challenge
+const API_HOST = 'api.temporalabs.com' // a constant in your application, never read from the challenge
 const own = createClient({ baseUrl: `https://${API_HOST}` })
 const signedIn = await signIn(own, {
   owner,
   signMessage: (message: string) => askOwnerToSign(owner, message),
-  check: (message: string) => {
-    const lines = message.split('\n')
-    const expires = Date.parse(lines[5]?.split('Expires: ')[1] ?? '')
-    return lines.length === 6 && lines[0] === 'Tempora sign-in' && lines[1] === `Host: ${API_HOST}`
-      && lines[3]?.toLowerCase() === `owner: ${owner.toLowerCase()}`
-      && expires > Date.now() && expires - Date.now() <= 10 * 60_000
-  },
+  check: signInCheck({ owner, host: API_HOST }),
 })
 ```
 
-This check is the minimum: the message names your API, this owner, and an expiry that has not passed and is not far
-off. The `Client:` line is a fixed label, not proof of
-which application is asking. A stricter check can also confirm the nonce's shape, and that `Issued:` is not in the future and
-at most five minutes before `Expires:`.
+`host` is the name the API gives itself, in lower case and with no scheme: `api.temporalabs.com` for the API at
+`https://api.temporalabs.com`. It is not read from `baseUrl`, because the two differ when you reach the API through a
+proxy or another domain. The `Client:` line is a fixed label, not proof of which application is asking.
 
 ## The flow
 
 1. **Ask for a challenge.** `signIn.challenge({ body: { owner, origin? } })`. `owner` is the wallet
    address; `origin` is your site ([which one to send](#the-origin-to-send)). The answer
    is `{ message, nonce, expiresAt }`.
-2. **The owner signs `message` in their own wallet**, before `expiresAt`. The signature is `0x` followed by
+2. **Check `message`, then the owner signs it in their own wallet**, before `expiresAt`. The signature is `0x` followed by
    at least 65 bytes of hex.
 3. **Verify.** `signIn.verify({ body: { owner, nonce, signature } })`, with the same `owner` and the
    `nonce` from step 1. The answer is `{ token, tokenType, expiresAt }`. The document types `tokenType` as `"Bearer"` or
@@ -133,7 +155,7 @@ at most five minutes before `Expires:`.
 4. **Use the token** as `ownerToken`, on the client or per call, until its `expiresAt`. Then sign in again.
 
 ```ts
-import { createClient } from '@temporalabs/client'
+import { createClient, signInCheck } from '@temporalabs/client'
 
 // Your own code that has the owner sign a message in their wallet, and returns the signature.
 declare function askOwnerToSign(owner: string, message: string): Promise<string>
@@ -143,6 +165,8 @@ const owner = '0x1111111111111111111111111111111111111111'
 
 const challenge = await client.signIn.challenge({ body: { owner, origin: 'https://app.example.com' } })
 if (!challenge.ok) throw new Error(`${challenge.error.code}: ${challenge.error.message}`)
+// Throws, saying why, when the message is not the one expected.
+signInCheck({ owner, origin: 'https://app.example.com' })(challenge.body.message, challenge.body.nonce)
 
 const signature = await askOwnerToSign(owner, challenge.body.message)
 
@@ -219,7 +243,8 @@ Signing in is not an MCP tool, and no call that returns a token is. So even a pr
 endpoint signs in through `createClient`, keyless or with its key, and hands the token to `createMcpClient`:
 
 ```ts
-const signedIn = await signIn(client, { owner, signMessage, check, audience: 'mcp' })
+const check = signInCheck({ owner, origin: SITE }) // or { owner, host } without a client key
+const signedIn = await signIn(client, { owner, origin: SITE, signMessage, check, audience: 'mcp' })
 if (signedIn.ok) {
   const tempora = createMcpClient({ url: 'https://<mcp origin>/mcp', ownerToken: signedIn.body.token })
 }

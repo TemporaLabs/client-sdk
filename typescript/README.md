@@ -64,8 +64,9 @@ token. Every call, its input and the error codes are listed in [`llms.txt`](http
 ## Sign in an owner
 
 `signIn(client, { owner, signMessage, check })` runs the challenge, the owner's signature and the verify call,
-and returns an owner token. `check` sees the challenge text before anything is signed, so you can refuse one
-that does not name your site, this owner and an expiry minutes away. `withOwnerRetry` signs in again and
+and returns an owner token. Always pass a `check`: without one, the owner is asked to sign whatever text the API
+returns. `signInCheck({ owner, origin })` makes one that refuses, before anything is signed, a challenge that is not for
+your site, this owner and the next few minutes; for an owner's own application it is `signInCheck({ owner, host })`. `withOwnerRetry` signs in again and
 repeats a call once, and only once, when the token is refused as `wallet_proof_required`. Neither one takes a
 wallet library or stores the token. See [Sign-in](https://github.com/TemporaLabs/client-sdk/blob/main/docs/sign-in.md).
 
@@ -83,12 +84,12 @@ of them calls the network or signs. The owner's wallet signs or sends each step,
 ## The MCP version
 
 ```ts
-import { createClient, signIn } from '@temporalabs/client'
+import { createClient, signIn, signInCheck } from '@temporalabs/client'
 import { createMcpClient } from '@temporalabs/client/mcp'
 
 // Sign in over HTTP, with a token made for the MCP endpoint.
 const client = createClient({ baseUrl: 'https://api.temporalabs.com' })
-const signedIn = await signIn(client, { owner, signMessage, audience: 'mcp' })
+const signedIn = await signIn(client, { owner, signMessage, check: signInCheck({ owner, host: 'api.temporalabs.com' }), audience: 'mcp' })
 if (signedIn.ok) {
   const tempora = createMcpClient({ url: 'https://api.temporalabs.com/mcp', ownerToken: signedIn.body.token })
   const r = await tempora.positions.list({})

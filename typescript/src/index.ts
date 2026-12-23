@@ -8,6 +8,8 @@ export type * from './generated/types.js'
 export type { CallOptions, InputOf, OutputOf, Result }
 export type { StreamClient, StreamEvent, StreamItem, StreamName, StreamNameOf, StreamOptions } from './stream.js'
 export { signIn, withOwnerRetry } from './signIn.js'
+export { signInCheck } from './signInCheck.js'
+export type { SignInCheck, SignInCheckOptions } from './signInCheck.js'
 export { checkBundle, checkStep, checkSteps } from './check.js'
 export { SERVED_CHAINS } from './evm.js'
 export type { BundleCheck, BundleToCheck, StepCheck, StepsCheck, StepToCheck, VaultCall, VaultIntent, VaultOnChain } from './check.js'
