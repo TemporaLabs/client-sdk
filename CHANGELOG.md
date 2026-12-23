@@ -10,6 +10,10 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 - **`agent` on an interaction** (both languages). `agent.interactions.create` and `agent.interactions.stream` take an
   optional `agent`, whose only value is `dr-hiro`, also the default. Every interaction carries the name of the agent
   that answers it.
+- **How much can be committed, as exact figures** (both languages). When an interaction was sent with an account, its
+  `result.data` holds either `spendRoom` (the most that can be committed, the day that limits it, and every check day)
+  or `spendRoomAbsentReason`, which says why there are no figures. Both are optional, and an interaction sent without an
+  account has neither. See [Getting started](docs/getting-started.md#how-much-can-be-committed).
 
 ### Changed
 
@@ -56,6 +60,12 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 - **The error message of a write whose answer was lost or unreadable** (both languages) now ends "It may have gone
   through: check before you send it again." `outcome` was already `unknown`; the message alone read as if nothing
   had happened. A quote and the sign-in calls move nothing, so their messages are unchanged.
+
+### Fixed
+
+- **A file part built with the Python models is no longer refused.** The pattern for a file's `mimeType` matched nothing,
+  so `models.AgentPart` and `models.AgentInteractionBody` refused every file part, `application/pdf` included. A body
+  passed to a call as a plain dictionary was never checked against it, and the TypeScript client does not check it.
 
 ## [v0.2.5] - 2026-12-12
 
