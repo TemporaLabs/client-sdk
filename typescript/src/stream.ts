@@ -3,9 +3,6 @@ import { CLIENT_KEY_HEADER } from './generated/spec.js'
 import type { ApiError, Operations } from './generated/types.js'
 import { RETRY_AFTER_HEADER, TRACE_HEADER, apiErrorIn, check, headersSafe, noAnswer, offOrigin, retryAfterSeconds, type CallOptions, type InputOf, type Name, type SharedOptions, unsentHeader, unwritableBody, MAY_HAVE_GONE_THROUGH } from './internal.js'
 
-/** The suffix that names a call's streaming method: `agent_interaction` streams as `agent_interaction_stream`. */
-export const STREAM_SUFFIX = '_stream'
-
 /** The calls that can stream: those whose document names events. */
 export type StreamName = { [N in Name]: [Operations[N]['events']] extends [never] ? never : N }[Name]
 type Events<N extends StreamName> = Operations[N]['events']
@@ -15,7 +12,11 @@ export type StreamEvent<N extends StreamName> = { [E in keyof Events<N>]: { ok: 
 export type StreamItem<N extends StreamName> = StreamEvent<N> | { ok: false; status: number; error: ApiError; traceId?: string; retryAfter?: number }
 /** A streaming call's options: the call's own, and the id of the last event already seen, to resume after it. */
 export type StreamOptions = CallOptions & { lastEventId?: string }
-export type StreamClient = { [N in StreamName as `${N}${typeof STREAM_SUFFIX}`]: (input: InputOf<N>, options?: StreamOptions) => AsyncIterable<StreamItem<N>> }
+type WithoutLast<N extends string> = N extends `${infer H}.${infer R}` ? (R extends `${string}.${string}` ? `${H}.${WithoutLast<R>}` : H) : never
+/** The name of a call's streaming method: its group and `stream` (`agent.interactions.create` streams as `agent.interactions.stream`). */
+export type StreamNameOf<N extends string> = `${WithoutLast<N>}.stream`
+/** Every streaming method, flat by its dotted name. */
+export type StreamClient = { [N in StreamName as StreamNameOf<N>]: (input: InputOf<N>, options?: StreamOptions) => AsyncIterable<StreamItem<N>> }
 
 /** The events after which a stream has said all it will: the answer, or why it ended early. */
 const LAST_EVENTS = ['done', 'error']

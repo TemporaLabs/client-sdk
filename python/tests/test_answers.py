@@ -6,6 +6,7 @@ change."""
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import pytest
@@ -16,6 +17,15 @@ from temporalabs_client.generated.spec import OPERATIONS
 from conftest import REPO, read_case
 
 CASES = read_case("answers.json")
+
+
+def py_name(sdk: str) -> str:
+    """The cases name each call as the API document does (`signIn.challenge`); the client writes it
+    `sign_in.challenge`."""
+    return ".".join(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", w).lower() for w in sdk.split("."))
+
+
+CALLS = {py_name(k): v for k, v in CASES["operations"].items()}
 NAMED = list(CASES["schemas"])
 
 
@@ -26,13 +36,13 @@ def verdicts(o: dict[str, list[Any]]) -> list[tuple[Any, bool]]:
 def test_covers_every_named_shape_every_call_and_every_read() -> None:
     spec = json.loads((REPO / "spec" / "openapi.json").read_text(encoding="utf-8"))
     assert sorted(CASES["schemas"]) == sorted(spec["components"]["schemas"])
-    assert sorted(CASES["operations"]) == sorted(OPERATIONS)
+    assert sorted(CALLS) == sorted(OPERATIONS)
     for name, op in OPERATIONS.items():
-        assert sorted(CASES["operations"][name].get("reads", {})) == sorted(op.outputs or {})
+        assert sorted(CALLS[name].get("reads", {})) == sorted(op.outputs or {})
 
 
 def test_has_a_value_to_accept_and_one_to_refuse_for_every_shape_and_call() -> None:
-    for o in [*CASES["schemas"].values(), *CASES["operations"].values()]:
+    for o in [*CASES["schemas"].values(), *CALLS.values()]:
         assert o["accept"] and o["reject"]
 
 
@@ -43,10 +53,10 @@ def test_named_shape(name: str) -> None:
         assert (value, internal.check(shape, value)[0]) == (value, ok)
 
 
-@pytest.mark.parametrize("name", sorted(CASES["operations"]))
+@pytest.mark.parametrize("name", sorted(CALLS))
 def test_call_answer(name: str) -> None:
     op = OPERATIONS[name]
-    o = CASES["operations"][name]
+    o = CALLS[name]
     for value, ok in verdicts(o):
         assert (value, internal.check(op.response, value)[0]) == (value, ok)
     for read, r in o.get("reads", {}).items():

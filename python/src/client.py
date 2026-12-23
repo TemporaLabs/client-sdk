@@ -1,4 +1,5 @@
-"""The typed HTTP client for the Tempora API: one method per call, every answer a Result that never raises."""
+"""The typed HTTP client for the Tempora API: one method per call, in groups, every answer a Result that never
+raises."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ import httpx
 
 from . import _internal as internal
 from ._result import Err, Ok, Result
-from ._stream import STREAM_SUFFIX, stream_call
+from ._stream import stream_call
 from .generated.models import ApiError
 from .generated.operations import Client
 from .generated.spec import CLIENT_KEY_HEADER, OPERATIONS, Operation
@@ -162,7 +163,8 @@ def _call(opts: internal.Options, name: str, op: Operation) -> Callable[..., Res
                 0,
                 internal.api_error(
                     "stream_needs_stream_call",
-                    f"The {name} call answers whole; call {name}{STREAM_SUFFIX} to stream. Nothing was sent.",
+                    f"The {name} call answers whole; call {op.stream or 'its stream method'} to stream. "
+                    "Nothing was sent.",
                     "failed",
                 ),
             )
@@ -198,13 +200,13 @@ def _call(opts: internal.Options, name: str, op: Operation) -> Callable[..., Res
             internal.retry_after(res.headers.get(internal.RETRY_AFTER_HEADER)),
         )
 
-    call.__name__ = name
+    call.__name__ = name.rsplit(".", 1)[-1]
     call.__qualname__ = f"Client.{name}"
     return call
 
 
 class _Client:
-    """The client: one attribute per call, each a method returning a Result."""
+    """The client: one group per kind of call, each call a method returning a Result."""
 
     def __repr__(self) -> str:
         return f"<temporalabs_client.Client {', '.join(sorted(vars(self)))}>"
@@ -230,7 +232,7 @@ def create_client(
     )
     client = _Client()
     for name, op in OPERATIONS.items():
-        setattr(client, name, _call(opts, name, op))
-        if op.events is not None:
-            setattr(client, f"{name}{STREAM_SUFFIX}", stream_call(opts, name, op))
+        internal.put(client, name, _call(opts, name, op))
+        if op.events is not None and op.stream is not None:
+            internal.put(client, op.stream, stream_call(opts, name, op))
     return cast(Client, client)

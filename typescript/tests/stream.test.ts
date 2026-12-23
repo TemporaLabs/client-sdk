@@ -43,7 +43,7 @@ describe('agent_interaction_stream: the shared cases (cases/stream.json)', () =>
   it.each(cases.map((c) => [c.name, c] as const))('%s', async (_, c) => {
     const s = stub(c.answers)
     const client = createClient({ baseUrl: 'https://api.example.com', clientKey: 'k', fetch: s.fetch })
-    const items = await collect(client.agent_interaction_stream({ body: BODY }, c.lastEventId !== undefined ? { lastEventId: c.lastEventId } : {}))
+    const items = await collect(client.agent.interactions.stream({ body: BODY }, c.lastEventId !== undefined ? { lastEventId: c.lastEventId } : {}))
     expect(
       items.map((i) =>
         i.ok
@@ -64,24 +64,24 @@ describe('agent_interaction_stream', () => {
     const hangs = (async (_: unknown, init: RequestInit) => new Promise<Response>((_ok, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason)))) as unknown as typeof fetch
     const client = createClient({ baseUrl: 'https://api.example.com', fetch: hangs })
     const items: unknown[] = []
-    for await (const item of client.agent_interaction_stream({ body: BODY }, { signal: AbortSignal.timeout(5) })) items.push(item)
-    expect(items).toMatchObject([{ ok: false, status: 0, error: { code: 'network_error', message: `The agent_interaction call got no answer.${WARNED}` } }])
+    for await (const item of client.agent.interactions.stream({ body: BODY }, { signal: AbortSignal.timeout(5) })) items.push(item)
+    expect(items).toMatchObject([{ ok: false, status: 0, error: { code: 'network_error', message: `The agent.interactions.create call got no answer.${WARNED}` } }])
   })
 
   it.each([
-    [502, 'text/html', '<html>bad gateway</html>', 'The agent_interaction error answer was not readable.'],
-    [200, 'application/json', '{}', 'The agent_interaction answer was not an event stream.'],
-    [200, 'text/event-stream', 'event: accepted\ndata: {}\n\n', 'A agent_interaction accepted event did not match its schema.'],
+    [502, 'text/html', '<html>bad gateway</html>', 'The agent.interactions.create error answer was not readable.'],
+    [200, 'application/json', '{}', 'The agent.interactions.create answer was not an event stream.'],
+    [200, 'text/event-stream', 'event: accepted\ndata: {}\n\n', 'A agent.interactions.create accepted event did not match its schema.'],
   ])('a write left unknown says it may have gone through (%i %s)', async (status, contentType, body, said) => {
     const client = createClient({ baseUrl: 'https://api.example.com', fetch: stub([{ status, contentType, body }]).fetch })
-    const items = await collect(client.agent_interaction_stream({ body: BODY }))
+    const items = await collect(client.agent.interactions.stream({ body: BODY }))
     expect(items).toMatchObject([{ ok: false, error: { code: 'unreadable_answer', outcome: 'unknown', message: said + WARNED } }])
   })
 
   it('yields each event\'s data, checked against its schema', async () => {
     const c = cases[0]!
     const client = createClient({ baseUrl: 'https://api.example.com', fetch: stub(c.answers).fetch })
-    const items = await collect(client.agent_interaction_stream({ body: BODY }))
+    const items = await collect(client.agent.interactions.stream({ body: BODY }))
     const deltas = items.flatMap((i) => (i.ok && i.event === 'delta' ? [i.data.text] : []))
     expect(deltas.join('')).toBe('Hello there')
     const done = items.at(-1)
@@ -106,7 +106,7 @@ describe('agent_interaction_stream', () => {
     }) as unknown as typeof globalThis.fetch
     const client = createClient({ baseUrl: 'https://api.example.com', fetch, timeoutMs: 100 })
     const started = Date.now()
-    const items = await collect(client.agent_interaction_stream({ body: BODY }))
+    const items = await collect(client.agent.interactions.stream({ body: BODY }))
     expect(Date.now() - started).toBeGreaterThan(100)
     expect(items.every((i) => i.ok)).toBe(true)
     const last = items.at(-1)
@@ -124,7 +124,7 @@ describe('agent_interaction_stream', () => {
       return new Response(body, { status: 503, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof globalThis.fetch
     const client = createClient({ baseUrl: 'https://api.example.com', fetch, timeoutMs: 50 })
-    const items = await collect(client.agent_interaction_stream({ body: BODY }))
+    const items = await collect(client.agent.interactions.stream({ body: BODY }))
     expect(items.map((i) => (i.ok ? i.event : [i.status, i.error.code, i.error.outcome]))).toEqual([[503, 'unreadable_answer', 'unknown']])
   }, 2000)
 
@@ -147,7 +147,7 @@ describe('agent_interaction_stream', () => {
       return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
     }) as unknown as typeof globalThis.fetch
     const client = createClient({ baseUrl: 'https://api.example.com', fetch, timeoutMs: 50 })
-    const items = await collect(client.agent_interaction_stream({ body: BODY }))
+    const items = await collect(client.agent.interactions.stream({ body: BODY }))
     expect(items.map((i) => (i.ok ? i.event : i.error.code))).toEqual(['accepted', 'error'])
     expect(seen).toEqual([undefined, 'i-1.0'])
   })
@@ -166,7 +166,7 @@ describe('agent_interaction_stream', () => {
     }) as unknown as typeof globalThis.fetch
     const client = createClient({ baseUrl: 'https://api.example.com', fetch, timeoutMs: 5_000 })
     const items: unknown[] = []
-    for await (const i of client.agent_interaction_stream({ body: BODY }, { signal: stop.signal })) {
+    for await (const i of client.agent.interactions.stream({ body: BODY }, { signal: stop.signal })) {
       items.push(i.ok ? i.event : { code: i.error.code, outcome: i.error.outcome })
       if (i.ok) stop.abort()
     }
@@ -179,7 +179,7 @@ describe('agent_interaction_stream', () => {
       throw new TypeError('fetch failed')
     }) as unknown as typeof globalThis.fetch
     const client = createClient({ baseUrl: 'https://api.example.com', fetch })
-    const items = await collect(client.agent_interaction_stream({ body: BODY }))
+    const items = await collect(client.agent.interactions.stream({ body: BODY }))
     expect(items).toEqual([{ ok: false, status: 0, error: expect.objectContaining({ code: 'network_error', outcome: 'unknown' }) }])
   })
 
@@ -190,7 +190,7 @@ describe('agent_interaction_stream', () => {
       return new Response('{}', { status: 200 })
     }) as unknown as typeof globalThis.fetch
     const client = createClient({ baseUrl: 'https://api.example.com', fetch })
-    const r = await client.agent_interaction({ body: { ...BODY, stream: true } })
+    const r = await client.agent.interactions.create({ body: { ...BODY, stream: true } })
     expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'stream_needs_stream_call', outcome: 'failed' } })
     expect(sent).toBe(0)
   })

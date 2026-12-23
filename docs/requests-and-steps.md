@@ -1,13 +1,13 @@
 # Requests and steps
 
-A deposit or a withdrawal is a **request**. The API answers `deposit` and `withdraw` with a `Request`
+A deposit or a withdrawal is a **request**. The API answers `deposits.prepare` and `withdrawals.prepare` with a `Request`
 that lists the **steps** the owner's wallet has to sign or send. Your code has the owner's wallet sign
-or send each step, then hands the result back with `submit`. Every request call needs an owner token
+or send each step, then hands the result back with `requests.steps.submit`. Every request call needs an owner token
 ([Sign-in](sign-in.md)).
 
 ## The request
 
-`deposit`, `withdraw`, `submit`, `status`, `status_lookup` and `cancel` all answer with a `Request`:
+`deposits.prepare`, `withdrawals.prepare`, `requests.steps.submit`, `requests.get`, `requests.lookup` and `requests.cancel` all answer with a `Request`:
 
 | Field | What it holds |
 |---|---|
@@ -37,7 +37,7 @@ const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requir
 // Ask for a deposit in `assets`: the API takes no other kind for one, and a vault deposit is checked against
 // that raw amount. A vault deposit also carries `vaultTerms`, the `version` and `sha256` of the vault
 // terms the owner was shown and accepted; the API refuses one without them.
-const deposit = await client.deposit({
+const deposit = await client.deposits.prepare({
   body: {
     product: 'example-product',
     amount: { kind: 'assets', assetId: 'eip155:8453/erc20:0x0000000000000000000000000000000000000001', raw: '2000000' },
@@ -45,7 +45,7 @@ const deposit = await client.deposit({
   },
 })
 
-const withdrawal = await client.withdraw({
+const withdrawal = await client.withdrawals.prepare({
   body: { product: 'example-product', amount: { kind: 'fraction', value: '0.500000' } },
 })
 
@@ -53,10 +53,15 @@ if (deposit.ok) console.log(deposit.body.requestId, deposit.body.state, deposit.
 if (!withdrawal.ok) console.error(withdrawal.error.code, withdrawal.error.outcome, withdrawal.error.gates)
 ```
 
-`deposit` takes `product`, and optionally `amount`, `chain`, `token`, `sent` and `gas`. `withdraw` takes
+`deposits.prepare` takes `product`, and optionally `amount`, `chain`, `token`, `sent` and `gas`. `withdrawals.prepare` takes
 `product` and `amount`, and optionally `gas`. Send `gas: 'self'` when the owner's wallet pays its own gas: the
 API then refuses the request at the `gas-funds` gate if the wallet's native balance cannot pay every step. Leave
-it out for a sponsored or smart-account wallet. It changes nothing the wallet signs. An amount is one of:
+it out for a sponsored or smart-account wallet. It changes nothing the wallet signs.
+
+Starting another one from the same application for the same owner, product and action cancels the earlier request if none of
+its steps was submitted, or returns it if one was. For a read-only estimate of a deposit or withdrawal, use `quotes.create`.
+
+An amount is one of:
 
 | `kind` | Other fields |
 |---|---|
@@ -67,7 +72,7 @@ it out for a sponsored or smart-account wallet. It changes nothing the wallet si
 | `shares` | `raw` (a positive integer). |
 
 A product lists the forms it accepts for each action in `amountForms`, and its minimum in `minimum`
-(`firstDepositUsd`, and `topUpUsd` when set). Read them with `product` before you build the amount. A `minimum` that is
+(`firstDepositUsd`, and `topUpUsd` when set). Read them with `products.get` before you build the amount. A `minimum` that is
 null does not mean there is no minimum: on a vault it means the vault's own terms set it, and they are checked when a
 deposit is quoted (the `vault-terms` gate).
 
@@ -115,7 +120,7 @@ the vault's record (`chain`, `vaultAddress`, `assetAddress`), the owner's own ad
 asked for, in raw units.
 
 **Never looser than the API.** The checks may refuse what the API would allow, never the reverse. A vault or
-portfolio must be on an EVM chain the API serves (`SERVED_CHAINS`, the chains `chains` lists at the API version this
+portfolio must be on an EVM chain the API serves (`SERVED_CHAINS`, the chains `chains.list` lists at the API version this
 client is built from); a chain the API adds later is refused until a client release adds it. Calldata must be
 lower-case hex. Every address must be all lower case, all upper case, or mixed case with a correct
 [EIP-55](https://eips.ethereum.org/EIPS/eip-55) checksum; a mixed-case address whose checksum is wrong is most likely
@@ -123,13 +128,13 @@ mistyped, and is refused.
 
 **Which vault record.** If you hold your own record of the vault (a pinned configuration), pass that one,
 and refuse a product whose `vault` differs from it before you ask for steps. Passing the `vault` read with
-`product` from the same API that builds the steps checks the steps against that API's own record: it
+`products.get` from the same API that builds the steps checks the steps against that API's own record: it
 catches a wrong step, never a wrong record.
 
 ```ts
 import { checkSteps } from '@temporalabs/client'
 
-const product = await client.product({ path: { id } })
+const product = await client.products.get({ path: { id } })
 if (!product.ok || !product.body.vault) throw new Error('not a vault')
 const intent = { action: 'deposit' as const, vault: product.body.vault, owner, assets: '2000000' }
 const verdict = checkSteps(request.steps, intent)
@@ -203,7 +208,7 @@ The intent (`PortfolioWithdrawalIntent`) is:
 - `chain`: the chain, as `eip155:<reference>`;
 - `settlementAssetId`: the settlement asset, as a CAIP-19 id;
 - `amount`: `{ kind: 'all' }` or `{ kind: 'fraction', value }`;
-- `holdings`: what the smart account holds, as raw units by asset id: the `balances` of its row in `positions`, plus,
+- `holdings`: what the smart account holds, as raw units by asset id: the `balances` of its row in `positions.list`, plus,
   before the first rebalance, the idle USDT read from the chain. The withdrawal check refuses an asset the account is not
   given as holding. A funded account that has not rebalanced yet lists its idle USDT in `idleUsd` only, with
   `balances: []`, so holdings built from `balances` alone are empty and the check refuses with "does not hold".
@@ -262,7 +267,7 @@ signed to enrol in the portfolio they chose.
 
 ## Submit a step
 
-`submit({ path: { requestId, stepId }, body })` hands a step's result back. The answer is the request as
+`requests.steps.submit({ path: { requestId, stepId }, body })` hands a step's result back. The answer is the request as
 it now stands. The body is one of:
 
 | `kind` | Fields | For |
@@ -312,14 +317,14 @@ for (const step of request.steps) {
   await wallet.switchChain(step.chainId)
   let r
   if (is(step, 'sign_message') && step.payload) {
-    r = await client.submit({ path, body: { kind: 'signature', signature: await wallet.signRawBytes(step.payload.bytes) } })
+    r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature: await wallet.signRawBytes(step.payload.bytes) } })
   } else if (is(step, 'sign_typed_data') && step.payload) {
-    r = await client.submit({ path, body: { kind: 'signature', signature: await wallet.signTypedData(step.payload.typedData) } })
+    r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature: await wallet.signTypedData(step.payload.typedData) } })
   } else if (is(step, 'send_transaction') && step.payload) {
     // Hand the wallet only the checked fields, never the whole payload.
     const { to, data, value } = step.payload
     const txHash = await wallet.sendTransaction({ to, data, value })
-    r = await client.submit({ path, body: { kind: 'transaction', txHash, wallet: null } })
+    r = await client.requests.steps.submit({ path, body: { kind: 'transaction', txHash, wallet: null } })
   } else {
     continue // a kind this code does not handle
   }
@@ -329,13 +334,13 @@ for (const step of request.steps) {
 }
 ```
 
-`submit` is a write. If its outcome is `unknown`, the API may have taken the step: never submit it again
-blind. Read the request with `status` first ([Errors](errors.md)).
+`requests.steps.submit` is a write. If its outcome is `unknown`, the API may have taken the step: never submit it again
+blind. Read the request with `requests.get` first ([Errors](errors.md)).
 
 ## Follow a request
 
-`status({ path: { requestId } })` reads a request by its id. When you do not have the id,
-`status_lookup` finds it by exactly one of `nonce`, `txHash` (both 32-byte hex) or `operationId`. The
+`requests.get({ path: { requestId } })` reads a request by its id. When you do not have the id,
+`requests.lookup` finds it by exactly one of `nonce`, `txHash` (both 32-byte hex) or `operationId`. The
 types allow only one key per call.
 
 ```ts
@@ -344,11 +349,11 @@ import { createClient } from '@temporalabs/client'
 declare const token: string
 const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requireEnv('TEMPORALABS_CLIENT_KEY'), ownerToken: token })
 
-const byId = await client.status({ path: { requestId: 'req_0123456789abcdef' } })
-const byHash = await client.status_lookup({
+const byId = await client.requests.get({ path: { requestId: 'req_0123456789abcdef' } })
+const byHash = await client.requests.lookup({
   query: { txHash: '0x0000000000000000000000000000000000000000000000000000000000000000' },
 })
-const byOperation = await client.status_lookup({ query: { operationId: 'op-123' } })
+const byOperation = await client.requests.lookup({ query: { operationId: 'op-123' } })
 
 if (byId.ok) console.log(byId.body.state)
 if (byHash.ok) console.log(byHash.body.requestId)
@@ -360,7 +365,7 @@ if (!byOperation.ok && byOperation.error.code === 'not_found') {
 ### A withdrawal found by its operationId
 
 A withdrawal request can be looked up by its `operationId` (a `sign_typed_data` step carries one), with
-`status_lookup`. The answer may carry `operation: { id, state }`, where `state` is `running`, `completed`,
+`requests.lookup`. The answer may carry `operation: { id, state }`, where `state` is `running`, `completed`,
 `failed` or `cancelled` (or a newer value), and no steps: `steps` is empty and its `expiresAt` bounds nothing,
 since nothing is left to sign. Follow it by `operation.state`.
 
@@ -369,8 +374,9 @@ withdrawal is gone: an operation that has only just been accepted may not be lis
 
 ## Cancel
 
-`cancel({ path: { requestId } })` asks the API to cancel the request and answers with the request. It is
-a write: on an `unknown` outcome, read `status` rather than sending it again.
+`requests.cancel({ path: { requestId } })` asks the API to cancel the request and answers with the request. Steps
+not yet submitted are stopped; a step already submitted is not taken back. It is
+a write: on an `unknown` outcome, read the request with `requests.get` rather than sending it again.
 
 ```ts
 import { createClient } from '@temporalabs/client'
@@ -378,7 +384,7 @@ import { createClient } from '@temporalabs/client'
 declare const token: string
 const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requireEnv('TEMPORALABS_CLIENT_KEY'), ownerToken: token })
 
-const r = await client.cancel({ path: { requestId: 'req_0123456789abcdef' } })
+const r = await client.requests.cancel({ path: { requestId: 'req_0123456789abcdef' } })
 if (r.ok) console.log(r.body.state)
 ```
 

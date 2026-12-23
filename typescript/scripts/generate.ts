@@ -108,6 +108,10 @@ const toDefs = <T>(x: T): T => JSON.parse(JSON.stringify(x).replaceAll('"#/compo
 type Param = { name: string; in: string; required?: boolean; schema: Schema }
 type Operation = {
   id: string
+  /** The name the client calls it by, dotted camelCase (`agent.interactions.create`), from the document's `x-sdk-name`. */
+  sdk: string
+  /** The name of the streaming method, from `x-sdk-stream-name`: set exactly when the call has events. */
+  streamName: string | null
   method: string
   path: string
   auth: 'owner' | 'client' | 'none'
@@ -148,6 +152,33 @@ function eventsOf(id: string, content: Schema): Record<string, Schema> | null {
   return events
 }
 
+/** A client name: two or more camelCase words joined by dots, each starting with a lower-case letter. */
+const SDK_NAME = /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$/
+
+/** An operation's `x-sdk-name`: present, well formed, and a word (a group) or a call, never both. */
+function sdkNameOf(id: string, op: Schema, seen: Set<string>): string {
+  const name = op['x-sdk-name']
+  if (typeof name !== 'string') return fail(`${id} has no x-sdk-name`)
+  if (!SDK_NAME.test(name)) return fail(`${id}: x-sdk-name ${JSON.stringify(name)} is not dotted camelCase words`)
+  if (seen.has(name)) return fail(`duplicate x-sdk-name ${name}`)
+  return name
+}
+
+/** The streaming name: stated by the document, `<group>.stream`, and set exactly when the call has events. */
+function streamNameOf(id: string, sdk: string, op: Schema, events: Record<string, Schema> | null): string | null {
+  const name = op['x-sdk-stream-name']
+  if (name === undefined) return events ? fail(`${id} streams but has no x-sdk-stream-name`) : null
+  if (!events) return fail(`${id} has x-sdk-stream-name but no stream events`)
+  if (typeof name !== 'string' || name !== `${sdk.slice(0, sdk.lastIndexOf('.'))}.stream`) return fail(`${id}: x-sdk-stream-name must be ${sdk.slice(0, sdk.lastIndexOf('.'))}.stream, got ${JSON.stringify(name)}`)
+  return name
+}
+
+/** No name may be a group of another (`accounts` the call and `accounts.get`): the client could not hold both. */
+function checkGroups(names: string[]): void {
+  const all = new Set(names)
+  for (const n of names) for (let i = n.indexOf('.'); i !== -1; i = n.indexOf('.', i + 1)) if (all.has(n.slice(0, i))) fail(`${n.slice(0, i)} is both a call and a group (${n})`)
+}
+
 /** Reads and checks the document: every assumption the client makes is checked here, once. */
 export function operationsOf(spec: Spec): Operation[] {
   if (!/^3\.1\./.test(spec.openapi)) fail(`expected OpenAPI 3.1, got ${spec.openapi}`)
@@ -161,12 +192,15 @@ export function operationsOf(spec: Spec): Operation[] {
   unknownCodes(spec)
   const ops: Operation[] = []
   const seen = new Set<string>()
+  const sdkSeen = new Set<string>()
   for (const [path, item] of Object.entries(spec.paths)) {
     for (const [method, op] of Object.entries(item)) {
       if (!(METHODS as readonly string[]).includes(method)) fail(`unsupported method ${method} on ${path}`)
       const id = typeof op.operationId === 'string' ? ident(op.operationId) : fail(`${method} ${path} has no operationId`)
       if (seen.has(id)) fail(`duplicate operationId ${id}`)
       seen.add(id)
+      const sdk = sdkNameOf(id, op, sdkSeen)
+      sdkSeen.add(sdk)
       const security = Array.isArray(op.security) ? (op.security as Schema[]) : fail(`${id} does not state its security`)
       const names = new Set(security.flatMap((r) => Object.keys(r)))
       for (const n of names) if (n !== 'clientKey' && n !== 'owner') fail(`${id}: unknown security scheme ${n}`)
@@ -199,6 +233,8 @@ export function operationsOf(spec: Spec): Operation[] {
       if (outputs && !params.some((p) => p.in === 'path' && p.name === 'read')) fail(`${id}: x-outputs needs a {read} path parameter`)
       ops.push({
         id,
+        sdk,
+        streamName: streamNameOf(id, sdk, op, events),
         method: method.toUpperCase(),
         path,
         auth: names.has('owner') ? 'owner' : names.has('clientKey') ? 'client' : 'none',
@@ -223,7 +259,10 @@ export function operationsOf(spec: Spec): Operation[] {
       if (!/^\/(?!\/)[A-Za-z0-9._~{}\/-]*$/.test(path) || path.split('/').includes('..')) fail(`${id}: path ${path} is not a plain absolute path`)
     }
   }
-  return ops.sort((a, b) => a.id.localeCompare(b.id))
+  checkGroups(ops.flatMap((o) => (o.streamName ? [o.sdk, o.streamName] : [o.sdk])))
+  const all = ops.flatMap((o) => (o.streamName ? [o.sdk, o.streamName] : [o.sdk]))
+  if (new Set(all).size !== all.length) fail('a stream name repeats another client name')
+  return ops.sort((a, b) => a.sdk.localeCompare(b.sdk))
 }
 
 /** The codes whose outcome must be `unknown` (they may hide a request that moved): x-unknown-codes on the Error response. */
@@ -280,11 +319,14 @@ export function generate(spec: Spec, toolDoc?: ToolListFile): Record<string, str
     '/** The error the API returns: the `error` of its error body. */',
     `export type ApiError = ${tsType(((err.properties as Schema).error) as Schema)}`,
     '',
-    '/** Per call: its path, query and body inputs (never when it takes none) and its answer. */',
+    '/** The client name of each call, by the API operation id (the MCP tool name of a call is its operation id). */',
+    `export type NameOfId = { ${ops.map((o) => `${JSON.stringify(o.id)}: ${JSON.stringify(o.sdk)}`).join('; ')} }`,
+    '',
+    '/** Per call, by the name the client calls it: its path, query and body inputs (never when it takes none) and its answer. */',
     'export type Operations = {',
     ...ops.map((o) =>
       [
-        `  ${o.id}: {`,
+        `  ${JSON.stringify(o.sdk)}: {`,
         `    path: ${paramType(o.pathParams)}`,
         `    query: ${paramType(o.queryParams)}`,
         `    body: ${o.body ? tsType(o.body) : 'never'}`,
@@ -300,8 +342,10 @@ export function generate(spec: Spec, toolDoc?: ToolListFile): Record<string, str
 
   const table = Object.fromEntries(
     ops.map((o) => [
-      o.id,
+      o.sdk,
       {
+        id: o.id,
+        ...(o.streamName ? { stream: o.streamName } : {}),
         method: o.method,
         path: o.path,
         auth: o.auth,
@@ -373,7 +417,7 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
     '```ts',
     "import { createClient } from '@temporalabs/client'",
     "const client = createClient({ baseUrl: 'https://<api origin>', clientKey: process.env.TEMPORALABS_CLIENT_KEY! })",
-    'const r = await client.products({})',
+    'const r = await client.products.list({})',
     'if (r.ok) console.log(r.body)',
     'else console.error(r.error.code, r.error.outcome)',
     '```',
@@ -385,7 +429,7 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
     '',
     '## Calls',
     '',
-    ...ops.map((o) => `- \`client.${o.id}(${input(o)})\`: ${o.method} ${o.path}. Needs ${needsKey(o) ? 'the client key' : auth[o.auth]}.${o.id === 'status_lookup' ? ' Pass exactly one of the query keys.' : ''}${o.events ? ` Answers whole; to stream, call \`client.${o.id}_stream\` with the same input, which yields the events ${Object.keys(o.events).map((n) => `\`${n}\``).join(', ')}.` : ''}`),
+    ...ops.map((o) => `- \`client.${o.sdk}(${input(o)})\`: ${o.method} ${o.path}. Needs ${needsKey(o) ? 'the client key' : auth[o.auth]}.${o.sdk === 'requests.lookup' ? ' Pass exactly one of the query keys.' : ''}${o.events ? ` Answers whole; to stream, call \`client.${o.streamName}\` with the same input, which yields the events ${Object.keys(o.events).map((n) => `\`${n}\``).join(', ')}.` : ''}`),
     '',
     'A `?` marks an optional input.',
     '',

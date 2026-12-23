@@ -14,7 +14,7 @@ export const ORIGIN = 'https://api.temporalabs.com'
 // those a URL library accepts differs between runtimes and versions, so none is.
 const BARE_ORIGIN = /^https:\/\/(?:(?!xn--)[a-z0-9-]+\.)*(?!xn--)[a-z][a-z0-9-]*(?::[1-9][0-9]{0,4})?$/
 const USAGE = 'usage: live-check [--origin https://<host>[:<port>]]'
-const MCP_READS = ['products', 'chains']
+const MCP_READS = ['products_list', 'chains_list']
 const WRONG_KEY = 'not-a-real-key'
 const NO_SUCH_INTERACTION = '00000000-0000-4000-8000-000000000000'
 
@@ -70,22 +70,22 @@ export async function liveCheck(library: Library, send: typeof fetch = fetch, or
   const wrong = library.createClient({ baseUrl: origin, clientKey: WRONG_KEY, ...options })
   const mcp = library.createMcpClient({ url: `${origin}/mcp`, ...options })
 
-  const chains = read('chains', await api.chains({}), (b) => b.chains.length > 0)
-  const listed = await api.products({})
+  const chains = read('chains', await api.chains.list({}), (b) => b.chains.length > 0)
+  const listed = await api.products.list({})
   const products = read('products', listed, (b) => b.products.length > 0)
   const id = listed.ok ? listed.body.products[0]?.id : undefined
   const product = id === undefined
     ? { name: 'product', passed: false, detail: 'no product to read' }
-    : read('product', await api.product({ path: { id } }), (b) => b.id === id)
+    : read('product', await api.products.get({ path: { id } }), (b) => b.id === id)
   return [
     chains,
     products,
     product,
-    refused('agent_skills, no key', await api.agent_skills({}), NOT_PERMITTED),
-    refused('agent_interaction_status, no key', await api.agent_interaction_status({ path: { interactionId: NO_SUCH_INTERACTION } }), NOT_PERMITTED),
-    refused('agent_skills, wrong key', await wrong.agent_skills({}), UNAUTHENTICATED),
-    read('mcp products', await mcp.products({}), (b) => b.products.length > 0),
-    read('mcp chains', await mcp.chains({}), (b) => b.chains.length > 0),
+    refused('agent_skills, no key', await api.agent.skills.list({}), NOT_PERMITTED),
+    refused('agent_interaction_status, no key', await api.agent.interactions.get({ path: { interactionId: NO_SUCH_INTERACTION } }), NOT_PERMITTED),
+    refused('agent_skills, wrong key', await wrong.agent.skills.list({}), UNAUTHENTICATED),
+    read('mcp products', await mcp.products.list({}), (b) => b.products.length > 0),
+    read('mcp chains', await mcp.chains.list({}), (b) => b.chains.length > 0),
   ]
 }
 

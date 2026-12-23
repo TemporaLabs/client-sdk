@@ -40,7 +40,12 @@ fields deliberately.
 
 The client has its own version, separate from the API's. `API_VERSION` says which API version a client
 speaks; the package version says which release of the client it is. Before `1.0.0`, a minor version
-(`0.2.0`) may change the client's interface; a patch version (`0.1.1`) does not.
+(`0.2.0`) may change the client's interface, and a patch version (`0.1.1`) normally does not.
+
+**`0.2.6` is an exception: it breaks every caller of `0.2.5`.** Every call has a new name and the old names are gone.
+A range such as `^0.2.5` or `~0.2.5` installs `0.2.6` on the next update, so pin `0.2.5` exactly until your code uses the
+new names. The MCP client of an earlier version no longer works, whatever you pin, because
+the API's tools already have their new names. The [changelog](../CHANGELOG.md) has the full table.
 
 | client | speaks the Tempora API |
 |---|---|
@@ -55,6 +60,7 @@ speaks; the package version says which release of the client it is. Before `1.0.
 | `0.2.3` | `0.2.3` |
 | `0.2.4` | `0.2.4` |
 | `0.2.5` | `0.2.5` |
+| `0.2.6` | `0.2.6` |
 
 ## Release tags
 

@@ -4,7 +4,8 @@
  */
 import { API_VERSION } from './generated/spec.js'
 import { TOOLS } from './generated/tools.js'
-import type { CallOptions, InputOf, Name, OutputOf, Result } from './internal.js'
+import type { NameOfId } from './generated/types.js'
+import type { CallOptions, InputOf, Name, Nest, OutputOf, Result } from './internal.js'
 import { isTool, mcpClientFor, PROTOCOL_VERSION, type McpClientOptions, type Tool } from './mcpClient.js'
 
 export { PROTOCOL_VERSION, TOOLS }
@@ -13,11 +14,13 @@ export { PROTOCOL_VERSION, TOOLS }
 export const RELEASED = { version: API_VERSION, tools: TOOLS } as const
 export type { CallOptions, McpClientOptions, Result, Tool }
 
-type ToolName = (typeof TOOLS)[number] extends { name: infer N } ? N & Name : never
+type ToolId = (typeof TOOLS)[number] extends { name: infer N } ? N & keyof NameOfId : never
+/** The client name of each published tool. */
+type ToolName = NameOfId[ToolId]
 type Method<N extends Name> = (input: InputOf<N>, options?: CallOptions) => Promise<Result<OutputOf<N>>>
 
-/** Each published tool as a method, `status_lookup` beside `status`, and `listTools`. */
-export type McpClient = { [N in ToolName | ('status' extends ToolName ? 'status_lookup' : never)]: Method<N> } & {
+/** Each published tool as a method in its group, `requests.lookup` beside `requests.get`, and `listTools`. */
+export type McpClient = Nest<{ [N in ToolName | ('requests.get' extends ToolName ? 'requests.lookup' : never)]: Method<N> }> & {
   listTools(options?: CallOptions): Promise<Result<readonly Tool[]>>
 }
 

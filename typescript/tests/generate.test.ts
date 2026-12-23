@@ -20,7 +20,7 @@ describe('the API document in spec/', () => {
   it('has the 23 calls, each with its auth', () => {
     const ops = Object.fromEntries(operationsOf(SPEC).map((o) => [o.id, o.auth]))
     expect(Object.keys(ops)).toHaveLength(23)
-    expect(ops).toMatchObject({ products: 'none', sign_in_challenge: 'client', catalog: 'client', account: 'owner', withdraw: 'owner', submit: 'owner', agent_interaction: 'client', agent_interaction_cancel: 'client', agent_interaction_status: 'client', agent_skills: 'client' })
+    expect(ops).toMatchObject({ products_list: 'none', sign_in_challenge: 'client', catalog_get: 'client', accounts_get: 'owner', withdrawals_prepare: 'owner', requests_steps_submit: 'owner', agent_interactions_create: 'client', agent_interactions_cancel: 'client', agent_interactions_get: 'client', agent_skills_list: 'client' })
   })
 
   it('every named shape, every answer and the error body become validators', () => {
@@ -111,15 +111,15 @@ describe('a call that streams (text/event-stream with x-events)', () => {
     expect(() => generate(s)).toThrow(why)
   }
   it('names its events, each a named shape, in the call table and its type', () => {
-    const op = operationsOf(SPEC).find((o) => o.id === 'agent_interaction')!
+    const op = operationsOf(SPEC).find((o) => o.id === 'agent_interactions_create')!
     expect(Object.keys(op.events!)).toEqual(['accepted', 'delta', 'step', 'done', 'error'])
     const out = generate(SPEC)
     expect(out['src/generated/spec.ts']).toContain('"events":{"accepted":{"$ref":"#/$defs/AgentStreamAccepted"}')
     expect(out['src/generated/types.ts']).toContain('events: { accepted: AgentStreamAccepted; delta: AgentStreamDelta; step: AgentStreamStep; done: AgentStreamDone; error: AgentStreamError }')
-    expect(out['llms.txt']).toContain('call `client.agent_interaction_stream` with the same input')
+    expect(out['llms.txt']).toContain('call `client.agent.interactions.stream` with the same input')
   })
   it('a call that does not stream has none', () => {
-    expect(operationsOf(SPEC).filter((o) => o.events).map((o) => o.id)).toEqual(['agent_interaction'])
+    expect(operationsOf(SPEC).filter((o) => o.events).map((o) => o.id)).toEqual(['agent_interactions_create'])
   })
   it('fails on a 200 answer in a media type it does not read', () =>
     fails((s) => (content(s)['application/xml'] = { schema: { type: 'string' } }), /offers application\/xml/))
@@ -181,7 +181,7 @@ describe('the client-key header line', () => {
     expect(m?.[1]).toBe('Tempora-Client-Key')
     let sent: Record<string, string> = {}
     const c = createClient({ baseUrl: 'https://api.example', clientKey: 'ck', fetch: (async (_u: URL, init: RequestInit) => ((sent = init.headers as Record<string, string>), new Response('{}', { status: 200 }))) as unknown as typeof fetch })
-    await c.products({})
+    await c.products.list({})
     expect(sent[m![1]!]).toBe('ck')
   })
 })
@@ -277,49 +277,49 @@ describe('answers are checked against the document', () => {
       fetch: (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch,
     })
 
-  it('a good request record passes', async () => expect(await make(200, REQUEST).status({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: true }))
+  it('a good request record passes', async () => expect(await make(200, REQUEST).requests.get({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: true }))
   it('a request record carries what to do next, typed, and a kind added later still reads', async () => {
-    const r = await make(200, REQUEST).status({ path: { requestId: 'req_0123456789' } })
+    const r = await make(200, REQUEST).requests.get({ path: { requestId: 'req_0123456789' } })
     expect(r.ok && r.body.next.kind).toBe('wait')
-    const later = await make(200, { ...REQUEST, next: { kind: 'arrived_later' } }).status({ path: { requestId: 'req_0123456789' } })
+    const later = await make(200, { ...REQUEST, next: { kind: 'arrived_later' } }).requests.get({ path: { requestId: 'req_0123456789' } })
     expect(later.ok && later.body.next.kind).toBe('arrived_later')
   })
   it('a request record without next, or with a known kind missing its fields, is unreadable', async () => {
     const { next: _n, ...noNext } = REQUEST
-    expect(await make(200, noNext).status({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
-    expect(await make(200, { ...REQUEST, next: { kind: 'send', stepId: 's1' } }).status({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
+    expect(await make(200, noNext).requests.get({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
+    expect(await make(200, { ...REQUEST, next: { kind: 'send', stepId: 's1' } }).requests.get({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer' } })
   })
   it('a request record missing a required field is unreadable', async () => {
     const { state: _s, ...missing } = REQUEST
-    expect(await make(200, missing).status({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer', outcome: 'failed' } })
+    expect(await make(200, missing).requests.get({ path: { requestId: 'req_0123456789' } })).toMatchObject({ ok: false, error: { code: 'unreadable_answer', outcome: 'failed' } })
   })
   it('a nullable reference takes null: a tvl read with no asOf', async () =>
-    expect(await make(200, { usd: null, asOf: null, stale: true }).product_read({ path: { id: 'example-product', read: 'tvl' } })).toMatchObject({ ok: true }))
+    expect(await make(200, { usd: null, asOf: null, stale: true }).products.figures.get({ path: { id: 'example-product', read: 'tvl' } })).toMatchObject({ ok: true }))
   it('an error with an outcome outside the three is unreadable, unknown on a write', async () =>
-    expect(await make(409, { error: { code: 'not_found', message: 'x', outcome: 'maybe' } }).cancel({ path: { requestId: 'req_0123456789' } })).toMatchObject({
+    expect(await make(409, { error: { code: 'not_found', message: 'x', outcome: 'maybe' } }).requests.cancel({ path: { requestId: 'req_0123456789' } })).toMatchObject({
       ok: false,
       error: { code: 'unreadable_answer', outcome: 'unknown' },
     }))
   it.each(['upstream_in_progress', 'upstream_unavailable', 'upstream_timeout', 'upstream_unreadable'])(
     '%s with any outcome but unknown is unreadable',
     async (code) => {
-      expect(await make(502, { error: { code, message: 'x', outcome: 'failed' } }).positions({})).toMatchObject({ ok: false, error: { code: 'unreadable_answer', outcome: 'failed' } })
-      expect(await make(502, { error: { code, message: 'x', outcome: 'unknown' } }).positions({})).toMatchObject({ ok: false, error: { code, outcome: 'unknown' } })
+      expect(await make(502, { error: { code, message: 'x', outcome: 'failed' } }).positions.list({})).toMatchObject({ ok: false, error: { code: 'unreadable_answer', outcome: 'failed' } })
+      expect(await make(502, { error: { code, message: 'x', outcome: 'unknown' } }).positions.list({})).toMatchObject({ ok: false, error: { code, outcome: 'unknown' } })
     },
   )
   it('a read the document does not list is unreadable', async () =>
-    expect(await make(200, { usd: 1, asOf: null, stale: false }).product_read({ path: { id: 'example-product', read: 'other' as 'tvl' } })).toMatchObject({
+    expect(await make(200, { usd: 1, asOf: null, stale: false }).products.figures.get({ path: { id: 'example-product', read: 'other' as 'tvl' } })).toMatchObject({
       ok: false,
       error: { code: 'unreadable_answer' },
     }))
   // The answer shapes are looked up by the read's own name, never through an object's inherited properties.
   it.each(['constructor', 'toString', 'hasOwnProperty', '__proto__'])('a read named like an object property is unreadable: %s', async (read) =>
-    expect(await make(200, { anything: true }).product_read({ path: { id: 'example-product', read: read as 'tvl' } })).toMatchObject({
+    expect(await make(200, { anything: true }).products.figures.get({ path: { id: 'example-product', read: read as 'tvl' } })).toMatchObject({
       ok: false,
       error: { code: 'unreadable_answer', outcome: 'failed' },
     }))
   it('an error code the client does not know yet still passes: the code list is open', async () =>
-    expect(await make(503, { error: { code: 'something_new', message: 'x', outcome: 'failed' } }).products({})).toMatchObject({
+    expect(await make(503, { error: { code: 'something_new', message: 'x', outcome: 'failed' } }).products.list({})).toMatchObject({
       ok: false,
       error: { code: 'something_new', outcome: 'failed' },
     }))
@@ -336,17 +336,17 @@ describe('the MCP tool list', () => {
   })
 
   it('carries the published tools, and llms.txt names each', () => {
-    const out = generate(SPEC, doc([tool('products'), tool('positions', 'owner')]))
-    expect(out['src/generated/tools.ts']).toContain('"name":"products"')
-    expect(out['llms.txt']).toContain('- `products` (anyone): Read products.')
-    expect(out['llms.txt']).toContain('- `positions` (the owner): Read positions.')
+    const out = generate(SPEC, doc([tool('products_list'), tool('positions_list', 'owner')]))
+    expect(out['src/generated/tools.ts']).toContain('"name":"products_list"')
+    expect(out['llms.txt']).toContain('- `products_list` (anyone): Read products_list.')
+    expect(out['llms.txt']).toContain('- `positions_list` (the owner): Read positions_list.')
   })
 
   it('fails closed on a tool that is no call in the document, a repeated name, an unknown exposure, or another version', () => {
     expect(() => generate(SPEC, doc([tool('nope')]))).toThrow(/tool nope is not a call/)
-    expect(() => generate(SPEC, doc([tool('products'), tool('products')]))).toThrow(/tool products is listed twice/)
-    expect(() => generate(SPEC, doc([tool('products', 'everyone')]))).toThrow(/tool products has exposure everyone/)
-    expect(() => generate(SPEC, doc([tool('products')], '9.9.9'))).toThrow(/the tool list is API 9.9.9/)
+    expect(() => generate(SPEC, doc([tool('products_list'), tool('products_list')]))).toThrow(/tool products_list is listed twice/)
+    expect(() => generate(SPEC, doc([tool('products_list', 'everyone')]))).toThrow(/tool products_list has exposure everyone/)
+    expect(() => generate(SPEC, doc([tool('products_list')], '9.9.9'))).toThrow(/the tool list is API 9.9.9/)
   })
 })
 

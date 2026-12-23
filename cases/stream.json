@@ -7,7 +7,7 @@
     {
      "status": 200,
      "contentType": "text/event-stream",
-     "body": ": hb\n\nid: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.0\nevent: delta\ndata: {\"text\": \"Hello \", \"message\": 0}\n\nid: i-1.1\nevent: step\ndata: {\"step\": \"tool_started\", \"stepId\": \"0123456789abcdef\", \"label\": \"Working\"}\n\nid: i-1.1\nevent: delta\ndata: {\"text\": \"there\", \"message\": 0}\n\nid: i-1.2\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+     "body": ": hb\n\nid: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.0\nevent: delta\ndata: {\"text\": \"Hello \", \"message\": 0}\n\nid: i-1.1\nevent: step\ndata: {\"step\": \"tool_started\", \"stepId\": \"0123456789abcdef\", \"label\": \"Working\"}\n\nid: i-1.1\nevent: delta\ndata: {\"text\": \"there\", \"message\": 0}\n\nid: i-1.2\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"agent\": \"dr-hiro\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
     }
    ],
    "items": [
@@ -42,7 +42,7 @@
     {
      "status": 200,
      "contentType": "text/event-stream; charset=utf-8",
-     "body": "event: accepted\r\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\r\n\r\nevent: delta\r\ndata: {\"text\": \"a\",\r\ndata:  \"message\": 0}\r\n\r\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+     "body": "event: accepted\r\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\r\n\r\nevent: delta\r\ndata: {\"text\": \"a\",\r\ndata:  \"message\": 0}\r\n\r\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"agent\": \"dr-hiro\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
     }
    ],
    "items": [
@@ -66,7 +66,7 @@
     {
      "status": 200,
      "contentType": "text/event-stream",
-     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.5\nevent: later_event\ndata: {\"x\": 1}\n\nid: i-1.6\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.5\nevent: later_event\ndata: {\"x\": 1}\n\nid: i-1.6\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"agent\": \"dr-hiro\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
     }
    ],
    "items": [
@@ -89,7 +89,7 @@
     {
      "status": 200,
      "contentType": "text/event-stream",
-     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.0\nevent: error\ndata: {\"code\": \"replay_gap\", \"message\": \"Some events are gone.\", \"outcome\": \"unknown\"}\n\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.0\nevent: error\ndata: {\"code\": \"replay_gap\", \"message\": \"Some events are gone.\", \"outcome\": \"unknown\"}\n\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"agent\": \"dr-hiro\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
     }
    ],
    "items": [
@@ -112,7 +112,7 @@
     {
      "status": 200,
      "contentType": "text/event-stream",
-     "body": "event: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\nevent: delta\ndata: {\"text\": \"late\", \"message\": 0}\n\n"
+     "body": "event: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"agent\": \"dr-hiro\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\nevent: delta\ndata: {\"text\": \"late\", \"message\": 0}\n\n"
     }
    ],
    "items": [
@@ -133,7 +133,7 @@
     {
      "status": 200,
      "contentType": "text/event-stream",
-     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.0\nevent: delta\ndata: {\"text\": 5, \"message\": 0}\n\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.0\nevent: delta\ndata: {\"text\": 5, \"message\": 0}\n\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"agent\": \"dr-hiro\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
     }
    ],
    "items": [
@@ -227,7 +227,7 @@
     {
      "status": 200,
      "contentType": "application/json",
-     "body": "{\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}"
+     "body": "{\"interactionId\": \"i-1\", \"agent\": \"dr-hiro\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}"
     }
    ],
    "items": [
@@ -254,7 +254,7 @@
     {
      "status": 200,
      "contentType": "text/event-stream",
-     "body": "id: i-1.3\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.4\nevent: delta\ndata: {\"text\": \"lo\", \"message\": 0}\n\nid: i-1.5\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+     "body": "id: i-1.3\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.4\nevent: delta\ndata: {\"text\": \"lo\", \"message\": 0}\n\nid: i-1.5\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"agent\": \"dr-hiro\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
     }
    ],
    "items": [
@@ -348,7 +348,7 @@
     {
      "status": 200,
      "contentType": "text/event-stream",
-     "body": "id: i-1.7\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.8\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+     "body": "id: i-1.7\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.8\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"agent\": \"dr-hiro\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
     }
    ],
    "items": [

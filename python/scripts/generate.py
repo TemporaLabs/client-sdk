@@ -461,9 +461,61 @@ def ordered(schemas: dict[str, Schema]) -> list[str]:
 # ------------------------------------------------------------------------------------------------------------
 
 
+# A client name: two or more camelCase words joined by dots, each starting with a lower-case letter.
+SDK_NAME = re.compile(r"[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+", re.ASCII)
+
+
+def py_name(sdk: str) -> str:
+    """A client name as Python writes it: each dotted word in snake_case (`signIn.challenge` is
+    `sign_in.challenge`)."""
+    return ".".join(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", w).lower() for w in sdk.split("."))
+
+
+def sdk_name_of(op_id: str, op: Schema, seen: set[str]) -> str:
+    """An operation's `x-sdk-name`: present, well formed and not used twice."""
+    name = op.get("x-sdk-name")
+    if not isinstance(name, str):
+        return fail(f"{op_id} has no x-sdk-name")
+    if not SDK_NAME.fullmatch(name):
+        return fail(f"{op_id}: x-sdk-name {js(name)} is not dotted camelCase words")
+    if name in seen:
+        return fail(f"duplicate x-sdk-name {name}")
+    return name
+
+
+def stream_name_of(op_id: str, sdk: str, op: Schema, events: dict[str, Schema] | None) -> str | None:
+    """The streaming name: stated by the document, `<group>.stream`, and set exactly when the call has
+    events."""
+    name = op.get("x-sdk-stream-name")
+    if name is None:
+        return fail(f"{op_id} streams but has no x-sdk-stream-name") if events else None
+    if not events:
+        return fail(f"{op_id} has x-sdk-stream-name but no stream events")
+    want = f"{sdk.rsplit('.', 1)[0]}.stream"
+    if name != want:
+        return fail(f"{op_id}: x-sdk-stream-name must be {want}, got {js(name)}")
+    return want
+
+
+def check_groups(names: list[str]) -> None:
+    """No name may be a group of another (`accounts` the call and `accounts.get`): the client could not
+    hold both."""
+    every = set(names)
+    for n in names:
+        parts = n.split(".")
+        for i in range(1, len(parts)):
+            head = ".".join(parts[:i])
+            if head in every:
+                fail(f"{head} is both a call and a group ({n})")
+
+
 class Operation:
     def __init__(self, **kw: Any) -> None:
         self.id: str = kw["id"]
+        # The client name from the document, dotted camelCase (`signIn.challenge`), and the streaming name
+        # (`agent.interactions.stream`) when the call streams.
+        self.sdk: str = kw["sdk"]
+        self.stream_sdk: str | None = kw["stream_sdk"]
         self.method: str = kw["method"]
         self.path: str = kw["path"]
         self.auth: str = kw["auth"]
@@ -475,6 +527,14 @@ class Operation:
         self.outputs: dict[str, Schema] | None = kw["outputs"]
         # The server-sent events the call answers with when asked to stream, by name: each a named shape.
         self.events: dict[str, Schema] | None = kw["events"]
+
+    @property
+    def py(self) -> str:
+        return py_name(self.sdk)
+
+    @property
+    def stream(self) -> str | None:
+        return None if self.stream_sdk is None else py_name(self.stream_sdk)
 
 
 # The media types a 200 answer may offer: JSON, and for a call that can stream, server-sent events.
@@ -544,6 +604,7 @@ def operations_of(spec: dict[str, Any]) -> list[Operation]:
     unknown_codes(spec)
     ops: list[Operation] = []
     seen: set[str] = set()
+    sdk_seen: set[str] = set()
     for path, item in spec["paths"].items():
         for method, op in item.items():
             if method not in METHODS:
@@ -575,6 +636,9 @@ def operations_of(spec: dict[str, Any]) -> list[Operation]:
             # A stream is asked for in the body, so a call that streams is a write with a body.
             if events is not None and (method != "post" or "requestBody" not in op):
                 fail(f"{op_id}: only a POST with a body may stream")
+            sdk = sdk_name_of(op_id, op, sdk_seen)
+            sdk_seen.add(sdk)
+            stream_sdk = stream_name_of(op_id, sdk, op, events)
             for status, r in responses.items():
                 # 304 answers only a conditional request, which this client never makes.
                 if status == "304" and is_obj(r) and "content" not in r:
@@ -608,6 +672,8 @@ def operations_of(spec: dict[str, Any]) -> list[Operation]:
             ops.append(
                 Operation(
                     id=op_id,
+                    sdk=sdk,
+                    stream_sdk=stream_sdk,
                     method=method.upper(),
                     path=path,
                     auth="owner" if "owner" in names else "client" if "clientKey" in names else "none",
@@ -644,7 +710,8 @@ def operations_of(spec: dict[str, Any]) -> list[Operation]:
             # a backslash) or climb out of it (`..`) would carry the credentials elsewhere.
             if not re.fullmatch(r"/(?!/)[A-Za-z0-9._~{}/-]*", path, re.ASCII) or ".." in path.split("/"):
                 fail(f"{op_id}: path {path} is not a plain absolute path")
-    return sorted(ops, key=lambda o: o.id)
+    check_groups([n for o in ops for n in ([o.sdk, o.stream_sdk] if o.stream_sdk else [o.sdk])])
+    return sorted(ops, key=lambda o: o.sdk)
 
 
 def unknown_codes(spec: dict[str, Any]) -> list[str]:
@@ -810,8 +877,8 @@ def generate(spec: dict[str, Any], tool_doc: dict[str, Any] | None = None) -> di
             else "{" + ", ".join(f"{k!r}: models.{ref_name(v['$ref'])}" for k, v in o.events.items()) + "}"
         )
         table.append(
-            f"    {o.id!r}: Operation(method={o.method!r}, path={o.path!r}, auth={o.auth!r}, "
-            f"response=models.{response}, outputs={out}, events={events}),"
+            f"    {o.py!r}: Operation(id={o.id!r}, method={o.method!r}, path={o.path!r}, auth={o.auth!r}, "
+            f"response=models.{response}, outputs={out}, events={events}, stream={o.stream!r}),"
         )
     runtime = "\n".join(
         [
@@ -836,6 +903,7 @@ def generate(spec: dict[str, Any], tool_doc: dict[str, Any] | None = None) -> di
             "class Operation:",
             '    """One call: its method, path, who may make it, and the type its answer is checked against."""',  # noqa: E501
             "",
+            "    id: str",
             "    method: str",
             "    path: str",
             "    auth: Literal['owner', 'client', 'none']",
@@ -844,11 +912,13 @@ def generate(spec: dict[str, Any], tool_doc: dict[str, Any] | None = None) -> di
             "    outputs: dict[str, Any] | None",
             "    # The type of each server-sent event, by name, for a call that can stream.",
             "    events: dict[str, Any] | None = None",
+            "    # The name of its streaming method, for a call that can stream.",
+            "    stream: str | None = None",
             "",
             "",
             "# The error body every non-2xx answer carries.",
             "ERROR_BODY: Final = models.ErrorBody",
-            "# Every call, by its operationId.",
+            "# Every call, by its client name (`sign_in.challenge`); `id` is its operationId.",
             "OPERATIONS: Final[dict[str, Operation]] = {",
             *table,
             "}",
@@ -881,6 +951,56 @@ def generate(spec: dict[str, Any], tool_doc: dict[str, Any] | None = None) -> di
     }
 
 
+# The calls whose one MCP tool serves both: `requests.lookup` is `requests.get` found by a handle.
+MCP_GET = "requests.get"
+MCP_LOOKUP = "requests.lookup"
+
+
+def _tree(methods: dict[str, str]) -> dict[str, Any]:
+    """Dotted names as groups: each node holds its calls (`def`s) and its groups."""
+    root: dict[str, Any] = {"calls": {}, "groups": {}}
+    for dotted, text in methods.items():
+        *groups, call = dotted.split(".")
+        node = root
+        for g in groups:
+            node = node["groups"].setdefault(g, {"calls": {}, "groups": {}})
+        node["calls"][call] = text
+    return root
+
+
+def _group_class(prefix: str, path: list[str]) -> str:
+    return f"{prefix}{''.join(camel(p) for p in path)}Group"
+
+
+def group_classes(prefix: str, methods: dict[str, str]) -> list[str]:
+    """One Protocol per group, each holding its calls and the groups inside it; inner groups come first."""
+    out: list[str] = []
+
+    def visit(node: dict[str, Any], path: list[str]) -> None:
+        for g, inner in node["groups"].items():
+            visit(inner, [*path, g])
+        if not path:
+            return
+        out.extend(["", "", f"class {_group_class(prefix, path)}(Protocol):", ""])
+        for g in node["groups"]:
+            out.extend(["    @property", f"    def {g}(self) -> {_group_class(prefix, [*path, g])}: ..."])
+        for name, text in node["calls"].items():
+            out.append("    " + text.replace("{name}", name))
+
+    visit(_tree(methods), [])
+    return out
+
+
+def root_members(prefix: str, methods: dict[str, str]) -> list[str]:
+    """The root class's members: one property per top-level group."""
+    root = _tree(methods)
+    return [
+        line
+        for g in root["groups"]
+        for line in ("    @property", f"    def {g}(self) -> {_group_class(prefix, [g])}: ...")
+    ]
+
+
 def operations_file(
     spec: dict[str, Any],
     ops: list[Operation],
@@ -901,7 +1021,6 @@ def operations_file(
         "",
     ]
     methods: dict[str, str] = {}
-    streams: dict[str, str] = {}
     for o in ops:
         base = camel(o.id)
         params = ["self", "*"]
@@ -917,6 +1036,17 @@ def operations_file(
                 )
                 for p in ps
             )
+            if o.py == MCP_LOOKUP and kind == "Query" and not any(p.get("required") for p in ps):
+                # Exactly one lookup key per call: one TypedDict per key, each with only that key.
+                members = []
+                for p in ps:
+                    member = f"{base}{kind}{p['name'][0].upper()}{p['name'][1:]}"
+                    members.append(member)
+                    one = f"{{{p['name']!r}: {input_type(spec, p.get('schema'))}}}"
+                    lines += [f"{member} = TypedDict({member!r}, {one})", ""]
+                lines += [f"{base}{kind} = {' | '.join(members)}", ""]
+                params.append(f"query: {base}{kind}")
+                continue
             lines += [f"{base}{kind} = TypedDict({base + kind!r}, {{{fields}}})", ""]
             required = any(p.get("required") for p in ps)
             params.append(f"{kind.lower()}: {base}{kind}" + ("" if required else " | None = None"))
@@ -925,38 +1055,37 @@ def operations_file(
             body_type = f"models.{ref_name(ref)} | Mapping[str, Any]" if isinstance(ref, str) else "Any"
             params.append(f"body: {body_type}" + ("" if o.body_required else " | None = None"))
         params.append("owner_token: str | None = None")
-        methods[o.id] = f"    def {o.id}({', '.join(params)}) -> Result[models.{answers[o.id][0]}]: ..."
-        if o.events is not None:
+        methods[o.py] = f"def {{name}}({', '.join(params)}) -> Result[models.{answers[o.id][0]}]: ..."
+        if o.events is not None and o.stream is not None:
             stream_params = [p for p in params if not p.startswith("owner_token")]
             stream_params += ["last_event_id: str | None = None", "owner_token: str | None = None"]
-            streams[o.id] = f"    def {o.id}_stream({', '.join(stream_params)}) -> Iterator[StreamItem]: ..."
+            methods[o.stream] = f"def {{name}}({', '.join(stream_params)}) -> Iterator[StreamItem]: ..."
     names = {t["name"] for t in tools}
-    over_mcp = [
-        m for name, m in methods.items() if name in names or (name == "status_lookup" and "status" in names)
-    ]
+    over_mcp = {
+        o.py: methods[o.py]
+        for o in ops
+        if o.id in names or (o.py == MCP_LOOKUP and any(x.py == MCP_GET and x.id in names for x in ops))
+    }
     lines += [
+        *group_classes("", methods),
+        "",
         "",
         "class Client(Protocol):",
-        '    """One method per call. Every method returns a Result and never raises for an API or network',
-        '    problem."""',
+        '    """One group of methods per kind of call. Every method returns a Result and never raises for an',
+        '    API or network problem. A call that streams has a `stream` method too, yielding its events."""',
         "",
-        *methods.values(),
-        *(
-            [
-                "",
-                "    # A call that streams has a `_stream` method too, yielding its events; it never raises.",
-                *streams.values(),
-            ]
-            if streams
-            else []
-        ),
+        *root_members("", methods),
+        "",
+        "",
+        *group_classes("Mcp", over_mcp),
         "",
         "",
         "class McpClient(Protocol):",
-        '    """One method per published MCP tool, `status_lookup` beside `status`, and `list_tools`."""',
+        '    """One method per published MCP tool, in the same groups, `requests.lookup` beside',
+        '    `requests.get`, and `list_tools`."""',
         "",
         "    def list_tools(self, *, owner_token: str | None = None) -> Result[tuple[dict[str, Any], ...]]: ...",  # noqa: E501
-        *over_mcp,
+        *root_members("Mcp", over_mcp),
         "",
     ]
     return "\n".join(lines)

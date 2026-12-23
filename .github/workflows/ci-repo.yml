@@ -32,6 +32,8 @@ jobs:
           node-version-file: typescript/.nvmrc
       - name: The API document matches its recorded source
         run: node scripts/check-source.mjs
+      - name: Every install pin and printed version in the guides equals the packages'
+        run: node scripts/check-pins.mjs
       - name: Each package's LICENSE and NOTICE match the root
         run: node scripts/check-copies.mjs
       - name: Text scan of every tracked file

@@ -4,7 +4,7 @@ import type { Client } from './index.js'
 import type { OutputOf, Result } from './internal.js'
 
 /** What a sign-in returns: the owner token and when it stops working. */
-export type SignedIn = OutputOf<'sign_in_verify'>
+export type SignedIn = OutputOf<'signIn.verify'>
 
 export type SignInOptions = {
   /** The wallet address that signs in. */
@@ -33,16 +33,19 @@ const failed = (code: string, message: string, outcome: 'failed' | 'unknown' = '
 const reason = (e: unknown): string => (e instanceof Error && e.message ? e.message : 'no reason was given')
 
 /**
- * Runs the sign-in: asks for a challenge, has the owner sign it, verifies it. The answer is a `Result` and nothing is
- * thrown. An error from either call comes back unchanged; the three that are this function's own are
+ * Runs the sign-in: asks for a challenge, has the owner sign it, verifies it. The answer is a `Result`. The one throw is a
+ * `TypeError` for a client built without `signIn.challenge` or `signIn.verify`. An error from either call comes back unchanged; the three that are this function's own are
  * `challenge_refused` (the `check` said no), `signing_failed` (the owner did not sign) and `unsupported_token_type`
  * (the token is not a Bearer token, which is the only kind the client sends). Each of the three means nothing was
  * verified, and each carries `status: 0`, which is not an HTTP status: the call never reached the API. It reads the
  * challenge text only to pass it to `check` and `signMessage`.
  */
-export async function signIn(client: Pick<Client, 'sign_in_challenge' | 'sign_in_verify'>, options: SignInOptions): Promise<Result<SignedIn>> {
+export async function signIn(client: { signIn: Pick<Client['signIn'], 'challenge' | 'verify'> }, options: SignInOptions): Promise<Result<SignedIn>> {
   const { owner, origin, signMessage, check, audience } = options
-  const challenge = await client.sign_in_challenge({ body: { owner, ...(origin !== undefined ? { origin } : {}) } })
+  for (const call of ['challenge', 'verify'] as const) {
+    if (typeof client.signIn?.[call] !== 'function') throw new TypeError(`signIn needs a client with signIn.${call}()`)
+  }
+  const challenge = await client.signIn.challenge({ body: { owner, ...(origin !== undefined ? { origin } : {}) } })
   if (!challenge.ok) return challenge
   const { message, nonce } = challenge.body
   if (check) {
@@ -61,7 +64,7 @@ export async function signIn(client: Pick<Client, 'sign_in_challenge' | 'sign_in
   } catch (e) {
     return failed('signing_failed', `The owner did not sign the challenge: ${reason(e)}. Nothing was verified.`)
   }
-  const verified = await client.sign_in_verify({ body: { owner, nonce, signature, ...(audience !== undefined ? { audience } : {}) } })
+  const verified = await client.signIn.verify({ body: { owner, nonce, signature, ...(audience !== undefined ? { audience } : {}) } })
   if (!verified.ok) return verified
   // The client sends every owner token as Bearer, so a token of another type could not be used.
   if (verified.body.tokenType !== 'Bearer') return failed('unsupported_token_type', `The token type ${JSON.stringify(verified.body.tokenType)} is not Bearer, the only kind this client sends. The token was not kept.`)

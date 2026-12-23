@@ -115,7 +115,15 @@ def wire(seq: int, event: str, data: dict[str, Any]) -> tuple[int, str, bytes]:
 
 # One interaction as the API streams it: a whole event takes the next id, and a piece of the answer (`delta`)
 # repeats the id before it, because pieces are never replayed.
-DONE = {"interaction": {**STARTED, "state": "succeeded", "policyRevision": None, "result": RESULT}}
+DONE = {
+    "interaction": {
+        **STARTED,
+        "agent": "dr-hiro",
+        "state": "succeeded",
+        "policyRevision": None,
+        "result": RESULT,
+    }
+}
 WIRE = [
     wire(0, "accepted", STARTED),
     wire(0, "delta", {"text": "a", "message": 0}),
@@ -151,7 +159,7 @@ def call(body_for: Callable[[int, str | None], bytes]) -> tuple[list[str], list[
         client = create_client("https://api.example.com", http=http)
         items = [
             i.event if isinstance(i, StreamEvent) else i.error.code
-            for i in client.agent_interaction_stream(body=BODY)
+            for i in client.agent.interactions.stream(body=BODY)
         ]
     return items, sent
 

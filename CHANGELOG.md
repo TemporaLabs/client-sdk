@@ -5,11 +5,67 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+### Added
+
+- **`agent` on an interaction** (both languages). `agent.interactions.create` and `agent.interactions.stream` take an
+  optional `agent`, whose only value is `dr-hiro`, also the default. Every interaction carries the name of the agent
+  that answers it.
+- **How much can be committed, as exact figures** (both languages). When an interaction was sent with an account, its
+  `result.data` holds either `spendRoom` (the most that can be committed, the day that limits it, and every check day)
+  or `spendRoomAbsentReason`, which says why there are no figures. The API does not yet send an account for any caller, so
+  expect neither for now. See [Getting started](docs/getting-started.md#how-much-can-be-committed).
+
 ### Changed
+
+- **Breaking: every call has a new, dotted name, and the old flat names are removed** (both languages, over HTTP and
+  MCP). A name now says what the call acts on: `client.cancel(...)` is `client.requests.cancel(...)`. Inputs, answers
+  and HTTP paths are unchanged, apart from `agent` above. In Python each word is snake_case: `client.sign_in.challenge(...)`.
+
+  | Before | TypeScript | Python | MCP tool |
+  |---|---|---|---|
+  | `products` | `products.list` | `products.list` | `products_list` |
+  | `product` | `products.get` | `products.get` | `products_get` |
+  | `product_read` | `products.figures.get` | `products.figures.get` | `products_figures_get` |
+  | `products_route` | `products.route` | `products.route` | `products_route` |
+  | `chains` | `chains.list` | `chains.list` | `chains_list` |
+  | `catalog` | `catalog.get` | `catalog.get` | none |
+  | `account` | `accounts.get` | `accounts.get` | `accounts_get` |
+  | `account_performance` | `accounts.performance.get` | `accounts.performance.get` | `accounts_performance_get` |
+  | `positions` | `positions.list` | `positions.list` | `positions_list` |
+  | `quote` | `quotes.create` | `quotes.create` | `quotes_create` |
+  | `deposit` | `deposits.prepare` | `deposits.prepare` | `deposits_prepare` |
+  | `withdraw` | `withdrawals.prepare` | `withdrawals.prepare` | `withdrawals_prepare` |
+  | `status` | `requests.get` | `requests.get` | `requests_get` |
+  | `status_lookup` | `requests.lookup` | `requests.lookup` | `requests_get` |
+  | `submit` | `requests.steps.submit` | `requests.steps.submit` | `requests_steps_submit` |
+  | `cancel` | `requests.cancel` | `requests.cancel` | `requests_cancel` |
+  | `sign_in_challenge` | `signIn.challenge` | `sign_in.challenge` | none |
+  | `sign_in_verify` | `signIn.verify` | `sign_in.verify` | none |
+  | `sign_out` | `signIn.revoke` | `sign_in.revoke` | none |
+  | `agent_skills` | `agent.skills.list` | `agent.skills.list` | none |
+  | `agent_interaction` | `agent.interactions.create` | `agent.interactions.create` | none |
+  | `agent_interaction_stream` | `agent.interactions.stream` | `agent.interactions.stream` | none |
+  | `agent_interaction_status` | `agent.interactions.get` | `agent.interactions.get` | none |
+  | `agent_interaction_cancel` | `agent.interactions.cancel` | `agent.interactions.cancel` | none |
+
+  To move over:
+  - Rename each call as above. TypeScript reports every old name when it compiles; Python and plain JavaScript fail
+    when the call runs.
+  - Pin `0.2.5` exactly until you have: `^0.2.5` and `~0.2.5` both install this version.
+  - Nest your test stubs the same way: `{ products: { list } }`, not `{ products }`. A client you pass to `signIn`
+    needs `signIn.challenge` and `signIn.verify` (`sign_in.challenge` and `sign_in.verify` in Python).
+  - **If you use the MCP client, or call the API's MCP tools yourself, upgrade now.** The API's tools already have their
+    new names, so the MCP client of 0.2.5 and earlier is answered `not_found`. Over HTTP an earlier client keeps working.
 
 - **The error message of a write whose answer was lost or unreadable** (both languages) now ends "It may have gone
   through: check before you send it again." `outcome` was already `unknown`; the message alone read as if nothing
   had happened. A quote and the sign-in calls move nothing, so their messages are unchanged.
+
+### Fixed
+
+- **A file part built with the Python models is no longer refused.** The pattern for a file's `mimeType` matched nothing,
+  so `models.AgentPart` and `models.AgentInteractionBody` refused every file part, `application/pdf` included. A body
+  passed to a call as a plain dictionary was never checked against it, and the TypeScript client does not check it.
 
 ## [v0.2.5] - 2026-12-12
 

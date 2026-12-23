@@ -9,11 +9,16 @@ type Part<K extends string, T> = [T] extends [never] ? unknown : { [P in K]: T }
 type BodyPart<O extends { body: unknown; bodyRequired: boolean }> = [O['body']] extends [never] ? unknown : O['bodyRequired'] extends true ? { body: O['body'] } : { body?: O['body'] }
 // Exactly one lookup key per call.
 type OneOf<T> = { [K in keyof T]-?: { [P in K]-?: NonNullable<T[K]> } & { [P in Exclude<keyof T, K>]?: never } }[keyof T]
-/** A call's input: its path, query and body, each present only when the call takes it. status_lookup takes one key. */
-export type InputOf<N extends Name> = N extends 'status_lookup'
+/** A call's input: its path, query and body, each present only when the call takes it. requests.lookup takes one key. */
+export type InputOf<N extends Name> = N extends 'requests.lookup'
   ? { query: OneOf<Operations[N]['query']> }
   : Part<'path', Operations[N]['path']> & Part<'query', Operations[N]['query']> & BodyPart<Operations[N]>
 export type OutputOf<N extends Name> = Operations[N]['output']
+
+type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never
+type NestOne<K extends string, V> = K extends `${infer H}.${infer R}` ? { [P in H]: NestOne<R, V> } : { [P in K]: V }
+/** A flat map of dotted names as nested objects: `{ 'a.b.c': F }` becomes `{ a: { b: { c: F } } }`. */
+export type Nest<F> = UnionToIntersection<{ [K in keyof F & string]: NestOne<K, F[K]> }[keyof F & string]>
 
 export type Result<T> =
   | { ok: true; status: number; body: T; traceId?: string }
@@ -21,7 +26,7 @@ export type Result<T> =
 
 export type CallOptions = { ownerToken?: string; signal?: AbortSignal }
 
-export type Op = { method: string; path: string; auth: 'owner' | 'client' | 'none'; response: unknown; outputs?: Record<string, unknown>; events?: Record<string, unknown> }
+export type Op = { id?: string; stream?: string; method: string; path: string; auth: 'owner' | 'client' | 'none'; response: unknown; outputs?: Record<string, unknown>; events?: Record<string, unknown> }
 /** The options both clients share beside their address. */
 export type SharedOptions = { clientKey?: string; ownerToken?: string; timeoutMs?: number; fetch?: typeof fetch }
 
@@ -149,7 +154,7 @@ export const local = (method: string, code: 'network_error' | 'unreadable_answer
 /** Said after a message that would otherwise read as if a write never happened. */
 export const MAY_HAVE_GONE_THROUGH = ' It may have gone through: check before you send it again.'
 /** Calls sent as a POST that move nothing, so there is nothing to check before sending one again. */
-const MOVES_NOTHING = ['quote', 'sign_in_challenge', 'sign_in_verify', 'sign_out']
+const MOVES_NOTHING = ['quotes.create', 'signIn.challenge', 'signIn.verify', 'signIn.revoke']
 /** `local`, saying so when a write is left `unknown`. */
 export const lost = (method: string, name: string, code: 'network_error' | 'unreadable_answer', message: string): ApiError =>
   local(method, code, method === 'POST' && !MOVES_NOTHING.includes(name) ? message + MAY_HAVE_GONE_THROUGH : message)

@@ -30,7 +30,7 @@ describe('a product reference', () => {
       return new Response(null, { status: 404 })
     }) as unknown as typeof globalThis.fetch
     const client = createClient({ baseUrl: 'https://api.example', fetch })
-    for (const id of ['example-product', 'tlExampleUSDC', ADDRESS, `eip155:8453:${ADDRESS}`]) await client.product({ path: { id } })
+    for (const id of ['example-product', 'tlExampleUSDC', ADDRESS, `eip155:8453:${ADDRESS}`]) await client.products.get({ path: { id } })
     expect(urls).toEqual([
       'https://api.example/v1/products/example-product',
       'https://api.example/v1/products/tlExampleUSDC',

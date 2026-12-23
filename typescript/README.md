@@ -30,7 +30,7 @@ Documentation: [docs.temporalabs.com](https://docs.temporalabs.com).
 ## Install
 
 ```bash
-npm install --save-exact @temporalabs/client@0.2.5
+npm install --save-exact @temporalabs/client@0.2.6
 ```
 
 Pin the exact version: before `1.0.0` a minor version may change the interface.
@@ -44,7 +44,7 @@ More in [Getting started](https://github.com/TemporaLabs/client-sdk/blob/main/do
 import { createClient } from '@temporalabs/client'
 
 const client = createClient({ baseUrl: 'https://api.temporalabs.com' })
-const r = await client.products({})
+const r = await client.products.list({})
 if (r.ok) console.log(r.body)
 else console.error(r.error.code, r.error.outcome)
 ```
@@ -58,7 +58,7 @@ when it sent one. On an error, `error.outcome` says what happened:
 - `unknown`: a write may have gone through, so check its status before trying again.
 
 A bad option, such as a `baseUrl` that is not an absolute URL, throws a `TypeError` from `createClient`, so no
-call throws for it. Reads of products (`products`, `product`, `product_read`, `products_route`) need no owner
+call throws for it. Reads of products (`products.list`, `products.get`, `products.figures.get`, `products.route`) need no owner
 token. Every call, its input and the error codes are listed in [`llms.txt`](https://github.com/TemporaLabs/client-sdk/blob/main/typescript/llms.txt).
 
 ## Sign in an owner
@@ -71,14 +71,14 @@ wallet library or stores the token. See [Sign-in](https://github.com/TemporaLabs
 
 ## Deposits and withdrawals
 
-`deposit` and `withdraw` answer with a request that lists its steps. Check the steps before the owner signs:
+`deposits.prepare` and `withdrawals.prepare` answer with a request that lists its steps. Check the steps before the owner signs:
 
 - `checkSteps` for a vault;
 - `checkPortfolioDeposit` and `checkPortfolioWithdrawal` for a portfolio.
 
 Each check reads every step's own bytes and refuses anything that is not exactly what the owner asked for. None
-of them calls the network or signs. The owner's wallet signs or sends each step, `submit` hands it back, and
-`status` follows the request. See [Requests and steps](https://github.com/TemporaLabs/client-sdk/blob/main/docs/requests-and-steps.md).
+of them calls the network or signs. The owner's wallet signs or sends each step, `requests.steps.submit` hands it back, and
+`requests.get` follows the request. See [Requests and steps](https://github.com/TemporaLabs/client-sdk/blob/main/docs/requests-and-steps.md).
 
 ## The MCP version
 
@@ -91,7 +91,7 @@ const client = createClient({ baseUrl: 'https://api.temporalabs.com' })
 const signedIn = await signIn(client, { owner, signMessage, audience: 'mcp' })
 if (signedIn.ok) {
   const tempora = createMcpClient({ url: 'https://api.temporalabs.com/mcp', ownerToken: signedIn.body.token })
-  const r = await tempora.positions({})
+  const r = await tempora.positions.list({})
 }
 ```
 
@@ -136,7 +136,7 @@ Three consistency checks the API makes on its own answers are not repeated here:
 
 ## Compatibility
 
-`API_VERSION` names the Tempora API version the client was generated from; this release speaks API `0.2.5`.
+`API_VERSION` names the Tempora API version the client was generated from; this release speaks API `0.2.6`.
 Within an API version the API only adds: new optional inputs, new answer fields, new calls. The client keeps
 answer fields it does not know yet. See [versioning](https://github.com/TemporaLabs/client-sdk/blob/main/docs/versioning.md).
 

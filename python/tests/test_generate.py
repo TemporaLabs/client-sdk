@@ -50,16 +50,16 @@ class TestTheApiDocumentInSpec:
         ops = {o.id: o.auth for o in gen.operations_of(SPEC)}
         assert len(ops) == 23
         expected = {
-            "products": "none",
+            "products_list": "none",
             "sign_in_challenge": "client",
-            "catalog": "client",
-            "account": "owner",
-            "withdraw": "owner",
-            "submit": "owner",
-            "agent_interaction": "client",
-            "agent_interaction_cancel": "client",
-            "agent_interaction_status": "client",
-            "agent_skills": "client",
+            "catalog_get": "client",
+            "accounts_get": "owner",
+            "withdrawals_prepare": "owner",
+            "requests_steps_submit": "owner",
+            "agent_interactions_create": "client",
+            "agent_interactions_cancel": "client",
+            "agent_interactions_get": "client",
+            "agent_skills_list": "client",
         }
         assert {k: ops[k] for k in expected} == expected
 
@@ -402,7 +402,7 @@ class TestTheClientKeyHeaderLine:
         m = re.fullmatch(r"CLIENT_KEY_HEADER: Final = '([^']+)'", lines[0])
         assert m and m.group(1) == "Tempora-Client-Key"
         http, seen = transport(lambda _: answer(200, {"products": []}))
-        create_client("https://api.example", client_key="ck", http=http).products()
+        create_client("https://api.example", client_key="ck", http=http).products.list()
         assert seen[0].headers[m.group(1)] == "ck"
 
 
@@ -492,12 +492,12 @@ def err(r: Any) -> Err:
 
 class TestAnswersAreCheckedAgainstTheDocument:
     def test_a_good_request_record_passes(self) -> None:
-        assert client_answering(200, REQUEST).status(path={"requestId": "req_0123456789"}).ok is True
+        assert client_answering(200, REQUEST).requests.get(path={"requestId": "req_0123456789"}).ok is True
 
     def test_a_request_record_carries_what_to_do_next_and_a_kind_added_later_still_reads(self) -> None:
-        r = client_answering(200, REQUEST).status(path={"requestId": "req_0123456789"})
+        r = client_answering(200, REQUEST).requests.get(path={"requestId": "req_0123456789"})
         assert r.ok and r.body.next.kind == "wait"
-        later = client_answering(200, {**REQUEST, "next": {"kind": "arrived_later"}}).status(
+        later = client_answering(200, {**REQUEST, "next": {"kind": "arrived_later"}}).requests.get(
             path={"requestId": "req_0123456789"}
         )
         assert later.ok and later.body.next.kind == "arrived_later"
@@ -507,22 +507,22 @@ class TestAnswersAreCheckedAgainstTheDocument:
     ) -> None:
         no_next = {k: v for k, v in REQUEST.items() if k != "next"}
         assert (
-            err(client_answering(200, no_next).status(path={"requestId": "req_0123456789"})).error.code
+            err(client_answering(200, no_next).requests.get(path={"requestId": "req_0123456789"})).error.code
             == "unreadable_answer"
         )
         bad = {**REQUEST, "next": {"kind": "send", "stepId": "s1"}}
         assert (
-            err(client_answering(200, bad).status(path={"requestId": "req_0123456789"})).error.code
+            err(client_answering(200, bad).requests.get(path={"requestId": "req_0123456789"})).error.code
             == "unreadable_answer"
         )
 
     def test_a_request_record_missing_a_required_field_is_unreadable(self) -> None:
         missing = {k: v for k, v in REQUEST.items() if k != "state"}
-        e = err(client_answering(200, missing).status(path={"requestId": "req_0123456789"}))
+        e = err(client_answering(200, missing).requests.get(path={"requestId": "req_0123456789"}))
         assert (e.error.code, e.error.outcome) == ("unreadable_answer", "failed")
 
     def test_a_nullable_reference_takes_null_a_tvl_read_with_no_as_of(self) -> None:
-        r = client_answering(200, {"usd": None, "asOf": None, "stale": True}).product_read(
+        r = client_answering(200, {"usd": None, "asOf": None, "stale": True}).products.figures.get(
             path={"id": "example-product", "read": "tvl"}
         )
         assert r.ok is True
@@ -531,7 +531,7 @@ class TestAnswersAreCheckedAgainstTheDocument:
         e = err(
             client_answering(
                 409, {"error": {"code": "not_found", "message": "x", "outcome": "maybe"}}
-            ).cancel(path={"requestId": "req_0123456789"})
+            ).requests.cancel(path={"requestId": "req_0123456789"})
         )
         assert (e.error.code, e.error.outcome) == ("unreadable_answer", "unknown")
 
@@ -540,16 +540,20 @@ class TestAnswersAreCheckedAgainstTheDocument:
     )
     def test_an_unknown_code_with_any_outcome_but_unknown_is_unreadable(self, code: str) -> None:
         e = err(
-            client_answering(502, {"error": {"code": code, "message": "x", "outcome": "failed"}}).positions()
+            client_answering(
+                502, {"error": {"code": code, "message": "x", "outcome": "failed"}}
+            ).positions.list()
         )
         assert (e.error.code, e.error.outcome) == ("unreadable_answer", "failed")
         e = err(
-            client_answering(502, {"error": {"code": code, "message": "x", "outcome": "unknown"}}).positions()
+            client_answering(
+                502, {"error": {"code": code, "message": "x", "outcome": "unknown"}}
+            ).positions.list()
         )
         assert (e.error.code, e.error.outcome) == (code, "unknown")
 
     def test_a_read_the_document_does_not_list_is_unreadable(self) -> None:
-        r = client_answering(200, {"usd": 1, "asOf": None, "stale": False}).product_read(
+        r = client_answering(200, {"usd": 1, "asOf": None, "stale": False}).products.figures.get(
             path={"id": "example-product", "read": "other"}
         )
         assert err(r).error.code == "unreadable_answer"
@@ -558,7 +562,7 @@ class TestAnswersAreCheckedAgainstTheDocument:
         e = err(
             client_answering(
                 503, {"error": {"code": "something_new", "message": "x", "outcome": "failed"}}
-            ).products()
+            ).products.list()
         )
         assert (e.error.code, e.error.outcome) == ("something_new", "failed")
 
@@ -585,19 +589,19 @@ class TestTheMcpToolList:
         )
 
     def test_carries_the_published_tools(self) -> None:
-        out = gen.generate(SPEC, tool_doc([tool("products"), tool("positions", "owner")]))
-        assert '"name":"products"' in out["src/generated/tools.py"]
-        assert "def positions(" in out["src/generated/operations.py"].split("class McpClient")[1]
+        out = gen.generate(SPEC, tool_doc([tool("products_list"), tool("positions_list", "owner")]))
+        assert '"name":"products_list"' in out["src/generated/tools.py"]
+        assert "class McpPositionsGroup" in out["src/generated/operations.py"].split("class McpClient")[0]
 
     def test_fails_closed_on_a_bad_tool_list(self) -> None:
         with pytest.raises(gen.GenerateError, match="tool nope is not a call"):
             gen.generate(SPEC, tool_doc([tool("nope")]))
-        with pytest.raises(gen.GenerateError, match="tool products is listed twice"):
-            gen.generate(SPEC, tool_doc([tool("products"), tool("products")]))
-        with pytest.raises(gen.GenerateError, match="tool products has exposure everyone"):
-            gen.generate(SPEC, tool_doc([tool("products", "everyone")]))
+        with pytest.raises(gen.GenerateError, match="tool products_list is listed twice"):
+            gen.generate(SPEC, tool_doc([tool("products_list"), tool("products_list")]))
+        with pytest.raises(gen.GenerateError, match="tool products_list has exposure everyone"):
+            gen.generate(SPEC, tool_doc([tool("products_list", "everyone")]))
         with pytest.raises(gen.GenerateError, match=r"the tool list is API 9\.9\.9"):
-            gen.generate(SPEC, tool_doc([tool("products")], "9.9.9"))
+            gen.generate(SPEC, tool_doc([tool("products_list")], "9.9.9"))
 
 
 def ok_content(
@@ -614,16 +618,18 @@ def event_stream(s: dict[str, Any]) -> dict[str, Any]:
 
 class TestACallThatStreams:
     def test_names_its_events_each_a_named_shape(self) -> None:
-        op = next(o for o in gen.operations_of(clone()) if o.id == "agent_interaction")
+        op = next(o for o in gen.operations_of(clone()) if o.id == "agent_interactions_create")
         assert list(op.events or {}) == ["accepted", "delta", "step", "done", "error"]
-        assert OPERATIONS["agent_interaction"].events == {
+        assert OPERATIONS["agent.interactions.create"].events == {
             "accepted": models.AgentStreamAccepted,
             "delta": models.AgentStreamDelta,
             "step": models.AgentStreamStep,
             "done": models.AgentStreamDone,
             "error": models.AgentStreamError,
         }
-        assert [o.id for o in gen.operations_of(clone()) if o.events is not None] == ["agent_interaction"]
+        assert [o.id for o in gen.operations_of(clone()) if o.events is not None] == [
+            "agent_interactions_create"
+        ]
 
     def test_fails_on_a_200_answer_in_a_media_type_it_does_not_read(self) -> None:
         fails(
@@ -665,3 +671,60 @@ class TestNoShapeTakesANameTheModelsModuleImports:
         tree = ast.parse((PACKAGE / "src" / "generated" / "models.py").read_text(encoding="utf-8"))
         imported = {a.asname or a.name for n in tree.body if isinstance(n, ast.ImportFrom) for a in n.names}
         assert imported == gen.IMPORTED
+
+
+class TestClientNames:
+    """Each call's `x-sdk-name`, and the streaming call's `x-sdk-stream-name`, are read and checked."""
+
+    PATH = "/v1/chains"
+
+    def op(self, s: dict[str, Any]) -> dict[str, Any]:
+        out: dict[str, Any] = s["paths"][self.PATH]["get"]
+        return out
+
+    def test_writes_each_name_as_python_does(self) -> None:
+        assert gen.py_name("signIn.challenge") == "sign_in.challenge"
+        assert gen.py_name("agent.interactions.create") == "agent.interactions.create"
+        assert sorted(OPERATIONS)[:2] == ["accounts.get", "accounts.performance.get"]
+        assert OPERATIONS["sign_in.revoke"].id == "sign_in_revoke"
+        assert OPERATIONS["agent.interactions.create"].stream == "agent.interactions.stream"
+
+    def test_fails_on_a_missing_name(self) -> None:
+        fails(lambda s: self.op(s).pop("x-sdk-name"), "has no x-sdk-name")
+
+    @pytest.mark.parametrize(
+        "name", ["chains", "Chains.list", "chains.List", "chains..list", "chains.list-all"]
+    )
+    def test_fails_on_a_name_that_is_not_dotted_camel_case(self, name: str) -> None:
+        fails(lambda s: self.op(s).__setitem__("x-sdk-name", name), "is not dotted camelCase words")
+
+    def test_fails_on_a_name_used_twice(self) -> None:
+        fails(
+            lambda s: self.op(s).__setitem__("x-sdk-name", "products.list"),
+            "duplicate x-sdk-name products.list",
+        )
+
+    def test_fails_on_a_name_that_is_both_a_call_and_a_group(self) -> None:
+        fails(
+            lambda s: self.op(s).__setitem__("x-sdk-name", "products.get.all"), "is both a call and a group"
+        )
+
+    def test_fails_on_a_stream_without_its_name(self) -> None:
+        fails(
+            lambda s: s["paths"]["/v1/agent/interactions"]["post"].pop("x-sdk-stream-name"),
+            "streams but has no x-sdk-stream-name",
+        )
+
+    def test_fails_on_a_stream_name_with_no_events(self) -> None:
+        fails(
+            lambda s: self.op(s).__setitem__("x-sdk-stream-name", "chains.stream"),
+            "has x-sdk-stream-name but no stream events",
+        )
+
+    def test_fails_on_a_stream_name_that_is_not_the_groups_stream(self) -> None:
+        fails(
+            lambda s: s["paths"]["/v1/agent/interactions"]["post"].__setitem__(
+                "x-sdk-stream-name", "agent.stream"
+            ),
+            "x-sdk-stream-name must be agent.interactions.stream",
+        )
