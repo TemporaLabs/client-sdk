@@ -15,7 +15,8 @@
  *   - each batch exactly the plan the API attached to its step (same kind, every asset at exactly its amount, every
  *     signed asset planned, none planned twice);
  *   - each asset's total over every batch at most the asked fraction (or all) of what the caller says the smart account
- *     holds, which the caller reads from the API's `positions`. An asset not held is refused.
+ *     holds, which the caller reads from the API's `positions`. An asset not held is refused, and so are holdings that
+ *     name one asset twice, in whatever letter case.
  * Every chain, account and asset id is read with one strict parser: `eip155:<reference>` with no leading zero, and a
  * 20-byte address compared in any letter case, refused when mixed case with a wrong EIP-55 checksum. The portfolio's
  * chain must be an EVM chain the API serves (`SERVED_CHAINS`).
@@ -34,7 +35,7 @@
  */
 import { decodeCall } from './abi/calldata.js'
 import { CHAIN, UINT256_DIGITS, isAddress, same, servedChain } from './evm.js'
-import { PAYLOAD_FIELDS, payloadOf } from './check.js'
+import { PAYLOAD_FIELDS, ownFieldsOnly, payloadOf } from './check.js'
 
 /** What the owner asked to withdraw from a portfolio, and what the caller knows independently of the steps. */
 export type PortfolioWithdrawalIntent = {
@@ -139,7 +140,7 @@ const assetKey = (v: unknown): string | null => {
 const chainRef = (v: unknown): string | null => (typeof v === 'string' ? (CHAIN.exec(v)?.[1] ?? null) : null)
 const keysAre = (o: object, want: readonly string[]) => {
   const k = Object.keys(o)
-  return k.length === want.length && want.every((w) => k.includes(w))
+  return ownFieldsOnly(o) && k.length === want.length && want.every((w) => k.includes(w))
 }
 /** The struct's fields exactly as listed, in order, or false. */
 const fieldsAre = (list: unknown, want: readonly (readonly [string, string])[]) =>
@@ -148,8 +149,11 @@ const fieldsAre = (list: unknown, want: readonly (readonly [string, string])[]) 
   list.every((f, i) => f !== null && typeof f === 'object' && keysAre(f, ['name', 'type']) && f.name === want[i]![0] && f.type === want[i]![1])
 
 /** `all`, or the fraction as `num / den`; null for anything else. */
-function fractionOf(a: PortfolioWithdrawalIntent['amount']): { num: bigint; den: bigint } | null {
-  if (a.kind === 'all') return { num: 1n, den: 1n }
+function fractionOf(amount: PortfolioWithdrawalIntent['amount']): { num: bigint; den: bigint } | null {
+  // Read as unknown: plain JavaScript and JSON reach this check without the types.
+  const a = amount as { kind?: unknown; value?: unknown } | null | undefined
+  if (a?.kind === 'all') return { num: 1n, den: 1n }
+  if (a?.kind !== 'fraction' || typeof a.value !== 'string') return null
   const m = new RegExp(`^(0|1)(?:\\.(\\d{1,${FRACTION_PLACES}}))?$`).exec(a.value)
   if (!m) return null
   const den = 10n ** BigInt(FRACTION_PLACES)
@@ -159,7 +163,7 @@ function fractionOf(a: PortfolioWithdrawalIntent['amount']): { num: bigint; den:
 
 const NOT_THE_FORM = "it is not in the form the provider's withdrawal authorization takes"
 /** What the intent fixes for every batch, read once before any step. */
-type Terms = { ref: string; settlement: string; fraction: { num: bigint; den: bigint }; nowS: number; lifetimeS: number }
+type Terms = { ref: string; settlement: string; held: ReadonlyMap<string, bigint>; fraction: { num: bigint; den: bigint }; nowS: number; lifetimeS: number }
 /** A signed batch that passed its checks: its kind, its expiry and what it moves. */
 type Batch = { shape: 'transfer' | 'sale'; expiry: number; signed: Amounts }
 
@@ -173,12 +177,31 @@ function withdrawalTerms(steps: readonly PortfolioStepToCheck[], intent: Portfol
   if (!settlement) return 'the settlement asset is not an asset id'
   const fraction = fractionOf(intent.amount)
   if (!fraction) return 'the fraction asked for is not a decimal above 0 and at most 1'
+  if (!Array.isArray(steps)) return 'the steps are not a list'
   if (steps.length === 0) return 'a withdrawal with no steps has nothing to check'
   // Every comparison with NaN is false, so a clock or a lifetime that is not a finite number would admit any expiry.
   if (typeof intent.now !== 'number' || !Number.isFinite(intent.now)) return 'now is not a finite number of milliseconds'
   const lifetimeS = intent.maxLifetimeSeconds ?? DEFAULT_LIFETIME_S
   if (typeof lifetimeS !== 'number' || !Number.isFinite(lifetimeS) || lifetimeS <= 0) return 'the longest lifetime is not a finite number of seconds above zero'
-  return { ref, settlement, fraction, nowS: intent.now / MS_PER_S, lifetimeS }
+  const held = readHoldings(intent.holdings)
+  if (typeof held === 'string') return held
+  return { ref, settlement, held, fraction, nowS: intent.now / MS_PER_S, lifetimeS }
+}
+
+/**
+ * What the caller says the smart account holds, by asset. An entry that is not an asset id with a raw amount, a string
+ * of digits, counts as nothing held. Holdings that name one asset twice say two things about it, so they are refused.
+ */
+function readHoldings(holdings: unknown): ReadonlyMap<string, bigint> | string {
+  if (!isRecord(holdings)) return 'the holdings are not a mapping of asset ids to raw amounts'
+  const held = new Map<string, bigint>()
+  for (const [id, raw] of Object.entries(holdings)) {
+    const k = assetKey(id)
+    if (k === null) continue
+    if (held.has(k)) return 'the holdings name the same asset twice'
+    held.set(k, typeof raw === 'string' && DIGITS.test(raw) ? BigInt(raw) : 0n)
+  }
+  return held
 }
 
 /**
@@ -200,7 +223,7 @@ function checkAuthorization(s: PortfolioStepToCheck, terms: Terms, intent: Portf
 
   if (a.primaryType !== 'Withdrawal' || domain['name'] !== DOMAIN_NAME || domain['version'] !== (sale ? '2' : '1')) return NOT_THE_FORM
   if (!keysAre(domain, DOMAIN_FIELDS.map((f) => f[0]))) return NOT_THE_FORM
-  if (Object.keys(types).some((t) => t !== 'Withdrawal' && t !== 'WithdrawalAsset' && t !== 'EIP712Domain')) return NOT_THE_FORM
+  if (Object.keys(types).some((t) => t !== 'Withdrawal' && t !== 'WithdrawalAsset' && t !== 'EIP712Domain') || !ownFieldsOnly(types)) return NOT_THE_FORM
   // A domain type, if present, replaces the one the signature uses: the standard four, in EIP-712's order.
   if (types['EIP712Domain'] !== undefined && !fieldsAre(types['EIP712Domain'], DOMAIN_FIELDS)) return NOT_THE_FORM
   if (!fieldsAre(types['Withdrawal'], FIELDS[shape]) || !fieldsAre(types['WithdrawalAsset'], ASSET_FIELDS)) return NOT_THE_FORM
@@ -267,14 +290,9 @@ function signedAssets(m: Record<string, unknown>, sale: boolean, terms: Terms, i
  * the whole withdrawal is refused.
  */
 function checkBound(totals: Amounts, intent: PortfolioWithdrawalIntent, terms: Terms): { assetId: string; amount: string; held: string }[] | string {
-  const held = new Map<string, bigint>()
-  for (const [id, raw] of Object.entries(intent.holdings)) {
-    const k = assetKey(id)
-    if (k && DIGITS.test(raw)) held.set(k, BigInt(raw))
-  }
   const out: { assetId: string; amount: string; held: string }[] = []
   for (const [k, t] of totals) {
-    const h = held.get(k) ?? 0n
+    const h = terms.held.get(k) ?? 0n
     if (h === 0n) return `the withdrawal names ${t.assetId}, which the smart account does not hold`
     const allowed = (h * terms.fraction.num) / terms.fraction.den
     if (t.amount > allowed) return `the withdrawal asks for ${t.amount} units of ${t.assetId}, more than ${intent.amount.kind === 'all' ? 'the account holds' : 'the fraction asked of what it holds'} (${allowed} of ${h})`
@@ -349,7 +367,7 @@ export function checkPortfolioDeposit(steps: readonly PortfolioStepToCheck[], in
   if (!ref) return whole(`the chain ${JSON.stringify(intent.chain)} is not an EVM chain the API serves`)
   if (!isAddress(intent.smartAccount)) return whole('the smart account is not an address')
   if (!isAddress(intent.tokenAddress)) return whole('the token is not an address')
-  if (intent.amount !== undefined && !RAW_POSITIVE.test(intent.amount)) return whole('the amount asked for is zero or not a raw amount')
+  if (intent.amount !== undefined && (typeof intent.amount !== 'string' || !RAW_POSITIVE.test(intent.amount))) return whole('the amount asked for is zero or not a raw amount')
 
   const want: ('enrol' | 'transfer')[][] = intent.amount === undefined ? [['enrol']] : [['enrol', 'transfer'], ['transfer']]
   if (!want.some((w) => w.length === steps.length)) return whole(`a portfolio deposit${intent.amount === undefined ? ' with no amount' : ''} with ${steps.length} steps is not a shape this client admits`)

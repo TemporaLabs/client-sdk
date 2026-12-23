@@ -270,6 +270,7 @@ class _Terms:
     chain: Any
     ref: str
     settlement: str
+    held: Mapping[str, int]
     fraction: tuple[int, int]
     now_s: float
     lifetime_s: float
@@ -282,6 +283,23 @@ class _Batch:
     shape: Literal["transfer", "sale"]
     expiry: int
     signed: Amounts
+
+
+def _read_holdings(holdings: Any) -> dict[str, int] | str:
+    """What the caller says the smart account holds, by asset. An entry that is not an asset id with a raw
+    amount, a string of digits, counts as nothing held. Holdings that name one asset twice say two things
+    about it, so they are refused."""
+    if not isinstance(holdings, Mapping):
+        return "the holdings are not a mapping of asset ids to raw amounts"
+    held: dict[str, int] = {}
+    for asset_id, raw in holdings.items():
+        k = _asset_key(asset_id)
+        if k is None:
+            continue
+        if k in held:
+            return "the holdings name the same asset twice"
+        held[k] = exact_int(raw) if isinstance(raw, str) and _DIGITS.fullmatch(raw) else 0
+    return held
 
 
 def _withdrawal_terms(steps: Sequence[Any], intent: Mapping[str, Any]) -> _Terms | str:
@@ -302,6 +320,8 @@ def _withdrawal_terms(steps: Sequence[Any], intent: Mapping[str, Any]) -> _Terms
     fraction = _fraction_of(get(intent, "amount"))
     if not fraction:
         return "the fraction asked for is not a decimal above 0 and at most 1"
+    if not isinstance(steps, Sequence) or isinstance(steps, str | bytes):
+        return "the steps are not a list"
     if len(steps) == 0:
         return "a withdrawal with no steps has nothing to check"
     # A clock or a lifetime that is not a finite number would admit any expiry.
@@ -312,7 +332,10 @@ def _withdrawal_terms(steps: Sequence[Any], intent: Mapping[str, Any]) -> _Terms
     lifetime_s = _DEFAULT_LIFETIME_S if lifetime is UNDEFINED or lifetime is None else lifetime
     if not _is_number(lifetime_s) or not math.isfinite(lifetime_s) or lifetime_s <= 0:
         return "the longest lifetime is not a finite number of seconds above zero"
-    return _Terms(owner, smart_account, chain, ref, settlement, fraction, now / _MS_PER_S, lifetime_s)
+    held = _read_holdings(get(intent, "holdings"))
+    if isinstance(held, str):
+        return held
+    return _Terms(owner, smart_account, chain, ref, settlement, held, fraction, now / _MS_PER_S, lifetime_s)
 
 
 def _check_authorization(s: Any, terms: _Terms, intent: Mapping[str, Any]) -> _Batch | str:
@@ -437,16 +460,10 @@ def _signed_assets(m: Mapping[str, Any], sale: bool, terms: _Terms) -> Amounts |
 def _check_bound(totals: Amounts, intent: Mapping[str, Any], terms: _Terms) -> list[PortfolioTotal] | str:
     """Each asset's total over every batch, against what the caller says the smart account holds. The totals,
     or the reason the whole withdrawal is refused."""
-    held: dict[str, int] = {}
-    holdings = get(intent, "holdings")
-    for asset_id, raw in holdings.items() if isinstance(holdings, Mapping) else []:
-        k = _asset_key(asset_id)
-        if k and isinstance(raw, str) and _DIGITS.fullmatch(raw):
-            held[k] = exact_int(raw)
     amount = get(intent, "amount")
     out: list[PortfolioTotal] = []
     for k, (asset_id, total) in totals.items():
-        h = held.get(k, 0)
+        h = terms.held.get(k, 0)
         if h == 0:
             return f"the withdrawal names {asset_id}, which the smart account does not hold"
         allowed = h * terms.fraction[0] // terms.fraction[1]
