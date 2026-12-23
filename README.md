@@ -13,6 +13,11 @@ and withdrawals into its vaults and portfolios, over the API's HTTP routes or it
 
 Documentation: [docs.temporalabs.com](https://docs.temporalabs.com).
 
+> **Breaking in 0.2.6: every call has a new, dotted name, and the old flat names are removed.** For example,
+> `client.products()` is now `client.products.list()`, and `client.cancel(...)` is `client.requests.cancel(...)`.
+> Pinning 0.2.5 keeps the old HTTP methods, but not the old MCP tool names, which change when the API deploys.
+> The full table of 24 names is in the [changelog](CHANGELOG.md).
+
 ## Install
 
 | | TypeScript | Python |

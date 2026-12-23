@@ -56,7 +56,12 @@ if (!withdrawal.ok) console.error(withdrawal.error.code, withdrawal.error.outcom
 `deposits.prepare` takes `product`, and optionally `amount`, `chain`, `token`, `sent` and `gas`. `withdrawals.prepare` takes
 `product` and `amount`, and optionally `gas`. Send `gas: 'self'` when the owner's wallet pays its own gas: the
 API then refuses the request at the `gas-funds` gate if the wallet's native balance cannot pay every step. Leave
-it out for a sponsored or smart-account wallet. It changes nothing the wallet signs. An amount is one of:
+it out for a sponsored or smart-account wallet. It changes nothing the wallet signs.
+
+Starting another one from the same application for the same owner, product and action cancels the earlier request if none of
+its steps was submitted, or returns it if one was. For a read-only estimate of a deposit or withdrawal, use `quotes.create`.
+
+An amount is one of:
 
 | `kind` | Other fields |
 |---|---|
