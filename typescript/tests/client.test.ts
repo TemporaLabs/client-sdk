@@ -134,6 +134,10 @@ describe('the client', () => {
     const { client } = make(() => answer(200, REQUEST))
     // @ts-expect-error two keys at once is not a lookup
     void client.requests.lookup({ query: { txHash: `0x${'a'.repeat(64)}`, nonce: `0x${'b'.repeat(64)}` } })
+    // @ts-expect-error no key is not a lookup
+    void client.requests.lookup({ query: {} })
+    // @ts-expect-error no query is not a lookup
+    void client.requests.lookup({})
   })
 })
 

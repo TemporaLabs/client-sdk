@@ -247,6 +247,16 @@ describe('createMcpClient', () => {
     expect(await theirs.products.list({}, { signal: AbortSignal.timeout(60_000) })).toMatchObject({ error: { message: 'The products.list call got no answer before the timeout.' } })
   })
 
+  it('takes exactly one lookup key over MCP too', () => {
+    const client = createMcpClient({ url: 'https://mcp.example.com/mcp' })
+    // @ts-expect-error two keys at once is not a lookup
+    void client.requests.lookup({ query: { nonce: `0x${'a'.repeat(64)}`, txHash: `0x${'b'.repeat(64)}` } })
+    // @ts-expect-error no key is not a lookup
+    void client.requests.lookup({ query: {} })
+    // @ts-expect-error no query is not a lookup
+    void client.requests.lookup({})
+  })
+
   it('an unreadable 2xx answer keeps its trace id but never a wait', async () => {
     const { client } = make(() => new Response('<p>ok</p>', { status: 200, headers: { 'content-type': 'text/html', 'retry-after': '30', 'x-trace-id': 't-ok' } }))
     expect(await client.products.list({})).toEqual({ ok: false, status: 200, error: expect.objectContaining({ code: 'unreadable_answer' }), traceId: 't-ok' })

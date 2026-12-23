@@ -1036,6 +1036,17 @@ def operations_file(
                 )
                 for p in ps
             )
+            if o.py == MCP_LOOKUP and kind == "Query" and not any(p.get("required") for p in ps):
+                # Exactly one lookup key per call: one TypedDict per key, each with only that key.
+                members = []
+                for p in ps:
+                    member = f"{base}{kind}{p['name'][0].upper()}{p['name'][1:]}"
+                    members.append(member)
+                    one = f"{{{p['name']!r}: {input_type(spec, p.get('schema'))}}}"
+                    lines += [f"{member} = TypedDict({member!r}, {one})", ""]
+                lines += [f"{base}{kind} = {' | '.join(members)}", ""]
+                params.append(f"query: {base}{kind}")
+                continue
             lines += [f"{base}{kind} = TypedDict({base + kind!r}, {{{fields}}})", ""]
             required = any(p.get("required") for p in ps)
             params.append(f"{kind.lower()}: {base}{kind}" + ("" if required else " | None = None"))
