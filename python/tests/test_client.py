@@ -76,7 +76,7 @@ class TestTheClient:
         client.requests.get(path={"requestId": "req_0123456789"}, owner_token="owner-2")
         client.chains.list()
         client.products.route(query={"amount": "100", "chain": "eip155:56"})
-        assert [s.headers.get("authorization") for s in seen] == ["Bearer owner-2", None, None]
+        assert [s.headers.get("authorization") for s in seen.requests] == ["Bearer owner-2", None, None]
 
     @pytest.mark.parametrize("read", ["list", "get", "figures"])
     def test_a_product_read_sends_the_owner_token_when_there_is_one_and_goes_without_one(
@@ -93,10 +93,10 @@ class TestTheClient:
         client, seen = make(lambda _: answer(200, {}), "owner-1")
         call(client)
         call(client, owner_token="owner-2")
-        assert [s.headers.get("authorization") for s in seen] == ["Bearer owner-1", "Bearer owner-2"]
+        assert [s.headers.get("authorization") for s in seen.requests] == ["Bearer owner-1", "Bearer owner-2"]
         client, seen = make(lambda _: answer(200, {}))
         call(client)
-        assert [s.headers.get("authorization") for s in seen] == [None]
+        assert [s.headers.get("authorization") for s in seen.requests] == [None]
 
     def test_decodes_a_success_through_the_output_schema_and_product_read_through_its_read(self) -> None:
         def respond(r: httpx.Request) -> httpx.Response:
