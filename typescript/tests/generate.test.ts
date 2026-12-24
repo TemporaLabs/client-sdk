@@ -218,6 +218,7 @@ describe('the client-key header line', () => {
 })
 
 describe('llms.txt', () => {
+  it('names no file of this repository', () => expect(generate(SPEC)['llms.txt']!).not.toMatch(/spec\/|openapi\.json|generated from/))
   it('says which call needs the client key, from the document\'s security', () => {
     const llms = generate(SPEC)['llms.txt']!
     expect(llms).toContain('GET /v1/catalog. Needs the client key.')

@@ -427,8 +427,6 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
     '',
     `> The typed client for the Tempora API ${spec.info.version}, over HTTP and MCP. Every call returns a result and never throws; every answer is checked against the API's own schema.`,
     '',
-    'This file is generated from the API document in spec/openapi.json. Do not edit it by hand.',
-    '',
     '```ts',
     "import { createClient } from '@temporalabs/client'",
     "const client = createClient({ baseUrl: 'https://<api origin>', clientKey: process.env.TEMPORALABS_CLIENT_KEY! })",
