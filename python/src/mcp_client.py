@@ -162,7 +162,7 @@ def _headers(
     token = token if token is not None else opts.owner_token
     if owner and token is not None:
         # A token that is not text cannot be a header value: the header check refuses the call.
-        headers["authorization"] = f"{internal.AUTH_SCHEME} {token}" if isinstance(token, str) else "\x00"
+        headers["authorization"] = internal.bearer(token) if isinstance(token, str) else "\x00"
     return headers
 
 

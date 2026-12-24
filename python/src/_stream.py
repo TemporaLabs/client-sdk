@@ -204,7 +204,7 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
             request = opts.http.build_request(
                 op.method,
                 url,
-                headers=headers,
+                headers=internal.header_values(headers),
                 content=text.encode("utf-8"),
                 timeout=httpx.Timeout(opts.timeout_s),
             )
