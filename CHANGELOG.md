@@ -16,7 +16,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 - **A ready-made sign-in check** (both languages): `signInCheck` in TypeScript, `sign_in_check` in Python. Pass it as
   `check` to `signIn`, and it confirms that the challenge is for your site or API host, this owner and the next few
-  minutes before the owner is asked to sign. See [Sign-in](docs/sign-in.md#the-ready-made-check). A later minor release
+  minutes before the owner is asked to sign. In the plain message, the `Client:` line must be one short label of letters,
+  digits and dashes. See [Sign-in](docs/sign-in.md#the-ready-made-check). A later minor release
   will make a check the default.
 
 ### Fixed

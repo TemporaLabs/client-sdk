@@ -31,13 +31,15 @@ _HOST: Final = re.compile(r"[a-z0-9.-]+(?::[1-9][0-9]{0,4})?", re.ASCII)
 # message.
 _DEFAULT_PORT: Final = {"http": "80", "https": "443"}
 _PRINTABLE: Final = re.compile(r"[\x20-\x7e\n]*", re.ASCII)
+# What a `Client:` line may hold: one short label of letters, digits and dashes.
+_LABEL: Final = re.compile(r"[A-Za-z0-9-]{1,64}", re.ASCII)
 _NONCE: Final = re.compile(r"[A-Za-z0-9]{8,}", re.ASCII)
 _TIME: Final = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", re.ASCII)
 _SITE_HEADER: Final = " wants you to sign in with your Ethereum account:"
 _PLAIN_HEADING: Final = "Tempora sign-in"
 # The longest a challenge may last, and the furthest ahead its expiry may be. The API gives five minutes.
 _MAX_LIFETIME_MS: Final = 10 * 60_000
-# The longest line, so that the two lines whose words are not compared cannot fill the wallet's screen.
+# The longest line, so that a line whose words are not compared cannot fill the wallet's screen.
 _MAX_LINE: Final = 200
 _EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
 _SITE_LINES: Final = (
@@ -58,6 +60,7 @@ class _Fields:
     expires: str
     uri: str | None = None
     chain_id: str | None = None
+    client: str | None = None
 
 
 def _lines_of(message: str, prefixes: Sequence[str]) -> list[str] | None:
@@ -94,7 +97,7 @@ def _plain_fields(message: str) -> _Fields | None:
     times = x[5].split("   Expires: ")
     if len(times) != 2:
         return None
-    return _Fields(place=x[1], owner=x[3], nonce=x[4], issued=times[0], expires=times[1])
+    return _Fields(place=x[1], client=x[2], owner=x[3], nonce=x[4], issued=times[0], expires=times[1])
 
 
 def _time_of(v: str) -> int | None:
@@ -138,6 +141,8 @@ class SignInCheck:
             return "the message is not in the form of a sign-in"
         if any(len(line) > _MAX_LINE for line in message.split("\n")):
             return "the message has a line of more than 200 characters"
+        if f.client is not None and not _LABEL.fullmatch(f.client):
+            return "the message's client is not a short label"
         if f.place != self._place or f.uri != self._origin:
             return f"the message is not for {self._origin or self._place}"
         if f.owner != self._owner:
