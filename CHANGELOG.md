@@ -16,7 +16,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 - **A ready-made sign-in check** (both languages): `signInCheck` in TypeScript, `sign_in_check` in Python. Pass it as
   `check` to `signIn`, and it confirms that the challenge is for your site or API host, this owner and the next few
-  minutes before the owner is asked to sign. See [Sign-in](docs/sign-in.md#the-ready-made-check). A later minor release
+  minutes before the owner is asked to sign. In the plain message, the `Client:` line must be one short label of letters,
+  digits and dashes. See [Sign-in](docs/sign-in.md#the-ready-made-check). A later minor release
   will make a check the default.
 
 ### Fixed
@@ -33,6 +34,11 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
     `Object.prototype` or `Array.prototype` therefore has every step refused.
 - **Python's `sign_in` raises a clear `TypeError`** for a client without `sign_in.challenge` or `sign_in.verify`, as
   TypeScript's `signIn` does.
+- **A key or token with a space or tab at its edge is sent without it.** Such a value is often left by a copy or an
+  environment file. In Python it could keep the calls that carry it from being sent, and a write then answered `unknown`,
+  as if it might have gone through. In both languages an owner token with a space or tab at its start was refused as
+  `unauthenticated`. An owner token that is only spaces is now refused when you make the client, as a client key is, and a
+  call given one is not sent.
 - **A long stream no longer adds to your signal** (TypeScript). `agent.interactions.stream` added an `abort` listener to
   the `signal` you pass for every piece of the answer it read, and left them there. It now keeps at most one, and none
   once the stream ends. With a `fetch` of your own that ignores its `signal`, an error answer that stops partway is now

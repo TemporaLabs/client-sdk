@@ -44,7 +44,7 @@ const client = createClient({
 - a `baseUrl` that is not an absolute `https` URL (plain `http` only for this machine: `localhost`, `127.0.0.1` or
   `[::1]`), or one that carries a user name or password;
 - a `timeoutMs` that is not a whole, positive number of milliseconds;
-- a `clientKey` that is empty or only spaces, or an `ownerToken` that is empty;
+- a `clientKey` or an `ownerToken` that is empty or only spaces;
 - a `clientKey` or `ownerToken` with a line break or another control character (a tab is allowed).
 
 A client that was made never throws on a call.

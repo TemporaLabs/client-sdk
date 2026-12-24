@@ -1,7 +1,7 @@
 /** The typed HTTP client for the Tempora API: one method per call, every answer a Result that never throws. */
 import { API_VERSION, CLIENT_KEY_HEADER, OPERATIONS } from './generated/spec.js'
 import { streamCall, type StreamClient, type StreamName } from './stream.js'
-import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, checkOptions, headersSafe, lost, noAnswer, offOrigin, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type InputOf, type Name, type Nest, type Op, type OutputOf, type Result } from './internal.js'
+import { RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, bearer, check, checkOptions, headersSafe, lost, noAnswer, offOrigin, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type InputOf, type Name, type Nest, type Op, type OutputOf, type Result } from './internal.js'
 
 export { API_VERSION, CLIENT_KEY_HEADER }
 export type * from './generated/types.js'
@@ -61,7 +61,7 @@ function call(opts: ClientOptions, name: string, op: Op) {
     const headers: Record<string, string> = { accept: 'application/json' }
     if (opts.clientKey !== undefined) headers[CLIENT_KEY_HEADER] = opts.clientKey
     const token = o.ownerToken ?? opts.ownerToken
-    if (op.auth === 'owner' && token !== undefined) headers.authorization = `${AUTH_SCHEME} ${token}`
+    if (op.auth === 'owner' && token !== undefined) headers.authorization = bearer(token)
     if (input.body !== undefined) headers['content-type'] = 'application/json'
     // A streamed answer is read by the call's stream method; this one reads JSON, so it never asks for a stream.
     if (op.events && typeof input.body === 'object' && input.body !== null && (input.body as { stream?: unknown }).stream === true) {

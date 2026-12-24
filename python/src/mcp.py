@@ -31,8 +31,9 @@ def create_mcp_client(
 ) -> McpClient:
     """A client for the MCP endpoint at `url`, such as https://<mcp origin>/mcp.
 
-    `client_key` is sent on every call when given; `owner_token` on owner tools and on `list_tools`, unless a
-    call passes its own. A bad option raises TypeError or ValueError here; a call never raises.
+    `client_key` is sent on every call when given; `owner_token` on tools that take one and on
+    `list_tools`, unless a call passes its own. A bad option raises TypeError or ValueError here; a call never
+    raises.
     """
     opts = internal.check_options(
         "url", url, client_key=client_key, owner_token=owner_token, timeout_s=timeout_s, http=http

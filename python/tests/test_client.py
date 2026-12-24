@@ -16,7 +16,8 @@ import httpx
 import pytest
 from temporalabs_client import Err, Ok, create_client
 from temporalabs_client import _internal as internal
-from temporalabs_client.generated.spec import OPERATIONS
+from temporalabs_client.generated.spec import CLIENT_KEY_HEADER, OPERATIONS
+from temporalabs_client.mcp import create_mcp_client
 
 from conftest import Seen, answer, transport
 
@@ -394,6 +395,52 @@ class TestRedirects:
             other.close()
 
 
+class TestAKeyOrTokenWithASpaceOrTabAtItsEdge:
+    """httpx refuses to send such a header value. A mock transport takes it, so the connection is real."""
+
+    @pytest.mark.parametrize("given", ["{}\t", "{} ", " {}", "\t{} "])
+    def test_is_sent_without_it_on_every_kind_of_call(self, given: str) -> None:
+        def ok(h: http.server.BaseHTTPRequestHandler) -> None:
+            h.rfile.read(int(h.headers.get("content-length", 0)))
+            h.send_response(200)
+            h.send_header("content-length", "2")
+            h.end_headers()
+            h.wfile.write(b"{}")
+
+        api = _Server(ok)
+        try:
+            url = f"http://127.0.0.1:{api.port}"
+            key, token = given.format("ck"), given.format("ot")
+            mcp = create_mcp_client(f"{url}/mcp", client_key=key, owner_token=token)
+            client = create_client(url, client_key=key, owner_token=token)
+            client.positions.list()
+            client.withdrawals.prepare(body=WITHDRAW_ALL)
+            mcp.positions.list()
+            body = {"parts": [{"kind": "text", "text": "Hi"}], "idempotencyKey": "k"}
+            list(client.agent.interactions.stream(body=body, last_event_id=given.format("7")))
+            sent = [{k.lower(): v for k, v in h.items()} for h in api.reached]
+            assert [h[CLIENT_KEY_HEADER.lower()] for h in sent] == ["ck"] * 4
+            assert [h["authorization"] for h in sent[:3]] == ["Bearer ot"] * 3
+            assert sent[3]["last-event-id"] == "7"
+        finally:
+            api.close()
+
+
+@pytest.mark.parametrize("blank", ["", " ", "\t "])
+def test_a_call_given_a_blank_owner_token_is_not_sent(blank: str) -> None:
+    http, seen = transport(lambda _: answer(200, {}))
+    client = create_client("https://api.example", http=http)
+    mcp = create_mcp_client("https://api.example/mcp", http=http)
+    for r in (
+        client.positions.list(owner_token=blank),
+        mcp.positions.list(owner_token=blank),
+        mcp.list_tools(owner_token=blank),
+    ):
+        assert isinstance(r, Err)
+        assert (r.status, r.error.code, r.error.outcome) == (0, "network_error", "failed")
+    assert seen.requests == []
+
+
 def ok_http() -> httpx.Client:
     return transport(lambda _: answer(200, {}))[0]
 
@@ -610,6 +657,9 @@ class TestInputsThatCannotBeSentAsGiven:
     def test_refuses_an_empty_owner_token_and_a_base_url_carrying_a_user_or_password(self) -> None:
         with pytest.raises(ValueError, match="owner_token"):
             create_client("https://api.example", owner_token="")
+        for blank in (" ", " \t"):
+            with pytest.raises(ValueError, match="owner_token is empty"):
+                create_client("https://api.example", owner_token=blank)
         with pytest.raises(ValueError, match=r"^base_url must not carry"):
             create_client("https://user:pass@api.example")
         with pytest.raises(ValueError, match=r"^base_url must not carry"):

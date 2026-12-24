@@ -154,7 +154,7 @@ def _call(opts: internal.Options, name: str, op: Operation) -> Callable[..., Res
         if op.auth == "owner" and token is not None:
             if not isinstance(token, str):
                 return _err(0, internal.unsent_header(name))
-            headers["authorization"] = f"{internal.AUTH_SCHEME} {token}"
+            headers["authorization"] = internal.bearer(token)
         has_body = body is not internal.NOT_SET and body is not None
         # A streamed answer is read by the call's `_stream` method; this one reads JSON, so it never
         # asks for a stream.
