@@ -16,7 +16,8 @@ import httpx
 import pytest
 from temporalabs_client import Err, Ok, create_client
 from temporalabs_client import _internal as internal
-from temporalabs_client.generated.spec import OPERATIONS
+from temporalabs_client.generated.spec import CLIENT_KEY_HEADER, OPERATIONS
+from temporalabs_client.mcp import create_mcp_client
 
 from conftest import Seen, answer, transport
 
@@ -392,6 +393,37 @@ class TestRedirects:
         finally:
             api.close()
             other.close()
+
+
+class TestAKeyOrTokenWithASpaceOrTabAtItsEdge:
+    """httpx refuses to send such a header value. A mock transport takes it, so this uses a real connection."""
+
+    @pytest.mark.parametrize("given", ["{}\t", "{} ", " {}", "\t{} "])
+    def test_is_sent_without_it_on_every_kind_of_call(self, given: str) -> None:
+        def ok(h: http.server.BaseHTTPRequestHandler) -> None:
+            h.rfile.read(int(h.headers.get("content-length", 0)))
+            h.send_response(200)
+            h.send_header("content-length", "2")
+            h.end_headers()
+            h.wfile.write(b"{}")
+
+        api = _Server(ok)
+        try:
+            url = f"http://127.0.0.1:{api.port}"
+            key, token = given.format("ck"), given.format("ot")
+            mcp = create_mcp_client(f"{url}/mcp", client_key=key, owner_token=token)
+            client = create_client(url, client_key=key, owner_token=token)
+            client.positions.list()
+            client.withdrawals.prepare(body=WITHDRAW_ALL)
+            mcp.positions.list()
+            body = {"parts": [{"kind": "text", "text": "Hi"}], "idempotencyKey": "k"}
+            list(client.agent.interactions.stream(body=body, last_event_id=given.format("7")))
+            sent = [{k.lower(): v for k, v in h.items()} for h in api.reached]
+            assert [h[CLIENT_KEY_HEADER.lower()] for h in sent] == ["ck"] * 4
+            assert [h["authorization"].split() for h in sent[:3]] == [["Bearer", "ot"]] * 3
+            assert sent[3]["last-event-id"] == "7"
+        finally:
+            api.close()
 
 
 def ok_http() -> httpx.Client:

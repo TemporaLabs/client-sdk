@@ -222,6 +222,12 @@ def headers_safe(headers: Mapping[str, str]) -> bool:
     return all(header_safe(v) for v in headers.values())
 
 
+def header_values(headers: Mapping[str, str]) -> dict[str, str]:
+    """The headers as they are sent: a space or tab at a value's edge is not part of it (RFC 9110, 5.5), and
+    httpx refuses to send one that has it. The TypeScript client's `fetch` drops them the same way."""
+    return {k: v.strip(" \t") for k, v in headers.items()}
+
+
 @dataclass(frozen=True)
 class Options:
     """The options both clients share, read once when the client is made: the copy is what was checked and
@@ -394,7 +400,7 @@ def send(opts: Options, url: str, method: str, headers: dict[str, str], body: st
             request = opts.http.build_request(
                 method,
                 url,
-                headers=headers,
+                headers=header_values(headers),
                 content=body.encode("utf-8") if body is not None else None,
                 timeout=httpx.Timeout(opts.timeout_s),
             )
