@@ -33,6 +33,41 @@ type Raw = { event: string; id?: string; data: string }
 
 const failure = (status: number, code: string, message: string, traceId?: string): Failure => ({ ok: false, status, error: { code, message, outcome: 'unknown' }, ...(traceId !== undefined ? { traceId } : {}) })
 
+/** The first of `work` to settle, or a rejection with `stop`'s reason once it is aborted. The listener on `stop` is gone when the wait ends, so a signal that outlives it keeps nothing of it. */
+async function unlessStopped<T>(work: Promise<T>[], stop: AbortSignal | undefined): Promise<T> {
+  let onAbort: (() => void) | undefined
+  const stopped = new Promise<never>((_, reject) => {
+    onAbort = () => reject(stop?.reason)
+    if (stop?.aborted) onAbort()
+    else stop?.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    return await Promise.race([...work, stopped])
+  } finally {
+    if (onAbort) stop?.removeEventListener('abort', onAbort)
+  }
+}
+
+/** The JSON in an error answer's body, or `undefined` when it is not JSON or `stop` ends the wait. The body is let go either way, even when a given fetch ignores the signal. */
+async function errorBodyOf(res: Response, stop: AbortSignal): Promise<unknown> {
+  // A given fetch may answer with no web stream to read, only `json()`.
+  if (typeof res.body?.getReader !== 'function') return unlessStopped([res.json() as Promise<unknown>], stop).catch(() => undefined)
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  try {
+    for (;;) {
+      const chunk = await unlessStopped([reader.read()], stop)
+      if (chunk.done) return JSON.parse(text + decoder.decode()) as unknown
+      text += decoder.decode(chunk.value, { stream: true })
+    }
+  } catch {
+    return undefined
+  } finally {
+    reader.cancel().catch(() => {})
+  }
+}
+
 /**
  * The server-sent events in `body`, one at a time (the WHATWG event-stream format): `data` lines joined by a line break,
  * a comment (a heartbeat) skipped, an event dispatched at a blank line. Each read waits at most `idleMs`: a stream that
@@ -51,13 +86,9 @@ export async function* readEvents(body: ReadableStream<Uint8Array>, idleMs: numb
       const idle = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new DOMException('the stream said nothing in time', 'TimeoutError')), idleMs)
       })
-      const stopped = new Promise<never>((_, reject) => {
-        if (stop?.aborted) reject(stop.reason)
-        stop?.addEventListener('abort', () => reject(stop.reason), { once: true })
-      })
       let chunk: Awaited<ReturnType<typeof reader.read>>
       try {
-        chunk = await Promise.race([reader.read(), idle, stopped])
+        chunk = await unlessStopped([reader.read(), idle], stop)
       } finally {
         clearTimeout(timer)
       }
@@ -118,14 +149,7 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
       try {
         const signal = o.signal ? AbortSignal.any([o.signal, connect.signal]) : connect.signal
         res = await (opts.fetch ?? fetch)(url, { method: op.method, headers, body, redirect: 'error', signal })
-        if (!res.ok) {
-          // Raced against the signal, so the bound holds even for a given fetch that ignores it.
-          const stopped = new Promise<never>((_, reject) => {
-            if (signal.aborted) reject(signal.reason)
-            else signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-          })
-          errorBody = await Promise.race([res.json() as Promise<unknown>, stopped]).catch(() => undefined)
-        }
+        if (!res.ok) errorBody = await errorBodyOf(res, signal)
       } catch (e) {
         // The interaction may have started: the key repeats it, and `lastEventId` resumes it.
         return yield { ok: false, status: 0, error: noAnswer(op.method, name, e, o.signal) }
