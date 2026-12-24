@@ -50,12 +50,14 @@ async function unlessStopped<T>(work: Promise<T>[], stop: AbortSignal | undefine
 
 /** The JSON in an error answer's body, or `undefined` when it is not JSON or `stop` ends the wait. The body is let go either way, even when a given fetch ignores the signal. */
 async function errorBodyOf(res: Response, stop: AbortSignal): Promise<unknown> {
-  // A given fetch may answer with no web stream to read, only `json()`.
-  if (typeof res.body?.getReader !== 'function') return unlessStopped([res.json() as Promise<unknown>], stop).catch(() => undefined)
-  const reader = res.body.getReader()
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   const decoder = new TextDecoder()
   let text = ''
   try {
+    // A given fetch may answer with no web stream to read, only `json()`.
+    if (typeof res.body?.getReader !== 'function') return await unlessStopped([res.json() as Promise<unknown>], stop)
+    // This throws when the given fetch is already reading the body.
+    reader = res.body.getReader()
     for (;;) {
       const chunk = await unlessStopped([reader.read()], stop)
       if (chunk.done) return JSON.parse(text + decoder.decode()) as unknown
@@ -64,7 +66,7 @@ async function errorBodyOf(res: Response, stop: AbortSignal): Promise<unknown> {
   } catch {
     return undefined
   } finally {
-    reader.cancel().catch(() => {})
+    reader?.cancel().catch(() => {})
   }
 }
 
