@@ -412,8 +412,9 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
   const who = { public: 'anyone', owner: 'the owner' } as Record<string, string>
   // The client key is optional on every call: a wallet owner's own application calls without one.
   const auth = { owner: 'an owner token (and the client key, when the client has one)', client: 'the client key when the client has one; an owner\'s own application signs in without one', none: 'no credentials (the client key is still sent, when the client has one)' } as const
-  // A call whose security offers no way without the key needs one.
+  // A call whose security offers no way without the key needs one, and so does every agent call.
   const needsKey = (o: Operation) => {
+    if (o.path.startsWith('/v1/agent/')) return true
     const security = (spec.paths as Record<string, Record<string, { security?: object[] }>>)[o.path]?.[o.method.toLowerCase()]?.security
     return o.auth === 'client' && security !== undefined && !security.some((s) => Object.keys(s).length === 0)
   }
