@@ -115,6 +115,8 @@ type Operation = {
   method: string
   path: string
   auth: 'owner' | 'client' | 'none'
+  /** The call reads an owner token but does not need one: its security offers a way without. */
+  ownerOptional: boolean
   pathParams: Param[]
   queryParams: Param[]
   body: Schema | null
@@ -238,6 +240,7 @@ export function operationsOf(spec: Spec): Operation[] {
         method: method.toUpperCase(),
         path,
         auth: names.has('owner') ? 'owner' : names.has('clientKey') ? 'client' : 'none',
+        ownerOptional: names.has('owner') && security.some((r) => !('owner' in r)),
         pathParams: params.filter((p) => p.in === 'path'),
         // Headers the API reads (such as if-none-match) are not part of a call's input.
         queryParams: params.filter((p) => p.in === 'query'),
@@ -292,19 +295,26 @@ const paramType = (ps: Param[]) =>
   ps.length === 0 ? 'never' : `{ ${ps.map((p) => `${key(p.name)}${p.required ? '' : '?'}: ${tsType(p.schema)}`).join('; ')} }`
 
 /** The API's published MCP tool list (spec/tools.json), copied at a release like the document. */
-export type ToolListFile = { version: string; tools: readonly { name: string; description: string; exposure: string }[] }
+export type ToolListFile = { version: string; tools: readonly { name: string; description: string; exposure: string; ownerToken?: string }[] }
 const EXPOSURES = ['public', 'owner'] as const
 
-/** The tools, checked against the document: each is one of its calls, once, offered to the public or the owner. */
+/**
+ * The tools, checked against the document: each is one of its calls, once, offered to the public or the owner as the
+ * call's security says, and marked `ownerToken: "optional"` exactly when the call reads an owner token but needs none.
+ */
 function toolsOf(spec: Spec, ops: Operation[], doc: ToolListFile | undefined): ToolListFile['tools'] {
   if (!doc) return []
   if (doc.version !== spec.info.version) fail(`the tool list is API ${doc.version}, the document is ${spec.info.version}`)
-  const calls = new Set(ops.map((o) => o.id))
+  const calls = new Map(ops.map((o) => [o.id, o]))
   const seen = new Set<string>()
   for (const t of doc.tools) {
-    if (!calls.has(t.name) || t.name.endsWith('_lookup')) fail(`tool ${t.name} is not a call in the document`)
+    const call = calls.get(t.name)
+    if (!call || t.name.endsWith('_lookup')) return fail(`tool ${t.name} is not a call in the document`)
     if (seen.has(t.name)) fail(`tool ${t.name} is listed twice`)
     if (!(EXPOSURES as readonly string[]).includes(t.exposure)) fail(`tool ${t.name} has exposure ${t.exposure}`)
+    const exposure = call.auth === 'owner' && !call.ownerOptional ? 'owner' : 'public'
+    if (t.exposure !== exposure) fail(`tool ${t.name} has exposure ${t.exposure}, but its call's security says ${exposure}`)
+    if (t.ownerToken !== (call.ownerOptional ? 'optional' : undefined)) fail(`tool ${t.name} has ownerToken ${t.ownerToken}, but its call's security says ${call.ownerOptional ? 'optional' : 'nothing'}`)
     seen.add(t.name)
   }
   return doc.tools
@@ -427,13 +437,13 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
     '```',
     '',
     'The client key is a server-side secret: call the API from a server, never from a browser.',
-    '`createClient` also takes `ownerToken` (sent on owner calls), `timeoutMs` and `fetch`; every call takes an optional second argument, `{ ownerToken?, signal? }`, whose `ownerToken` wins over the client\'s.',
+    '`createClient` also takes `ownerToken` (sent on the calls that read one), `timeoutMs` and `fetch`; every call takes an optional second argument, `{ ownerToken?, signal? }`, whose `ownerToken` wins over the client\'s.',
     'A result is `{ ok: true, status, body, traceId? }` or `{ ok: false, status, error: { code, message, outcome }, traceId?, retryAfter? }`, where `retryAfter` is the seconds the API asks a caller to wait, when it says.',
     "`outcome` is `refused` (nothing happened), `failed` (the call did not do what it asked) or `unknown` (a write may have gone through: check its status before retrying). After `failed`, it is safe to send the same call again later. If the owner's wallet already sent a transaction, report that same one again: do not start a new request.",
     '',
     '## Calls',
     '',
-    ...ops.map((o) => `- \`client.${o.sdk}(${input(o)})\`: ${o.method} ${o.path}. Needs ${needsKey(o) ? 'the client key' : auth[o.auth]}.${o.sdk === 'requests.lookup' ? ' Pass exactly one of the query keys.' : ''}${o.events ? ` Answers whole; to stream, call \`client.${o.streamName}\` with the same input, which yields the events ${Object.keys(o.events).map((n) => `\`${n}\``).join(', ')}.` : ''}`),
+    ...ops.map((o) => `- \`client.${o.sdk}(${input(o)})\`: ${o.method} ${o.path}. ${o.ownerOptional ? 'Takes an owner token but does not need one: sent when the client has one' : `Needs ${needsKey(o) ? 'the client key' : auth[o.auth]}`}.${o.sdk === 'requests.lookup' ? ' Pass exactly one of the query keys.' : ''}${o.events ? ` Answers whole; to stream, call \`client.${o.streamName}\` with the same input, which yields the events ${Object.keys(o.events).map((n) => `\`${n}\``).join(', ')}.` : ''}`),
     '',
     'A `?` marks an optional input.',
     '',
@@ -454,7 +464,7 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
       : [
           "The same calls over the API's MCP endpoint, through `createMcpClient` from `@temporalabs/client/mcp` (same names, same results):",
           '',
-          ...tools.map((t) => `- \`${t.name}\` (${who[t.exposure]}): ${t.description}`),
+          ...tools.map((t) => `- \`${t.name}\` (${who[t.exposure]}${t.ownerToken ? ', with or without an owner token' : ''}): ${t.description}`),
         ]),
     '',
   ].join('\n')
