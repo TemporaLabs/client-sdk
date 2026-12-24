@@ -46,7 +46,7 @@ const deposit = await client.deposits.prepare({
 })
 
 const withdrawal = await client.withdrawals.prepare({
-  body: { product: 'example-product', amount: { kind: 'fraction', value: '0.500000' } },
+  body: { product: 'example-product', amount: { kind: 'all' } },
 })
 
 if (deposit.ok) console.log(deposit.body.requestId, deposit.body.state, deposit.body.steps.length)
@@ -59,10 +59,11 @@ API then refuses the request at the `gas-funds` gate if the wallet's native bala
 it out for a sponsored or smart-account wallet. It changes nothing the wallet signs.
 
 Starting another one from the same application for the same owner, product and action cancels the earlier request if none of
-its steps was submitted, or returns it if one was. For a read-only estimate of a
+its steps was submitted. If one was, the new one is refused at the `stand-aside` gate until the earlier request
+settles: read that request first. A portfolio deposit sent without an `amount` can return the earlier request instead. For a read-only estimate of a
 deposit or withdrawal on a vault, use `quotes.create`. It quotes vaults only, not portfolios.
 
-An amount is one of:
+An amount is one of the kinds below. A product takes only the kinds it lists in `amountForms`, and refuses the others:
 
 | `kind` | Other fields |
 |---|---|
@@ -410,15 +411,16 @@ if (r.ok) console.log(r.body.state)
 A gate is a condition an owner or a request has to meet. Gate ids include `allowlist`, `wallet-check`,
 `minimum`, `product-status`, `token`, `chain`, `enrolled`, `market-hours`, `stand-aside`, `holdings`,
 `sizing`, `vault-live`, `vault-terms`, `allowance`, `rate-limit` and `gas-funds`, and a newer API may add more.
-A `gas-funds` refusal (code `insufficient_gas_funds`) carries `funds`: the chain, the address, the native
-balance and the amount `needed`. They
-appear in three places:
+A request refused at `gas-funds` has `error.code` `gate_failed`. Its entry in `error.gates` has the code
+`insufficient_gas_funds` and carries `funds`: the chain, the address, the native balance and the amount `needed`.
+
+Gates appear in three places:
 
 - `product.gates`: the gate ids that apply to the product.
 - `account.gates`: each gate's `status` for this owner (`pass`, `fail` or `pending`), with an optional
   `code`, `reason` and `satisfy`.
 - `error.gates` on a refusal (for example `gate_failed`): the gates that stopped it, each with an `id`
-  and an optional `reason` and `satisfy`.
+  and an optional `code`, `reason` and `satisfy`.
 
 Three of them, in words: `allowlist` means the owner's wallet must be on the product's list, which is the joining
 condition of an invite-only product; `minimum` means the amount must reach the product's minimum; `vault-terms` means
