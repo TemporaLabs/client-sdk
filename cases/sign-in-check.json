@@ -1176,6 +1176,76 @@
       "admit": true
     },
     {
+      "case": "plain: a client label of letters, digits and dashes",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: My-App-2\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "plain: a client label of 64 characters",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": true
+    },
+    {
+      "case": "plain: a client label of 65 characters",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's client is not a short label"
+    },
+    {
+      "case": "plain: a client label of two words",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: example app\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's client is not a short label"
+    },
+    {
+      "case": "plain: a client label with a space at its end",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: example \nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's client is not a short label"
+    },
+    {
+      "case": "plain: a client label with a dot",
+      "options": {
+        "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "host": "api.example.com"
+      },
+      "nonce": "00112233445566778899aabbccddeeff",
+      "now": 1800000060000,
+      "message": "Tempora sign-in\nHost: api.example.com\nClient: example.app\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
+      "admit": false,
+      "reason": "the message's client is not a short label"
+    },
+    {
       "case": "plain: no client label",
       "options": {
         "owner": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
@@ -1397,7 +1467,8 @@
       "nonce": "00112233445566778899aabbccddeeff",
       "now": 1800000060000,
       "message": "Tempora sign-in\nHost: api.example.com\nClient: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nOwner: 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed\nNonce: 00112233445566778899aabbccddeeff\nIssued: 2027-01-15T08:00:00.000Z   Expires: 2027-01-15T08:05:00.000Z",
-      "admit": true
+      "admit": false,
+      "reason": "the message's client is not a short label"
     },
     {
       "case": "plain: a free line of 201 characters",

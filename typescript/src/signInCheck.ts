@@ -38,17 +38,19 @@ const HOST = /^[a-z0-9.-]+(?::[1-9][0-9]{0,4})?$/
 /** The port each scheme leaves out of an origin: the API writes none, so an origin that names it would match no message. */
 const DEFAULT_PORT: Record<string, string> = { http: '80', https: '443' }
 const PRINTABLE = /^[\x20-\x7e\n]*$/
+/** What a `Client:` line may hold: one short label of letters, digits and dashes. */
+const LABEL = /^[A-Za-z0-9-]{1,64}$/
 const NONCE = /^[A-Za-z0-9]{8,}$/
 const TIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/
 const SITE_HEADER = ' wants you to sign in with your Ethereum account:'
 const PLAIN_HEADING = 'Tempora sign-in'
 /** The longest a challenge may last, and the furthest ahead its expiry may be. The API gives five minutes. */
 const MAX_LIFETIME_MS = 10 * 60_000
-/** The longest line, so that the two lines whose words are not compared cannot fill the wallet's screen. */
+/** The longest line, so that a line whose words are not compared cannot fill the wallet's screen. */
 const MAX_LINE = 200
 
 /** What a message says, read line by line; or null when it is not in the form. */
-type Fields = { place: string; owner: string; uri?: string; chainId?: string; nonce: string; issued: string; expires: string }
+type Fields = { place: string; owner: string; uri?: string; chainId?: string; client?: string; nonce: string; issued: string; expires: string }
 
 /** Each line's text after the prefix its place takes, or null when the lines are not exactly those. */
 function linesOf(message: string, prefixes: readonly string[]): string[] | null {
@@ -67,7 +69,7 @@ function plainFields(message: string): Fields | null {
   const l = linesOf(message, ['', 'Host: ', 'Client: ', 'Owner: ', 'Nonce: ', 'Issued: '])
   const times = l?.[5]!.split('   Expires: ')
   if (!l || l[0] !== PLAIN_HEADING || l[2] === '' || times?.length !== 2) return null
-  return { place: l[1]!, owner: l[3]!, nonce: l[4]!, issued: times[0]!, expires: times[1]! }
+  return { place: l[1]!, client: l[2]!, owner: l[3]!, nonce: l[4]!, issued: times[0]!, expires: times[1]! }
 }
 
 /** A UTC time in the one form the messages carry, in milliseconds, or null; a date that does not exist, or the year 0, is null. */
@@ -103,6 +105,7 @@ export function signInCheck(options: SignInCheckOptions): SignInCheck {
     const f = origin === undefined ? plainFields(message) : siteFields(message)
     if (!f) return 'the message is not in the form of a sign-in'
     if (message.split('\n').some((l) => l.length > MAX_LINE)) return 'the message has a line of more than 200 characters'
+    if (f.client !== undefined && !LABEL.test(f.client)) return "the message's client is not a short label"
     if (f.place !== place || (origin !== undefined && f.uri !== origin)) return `the message is not for ${origin ?? place}`
     if (f.owner !== checksummed) return 'the message is for another owner'
     if (f.chainId !== undefined && !SERVED_CHAINS.includes(f.chainId)) return 'the message names a chain the API does not serve'
