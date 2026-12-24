@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// spec/SOURCE names the API version spec/openapi.json was copied at, the API release tag both copies were taken from,
+// spec/SOURCE names the API version spec/openapi.json was copied at, the API release tag both copies match,
 // and each file's sha256. Fails when a copy no longer matches, so an edited or half-updated copy cannot pass for the
 // API's own.
 import { createHash } from 'node:crypto'

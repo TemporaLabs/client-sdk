@@ -19,8 +19,9 @@ const toZod = (schema: unknown) => z.fromJSONSchema({ ...(schema as object), $de
 describe('the API document in spec/', () => {
   it('has the 23 calls, each with its auth', () => {
     const ops = Object.fromEntries(operationsOf(SPEC).map((o) => [o.id, o.auth]))
+    expect(operationsOf(SPEC).filter((o) => o.ownerOptional).map((o) => o.id).sort()).toEqual(['products_figures_get', 'products_get', 'products_list'])
     expect(Object.keys(ops)).toHaveLength(23)
-    expect(ops).toMatchObject({ products_list: 'none', sign_in_challenge: 'client', catalog_get: 'client', accounts_get: 'owner', withdrawals_prepare: 'owner', requests_steps_submit: 'owner', agent_interactions_create: 'client', agent_interactions_cancel: 'client', agent_interactions_get: 'client', agent_skills_list: 'client' })
+    expect(ops).toMatchObject({ products_list: 'owner', products_get: 'owner', products_figures_get: 'owner', products_route: 'none', chains_list: 'none', sign_in_challenge: 'client', catalog_get: 'client', accounts_get: 'owner', withdrawals_prepare: 'owner', requests_steps_submit: 'owner', agent_interactions_create: 'client', agent_interactions_cancel: 'client', agent_interactions_get: 'client', agent_skills_list: 'client' })
   })
 
   it('every named shape, every answer and the error body become validators', () => {
@@ -366,34 +367,32 @@ describe('the MCP tool list', () => {
   })
 
   it('carries the published tools, and llms.txt names each', () => {
-    const out = generate(SPEC, doc([tool('products_list'), tool('positions_list', 'owner')]))
-    expect(out['src/generated/tools.ts']).toContain('"name":"products_list"')
-    expect(out['llms.txt']).toContain('- `products_list` (anyone): Read products_list.')
+    const out = generate(SPEC, doc([tool('chains_list'), tool('positions_list', 'owner')]))
+    expect(out['src/generated/tools.ts']).toContain('"name":"chains_list"')
+    expect(out['llms.txt']).toContain('- `chains_list` (anyone): Read chains_list.')
     expect(out['llms.txt']).toContain('- `positions_list` (the owner): Read positions_list.')
   })
 
   it('fails closed on a tool that is no call in the document, a repeated name, an unknown exposure, or another version', () => {
     expect(() => generate(SPEC, doc([tool('nope')]))).toThrow(/tool nope is not a call/)
-    expect(() => generate(SPEC, doc([tool('products_list'), tool('products_list')]))).toThrow(/tool products_list is listed twice/)
-    expect(() => generate(SPEC, doc([tool('products_list', 'everyone')]))).toThrow(/tool products_list has exposure everyone/)
-    expect(() => generate(SPEC, doc([tool('products_list')], '9.9.9'))).toThrow(/the tool list is API 9.9.9/)
+    expect(() => generate(SPEC, doc([tool('chains_list'), tool('chains_list')]))).toThrow(/tool chains_list is listed twice/)
+    expect(() => generate(SPEC, doc([tool('chains_list', 'everyone')]))).toThrow(/tool chains_list has exposure everyone/)
+    expect(() => generate(SPEC, doc([tool('chains_list')], '9.9.9'))).toThrow(/the tool list is API 9.9.9/)
   })
 
   it('fails closed on a tool whose exposure is not what its call\'s security says', () => {
-    expect(() => generate(SPEC, doc([tool('products_list', 'owner')]))).toThrow(/tool products_list has exposure owner, but its call's security says public/)
+    expect(() => generate(SPEC, doc([tool('chains_list', 'owner')]))).toThrow(/tool chains_list has exposure owner, but its call's security says public/)
     expect(() => generate(SPEC, doc([tool('positions_list')]))).toThrow(/tool positions_list has exposure public, but its call's security says owner/)
   })
 
   it('a call that reads an owner token but needs none sends it, and its tool says the token is optional', () => {
-    const spec = structuredClone(SPEC)
-    spec.paths['/v1/products']!.get!.security = [{}, { clientKey: [] }, { owner: [] }, { clientKey: [], owner: [] }]
     const optional = { ...tool('products_list'), ownerToken: 'optional' }
-    const out = generate(spec, doc([optional]))
-    expect(operationsOf(spec).find((o) => o.id === 'products_list')).toMatchObject({ auth: 'owner', ownerOptional: true })
+    const out = generate(SPEC, doc([optional]))
+    expect(operationsOf(SPEC).find((o) => o.id === 'products_list')).toMatchObject({ auth: 'owner', ownerOptional: true })
     expect(out['llms.txt']).toContain('GET /v1/products. Takes an owner token but does not need one: sent when the client has one.')
     expect(out['llms.txt']).toContain('- `products_list` (anyone, with or without an owner token): Read products_list.')
-    expect(() => generate(spec, doc([tool('products_list')]))).toThrow(/tool products_list has ownerToken undefined, but its call's security says optional/)
-    expect(() => generate(SPEC, doc([optional]))).toThrow(/tool products_list has ownerToken optional, but its call's security says nothing/)
+    expect(() => generate(SPEC, doc([tool('products_list')]))).toThrow(/tool products_list has ownerToken undefined, but its call's security says optional/)
+    expect(() => generate(SPEC, doc([{ ...optional, name: 'chains_list' }]))).toThrow(/tool chains_list has ownerToken optional, but its call's security says nothing/)
   })
 })
 

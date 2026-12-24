@@ -115,7 +115,7 @@ if (signedIn.ok) {
 
 - **Credentials stay on your origin.** The client key and the owner token go only to the origin of `baseUrl`.
   Redirects are refused. A call whose URL would leave that origin sends nothing and answers `wrong_origin`.
-- **The owner token** is sent only on owner calls, and over MCP on the tool list too. Over MCP it travels in a header, never in a tool's arguments.
+- **The owner token** is sent only on calls that take one, and over MCP on the tool list too. Over MCP it travels in a header, never in a tool's arguments.
 - **Every answer is checked** against the API's schema. An answer that does not match is the error
   `unreadable_answer`, never a throw.
 - **A small supply chain:** one runtime dependency and no install scripts.
@@ -139,7 +139,7 @@ Three consistency checks the API makes on its own answers are not repeated here:
 
 ## Compatibility
 
-`API_VERSION` names the Tempora API version the client was generated from; this release speaks API `0.2.6`.
+`API_VERSION` names the Tempora API version the client was generated from; this release speaks API `0.2.7`.
 Within an API version the API only adds: new optional inputs, new answer fields, new calls. The client keeps
 answer fields it does not know yet. See [versioning](https://github.com/TemporaLabs/client-sdk/blob/main/docs/versioning.md).
 

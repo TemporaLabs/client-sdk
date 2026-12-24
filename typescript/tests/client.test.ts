@@ -1,5 +1,5 @@
 import { OPERATIONS } from '../src/generated/spec'
-import { createClient } from '../src/index'
+import { createClient, type Client } from '../src/index'
 import { createMcpClient } from '../src/mcp'
 import { lost } from '../src/internal'
 
@@ -66,12 +66,26 @@ describe('the client', () => {
     expect(header(seen[0]!, 'authorization')).toBe('Bearer owner-1')
   })
 
-  it('sends the owner token on owner calls only, a call\'s own token first', async () => {
+  it('sends the owner token on calls that take one and no other, a call\'s own token first', async () => {
     const { client, seen } = make(() => answer(200, REQUEST), 'owner-1')
     await client.requests.get({ path: { requestId: 'req_0123456789' } }, { ownerToken: 'owner-2' })
-    await client.products.list({})
-    expect(header(seen[0]!, 'authorization')).toBe('Bearer owner-2')
-    expect(header(seen[1]!, 'authorization')).toBeUndefined()
+    await client.chains.list({})
+    await client.products.route({ query: { amount: '100', chain: 'eip155:56' } })
+    expect(seen.map((s) => header(s, 'authorization'))).toEqual(['Bearer owner-2', undefined, undefined])
+  })
+
+  it.each([
+    ['products.list', (c: Client, o?: { ownerToken: string }) => c.products.list({}, o)],
+    ['products.get', (c: Client, o?: { ownerToken: string }) => c.products.get({ path: { id: 'example-product' } }, o)],
+    ['products.figures.get', (c: Client, o?: { ownerToken: string }) => c.products.figures.get({ path: { id: 'example-product', read: 'tvl' } }, o)],
+  ])('%s sends the owner token when there is one, and is sent without one', async (_, call) => {
+    const signedIn = make(() => answer(200, {}), 'owner-1')
+    await call(signedIn.client)
+    await call(signedIn.client, { ownerToken: 'owner-2' })
+    expect(signedIn.seen.map((s) => header(s, 'authorization'))).toEqual(['Bearer owner-1', 'Bearer owner-2'])
+    const signedOut = make(() => answer(200, {}))
+    await call(signedOut.client)
+    expect(signedOut.seen.map((s) => header(s, 'authorization'))).toEqual([undefined])
   })
 
   it('decodes a success through the output schema, and product_read through its read', async () => {

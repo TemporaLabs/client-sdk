@@ -22,6 +22,9 @@ or send each step, then hands the result back with `requests.steps.submit`. Ever
 `state` and the step states are open lists: a newer API may send a value not listed here, and the client
 passes it through as a string. Handle values you do not know.
 
+**Always show `warning` to the owner before they sign**, whole and as it came: it may hold more than one sentence. On a
+withdrawal it can say that something may stay in the account.
+
 The API document lists these states but does not define each one.
 
 ## Start a request
@@ -421,6 +424,10 @@ Gates appear in three places:
   `code`, `reason` and `satisfy`.
 - `error.gates` on a refusal (for example `gate_failed`): the gates that stopped it, each with an `id`
   and an optional `code`, `reason` and `satisfy`.
+
+Some names are changing in a later version. A gate whose name is changing carries `newId` beside its `id`, and `newCode`
+beside its `code`: read `newId ?? id` and `newCode ?? code`. A failed interaction can carry `newReason` beside its
+`reason` in the same way.
 
 Three of them, in words: `allowlist` means the owner's wallet must be on the product's list, which is the joining
 condition of an invite-only product; `minimum` means the amount must reach the product's minimum; `vault-terms` means

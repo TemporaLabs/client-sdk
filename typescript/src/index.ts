@@ -26,7 +26,7 @@ export type ClientOptions = {
   baseUrl: string
   /** A business's client key, sent on every call. Left out, the caller is a wallet owner signing in on their own. */
   clientKey?: string
-  /** Sent on owner calls unless a call passes its own. */
+  /** Sent on calls that take one, unless a call passes its own. */
   ownerToken?: string
   timeoutMs?: number
   fetch?: typeof fetch

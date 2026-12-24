@@ -50,9 +50,10 @@ Each of these fails a check or breaks a caller when ignored.
 1. **Generated, never hand-edited.** `typescript/src/generated/` and `typescript/llms.txt` come from `npm run generate`,
    and `python/src/generated/` from `python scripts/generate.py`. `npm run check:generated` and
    `python scripts/generate.py --check` fail on any difference. See [the pipeline](docs/how-it-is-made.md).
-2. **The API document is a copy, refreshed only at an API release**, taken from that release's tag alone (`api-tag`
-   in `spec/SOURCE`, with the tag and both hashes in the pull request), with `spec/SOURCE` updated in the
-   same change (`npm run check:source`), and both packages regenerated from it. A new client version also adds its row
+2. **The API document is a copy, refreshed only at an API release**, byte for byte the files at that release's tag
+   (`api-tag` in `spec/SOURCE`, with the tag and both hashes in the pull request). When the client is released just before
+   the API, the copy is taken from the API's final version and compared with the tag once it exists. A refresh updates
+   `spec/SOURCE` in the same change (`npm run check:source`) and regenerates both packages from it. A new client version also adds its row
    to the compatibility table in [Versioning](docs/versioning.md#version-numbers). A wrong or missing shape is fixed
    in the API, never here.
 3. **The generator fails closed.** A document it does not understand is an error, never a partial client.
@@ -65,7 +66,7 @@ Each of these fails a check or breaks a caller when ignored.
 6. **Credentials stay on the configured origin.** The off-origin check and the dot-segment refusal in
    `typescript/src/index.ts` and `python/src/client.py`, and the refused redirects in `send` in
    `typescript/src/internal.ts` and `python/src/_internal.py`, are security boundaries, and the owner token is sent only
-   on owner calls (and, over MCP, on the tool list). See [one call traced](docs/one-call-traced.md).
+   on calls whose security names it (and, over MCP, on the tool list). See [one call traced](docs/one-call-traced.md).
 7. **A lost or unreadable answer to a POST is `unknown`, never `failed`.** Every write is a POST, and the
    generator refuses any other write method so that this rule stays true. See [Errors](docs/errors.md).
 8. **Never throw or raise for an API or network problem.** Every call resolves to a `Result`. A bad option fails

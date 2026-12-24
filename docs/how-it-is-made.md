@@ -28,7 +28,7 @@ spec/tools.json ───┘                     ├▶ src/generated/spec.ts   
 path, method, parameter and answer, with the answer shapes written as JSON Schema. This file is a copy of
 the Tempora API's own document, taken at an API release; `spec/tools.json` is a copy of the MCP tool list
 the same release publishes. The API owns its content; this repository owns
-only the copy. `spec/SOURCE` records the API version, the API release tag both copies were taken from, and each
+only the copy. `spec/SOURCE` records the API version, the API release tag that both copies match, and each
 copy's sha256, and `scripts/check-source.mjs` fails when any of them no longer matches, so an edited or half-updated
 copy cannot pass for the API's.
 
@@ -170,7 +170,7 @@ named shape, call or read the file does not cover, so a new shape in the documen
 
 | You want to | Change | Then |
 |---|---|---|
-| take a newer API | `spec/openapi.json`, `spec/tools.json` and `spec/SOURCE` (its `api-tag` the release tag), with both copies taken from that tag alone; the pull request states the tag and both hashes | `npm run generate` and `python scripts/generate.py`, commit the generated files with them, and cover any new shape in `cases/answers.json` |
+| take a newer API | `spec/openapi.json`, `spec/tools.json` and `spec/SOURCE` (its `api-tag` the release tag), with both copies byte for byte the files at that tag; the pull request states the tag and both hashes | `npm run generate` and `python scripts/generate.py`, commit the generated files with them, and cover any new shape in `cases/answers.json` |
 | support a schema keyword the generators reject | `typescript/scripts/generate.ts` and `python/scripts/generate.py` (with `python/src/_schema.py`), with a test in each | regenerate both, and add cases to `cases/answers.json` |
 | change what a call does on the wire | `typescript/src/index.ts` or `typescript/src/internal.ts` (and `typescript/src/mcpClient.ts` for the MCP endpoint), with a test in `typescript/tests/client.test.ts` or `typescript/tests/mcp.test.ts`; the same in `python/src/client.py`, `python/src/_internal.py` or `python/src/mcp_client.py`, with a test in `python/tests/` | update the usage doc the change makes wrong |
 | fix a wrong answer shape | nothing here: it is fixed in the API, then taken as a newer copy | |

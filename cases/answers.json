@@ -5,6 +5,7 @@
    "accept": [
      {"code":"invalid_input","message":"x","outcome":"refused","traceId":"x","gates":[{"id":"allowlist","code":"x","reason":"x","satisfy":{"kind":"handoff","url":"https://example.com/x"}}],"submissionId":"x","requestId":"x"},
      {"code":"invalid_input","message":"x","outcome":"refused"},
+     {"code":"invalid_input","newCode":"a-later-name","message":"x","outcome":"refused"},
      {"code":"invalid_input","message":"x","outcome":"refused","addedLater":{"any":"value"}},
      {"code":"agent_interaction_in_progress","message":"x","outcome":"unknown","interactionId":"i-1"}
    ],
@@ -79,6 +80,26 @@
      "maybe",
      null,
      0
+   ]
+  },
+  "NewCode": {
+   "accept": [
+     "a-later-name"
+   ],
+   "reject": [
+     "",
+     7,
+     null
+   ]
+  },
+  "NewId": {
+   "accept": [
+     "a-later-name"
+   ],
+   "reject": [
+     "",
+     7,
+     null
    ]
   },
   "GateId": {
@@ -239,6 +260,7 @@
    "accept": [
      {"id":"allowlist","status":"pass","code":"x","reason":"x","satisfy":{"kind":"handoff","url":"https://example.com/x"}},
      {"id":"allowlist","status":"pass"},
+     {"id":"allowlist","newId":"a-later-name","status":"fail","code":"x","newCode":"a-later-code"},
      {"id":"allowlist","status":"pass","addedLater":{"any":"value"}}
    ],
    "reject": [
