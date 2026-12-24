@@ -603,6 +603,37 @@ class TestTheMcpToolList:
         with pytest.raises(gen.GenerateError, match=r"the tool list is API 9\.9\.9"):
             gen.generate(SPEC, tool_doc([tool("products_list")], "9.9.9"))
 
+    def test_fails_closed_on_an_exposure_that_is_not_what_the_calls_security_says(self) -> None:
+        with pytest.raises(
+            gen.GenerateError, match="has exposure owner, but its call's security says public"
+        ):
+            gen.generate(SPEC, tool_doc([tool("products_list", "owner")]))
+        with pytest.raises(
+            gen.GenerateError, match="has exposure public, but its call's security says owner"
+        ):
+            gen.generate(SPEC, tool_doc([tool("positions_list")]))
+
+    def test_a_call_that_reads_an_owner_token_but_needs_none_sends_it(self) -> None:
+        spec = copy.deepcopy(SPEC)
+        spec["paths"]["/v1/products"]["get"]["security"] = [
+            {},
+            {"clientKey": []},
+            {"owner": []},
+            {"clientKey": [], "owner": []},
+        ]
+        optional = {**tool("products_list"), "ownerToken": "optional"}
+        op = next(o for o in gen.operations_of(spec) if o.id == "products_list")
+        assert (op.auth, op.owner_optional) == ("owner", True)
+        gen.generate(spec, tool_doc([optional]))
+        with pytest.raises(
+            gen.GenerateError, match="has ownerToken None, but its call's security says optional"
+        ):
+            gen.generate(spec, tool_doc([tool("products_list")]))
+        with pytest.raises(
+            gen.GenerateError, match="ownerToken optional, but its call's security says nothing"
+        ):
+            gen.generate(SPEC, tool_doc([optional]))
+
 
 def ok_content(
     s: dict[str, Any], path: str = "/v1/agent/interactions", method: str = "post"

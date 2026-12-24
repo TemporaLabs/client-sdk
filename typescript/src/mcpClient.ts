@@ -14,7 +14,7 @@ export const isTool = (t: unknown): t is Tool => {
 }
 
 /** One tool of the API's published list (copied here as spec/tools.json). */
-export type Tool = { name: string; description: string; exposure: string; inputSchema: Record<string, unknown>; outputSchema?: Record<string, unknown>; annotations?: Record<string, unknown> }
+export type Tool = { name: string; description: string; exposure: string; ownerToken?: string; inputSchema: Record<string, unknown>; outputSchema?: Record<string, unknown>; annotations?: Record<string, unknown> }
 
 export type McpClientOptions = {
   /** The MCP endpoint's address, such as https://<mcp origin>/mcp. */
@@ -100,7 +100,7 @@ function callTool(opts: McpClientOptions, tool: Tool, name: string, op: Op) {
     // Only plain objects are read: a call never throws, and a string is never spread into its characters.
     const input: Input = plain(given) ? given : {}
     const args = { ...(plain(input.path) ? input.path : {}), ...(plain(input.query) ? input.query : {}), ...(input.body !== undefined ? { body: input.body } : {}) }
-    const headers = headersFor(opts, 'tools/call', tool.name, tool.exposure === 'owner', o)
+    const headers = headersFor(opts, 'tools/call', tool.name, op.auth === 'owner', o)
     if (!headersSafe(headers)) return { ok: false, status: 0, error: unsentHeader(name) }
     let rpcBody: string
     try {

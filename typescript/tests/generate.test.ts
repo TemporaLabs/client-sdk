@@ -378,6 +378,23 @@ describe('the MCP tool list', () => {
     expect(() => generate(SPEC, doc([tool('products_list', 'everyone')]))).toThrow(/tool products_list has exposure everyone/)
     expect(() => generate(SPEC, doc([tool('products_list')], '9.9.9'))).toThrow(/the tool list is API 9.9.9/)
   })
+
+  it('fails closed on a tool whose exposure is not what its call\'s security says', () => {
+    expect(() => generate(SPEC, doc([tool('products_list', 'owner')]))).toThrow(/tool products_list has exposure owner, but its call's security says public/)
+    expect(() => generate(SPEC, doc([tool('positions_list')]))).toThrow(/tool positions_list has exposure public, but its call's security says owner/)
+  })
+
+  it('a call that reads an owner token but needs none sends it, and its tool says the token is optional', () => {
+    const spec = structuredClone(SPEC)
+    spec.paths['/v1/products']!.get!.security = [{}, { clientKey: [] }, { owner: [] }, { clientKey: [], owner: [] }]
+    const optional = { ...tool('products_list'), ownerToken: 'optional' }
+    const out = generate(spec, doc([optional]))
+    expect(operationsOf(spec).find((o) => o.id === 'products_list')).toMatchObject({ auth: 'owner', ownerOptional: true })
+    expect(out['llms.txt']).toContain('GET /v1/products. Takes an owner token but does not need one: sent when the client has one.')
+    expect(out['llms.txt']).toContain('- `products_list` (anyone, with or without an owner token): Read products_list.')
+    expect(() => generate(spec, doc([tool('products_list')]))).toThrow(/tool products_list has ownerToken undefined, but its call's security says optional/)
+    expect(() => generate(SPEC, doc([optional]))).toThrow(/tool products_list has ownerToken optional, but its call's security says nothing/)
+  })
 })
 
 describe('check-source and the tool list', () => {

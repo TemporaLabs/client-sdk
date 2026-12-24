@@ -135,6 +135,16 @@ class TestCreateMcpClient:
         for s in seen.requests:
             assert b"tok_secret" not in s.content and b"tck_x" not in s.content
 
+    def test_sends_the_owner_token_on_a_tool_anyone_may_call_when_its_call_reads_one(self) -> None:
+        optional = {**tool("positions_list", "public"), "ownerToken": "optional"}
+        for token, sent in (("tok_secret", "Bearer tok_secret"), (None, None)):
+            http, seen = transport(lambda _: tool_text({}))
+            opts = internal.check_options(
+                URL, URL, client_key=None, owner_token=token, timeout_s=30.0, http=http
+            )
+            mcp_client_for(opts, [optional]).positions.list()
+            assert seen[0].headers.get("authorization") == sent
+
     def test_a_success_is_the_body_checked_against_the_calls_own_schema(self) -> None:
         client, _ = make(lambda _: tool_text(PRODUCTS))
         r = client.products.list()

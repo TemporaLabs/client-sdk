@@ -76,6 +76,17 @@ describe('createMcpClient', () => {
     for (const s of seen) expect(JSON.stringify(s.body)).not.toMatch(/tok_secret|tck_x/)
   })
 
+  it('sends the owner token on a tool anyone may call when its call reads one', async () => {
+    const seen: string[] = []
+    const fetch = (async (_: string | URL, init: RequestInit) => {
+      seen.push(new Headers(init.headers).get('authorization') ?? 'none')
+      return toolText({})
+    }) as unknown as typeof globalThis.fetch
+    const optional: Tool = { ...tool('positions_list', 'public'), ownerToken: 'optional' }
+    for (const ownerToken of ['tok_secret', undefined]) await (mcpClientFor({ url: URL_, ownerToken, fetch }, [optional]) as unknown as McpTestClient).positions.list({})
+    expect(seen).toEqual(['Bearer tok_secret', 'none'])
+  })
+
   it('a success is the body, checked against the call\'s own schema', async () => {
     const { client } = make(() => toolText(PRODUCTS))
     expect(await client.products.list({})).toEqual({ ok: true, status: 200, body: PRODUCTS })
