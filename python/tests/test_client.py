@@ -396,7 +396,7 @@ class TestRedirects:
 
 
 class TestAKeyOrTokenWithASpaceOrTabAtItsEdge:
-    """httpx refuses to send such a header value. A mock transport takes it, so this uses a real connection."""
+    """httpx refuses to send such a header value. A mock transport takes it, so the connection is real."""
 
     @pytest.mark.parametrize("given", ["{}\t", "{} ", " {}", "\t{} "])
     def test_is_sent_without_it_on_every_kind_of_call(self, given: str) -> None:
