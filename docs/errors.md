@@ -18,7 +18,7 @@ redirect.
 | `outcome` | What happened | What to do |
 |---|---|---|
 | `refused` | Nothing happened. The API said no to this call as it was. | Do not send it again unchanged. Read `code`, `message` and any `gates`, and change the input or meet the gate first. The exception is `rate_limited` (below): the same call may succeed after the wait. |
-| `failed` | The call did not do what it asked. A transaction the owner's wallet already sent still stands. | It is safe to send the same call again later. If the owner's wallet already sent a transaction, report that same one again: do not start a new request. |
+| `failed` | The call did not do what it asked. A transaction the owner's wallet already sent still stands. | It is safe to send the same call again later. If the owner's wallet already sent a transaction, report that same one again: do not start a new request. For an agent interaction, follow the `message`: some failures need a new interaction, with a new idempotency key. |
 | `unknown` | It may have happened: a write may have gone through. | **Do not send the write again**, except `agent.interactions.create`, which is safe to repeat with the same `idempotencyKey` and the same body. For a request's write, read its state with `requests.get` or `requests.lookup` and continue from there. If it does not show a transaction the owner's wallet already sent, report that same one again: do not start a new request. If there is no request to read (a sign-in call, or a `deposits.prepare` that returned no `requestId`), see below. |
 
 Branch on `outcome` first, and on `code` for detail. A code you do not know still comes with an outcome

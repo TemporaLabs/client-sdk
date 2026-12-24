@@ -11,6 +11,9 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   nothing happened. That is about the call, not about a transaction the owner's wallet already sent. Report that same
   transaction again, and do not start a new request. The example that submits a request's steps now stops at the first
   error and keeps the transaction's hash. See [Errors](docs/errors.md#what-is-safe-to-try-again).
+- **The docs on requests are corrected.** The withdrawal example uses the kind `all`; read a product's `amountForms` for
+  the kinds it takes. A new request is refused, not answered with the earlier one, while a submitted one is unsettled.
+  `insufficient_gas_funds` is the code of the gate in `error.gates`; `error.code` is `gate_failed`.
 
 ### Added
 
