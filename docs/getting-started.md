@@ -218,9 +218,8 @@ else if (data?.spendRoomAbsentReason) console.log('no figures:', data.spendRoomA
 | `asked`, `fits`, `over_by` | Only when the question named an amount: that amount, whether it is within `most`, and by how much it is over |
 | `days` | Every check day, with `on`, `reachable`, `paid_by_then`, `reserve` and `room`, where `room` is `reachable - paid_by_then - reserve` |
 
-- **Expect neither field today.** Only the API can send an interaction with an account, and it does not yet do so for any
-  caller: there is no input for one, and a part of your own cannot stand in for it. The fields are in the types so that
-  code written now keeps working when they arrive. Write yours so that it works without them.
+- **An interaction you send with this client carries neither field.** It has no input for an account, and a part of your
+  own cannot stand in for one. Both fields are optional in the types: write your code so that it works without them.
 - **The field names are the API's own**, the same in both languages: `spendRoom` in camelCase, the fields inside it in
   snake_case.
 - **`result.data.absentReason` is about something else:** why there is no target allocation. It says nothing about these
