@@ -264,7 +264,8 @@ for await (const item of client.agent.interactions.stream({ body: { agent: 'dr-h
 - **A dropped stream is resumed once**, with the id of the last event it carried (the `Last-Event-ID` header). The
   interaction goes on when a stream drops, and a resumed stream does not repeat `accepted`. If it cannot be resumed,
   the last item is `network_error`, outcome `unknown`: read the interaction by id, or call again with the same key and
-  `{ lastEventId }` set to the last `id` you saw.
+  `{ lastEventId }` set to the last `id` you saw. If the resumed stream names another interaction, it
+  stops there and the last item is `unreadable_answer`, outcome `unknown`.
 - **Stopping the stream** with your `signal` stops reading, not the interaction: cancel it with
   `agent.interactions.cancel`.
 - `timeoutMs` bounds each wait: for the answer to start, and then between events. The API sends a heartbeat between

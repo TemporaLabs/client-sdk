@@ -39,6 +39,9 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   as if it might have gone through. In both languages an owner token with a space or tab at its start was refused as
   `unauthenticated`. An owner token that is only spaces is now refused when you make the client, as a client key is, and a
   call given one is not sent.
+- **A resumed stream has to be of the interaction you started** (both languages). When `agent.interactions.stream` resumes
+  a dropped stream, it now checks that the answer names the same interaction. If an event names another, the
+  stream stops there: the last item is `unreadable_answer`, outcome `unknown`, and you read your interaction by its id.
 - **A long stream no longer adds to your signal** (TypeScript). `agent.interactions.stream` added an `abort` listener to
   the `signal` you pass for every piece of the answer it read, and left them there. It now keeps at most one, and none
   once the stream ends. With a `fetch` of your own that ignores its `signal`, an error answer that stops partway is now

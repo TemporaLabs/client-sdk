@@ -124,6 +124,12 @@ export async function* readEvents(body: ReadableStream<Uint8Array>, idleMs: numb
   }
 }
 
+/** The interaction an event names: `accepted` and `done` do, the others do not. */
+function interactionOf(event: string, data: unknown): string | undefined {
+  const d = data as { interactionId?: string; interaction?: { interactionId?: string } }
+  return event === FIRST_EVENT ? d.interactionId : event === 'done' ? d.interaction?.interactionId : undefined
+}
+
 /** The streaming method for one call. It never throws: a failure is its last item. */
 export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl: string }, name: N, op: StreamOp) {
   return async function* (input: InputOf<N>, o: StreamOptions = {}): AsyncGenerator<StreamItem<N>> {
@@ -136,7 +142,8 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
       return yield { ok: false, status: 0, error: unwritableBody(name) }
     }
     let lastId = o.lastEventId
-    let opened = false
+    // The interaction the first `accepted` named: a resumed stream has to be of the same one.
+    let interactionId: string | undefined
     for (let attempt = 0; ; attempt++) {
       const headers: Record<string, string> = { accept: STREAM_MEDIA, 'content-type': 'application/json' }
       if (opts.clientKey !== undefined) headers[CLIENT_KEY_HEADER] = opts.clientKey
@@ -173,8 +180,6 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
           // An event this client does not know is a later API's: skipped, as an answer's unknown field is kept.
           if (!Object.hasOwn(op.events, raw.event)) continue
           if (raw.id !== undefined) lastId = raw.id
-          // A resumed stream opens with `accepted` again; the caller has it already.
-          if (raw.event === FIRST_EVENT && opened) continue
           let json: unknown
           try {
             json = JSON.parse(raw.data)
@@ -183,7 +188,15 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
           }
           const parsed = check(op.events[raw.event], json)
           if (!parsed.success) return yield failure(res.status, 'unreadable_answer', `A ${name} ${raw.event} event did not match its schema.${MAY_HAVE_GONE_THROUGH}`, traceId)
-          if (raw.event === FIRST_EVENT) opened = true
+          const named = interactionOf(raw.event, parsed.data)
+          if (named !== undefined && interactionId !== undefined && named !== interactionId) {
+            return yield failure(res.status, 'unreadable_answer', `The ${name} stream went on with another interaction, so it was stopped there. Read the interaction you started by its id.`, traceId)
+          }
+          if (raw.event === FIRST_EVENT) {
+            // A resumed stream opens with `accepted` again; the caller has it already.
+            if (interactionId !== undefined) continue
+            interactionId = named
+          }
           yield { ok: true, event: raw.event, ...(raw.id !== undefined ? { id: raw.id } : {}), data: parsed.data } as StreamItem<N>
           if (LAST_EVENTS.includes(raw.event)) return
         }

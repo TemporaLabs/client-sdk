@@ -169,6 +169,13 @@ def _chunks(
     return response, body()
 
 
+def _interaction_of(event: str, data: Any) -> str | None:
+    """The interaction an event names: `accepted` and `done` do, the others do not."""
+    if event == _FIRST_EVENT:
+        return str(data.interactionId)
+    return str(data.interaction.interactionId) if event == "done" else None
+
+
 def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
     """The streaming method for one call. It never raises: a failure is its last item."""
     events: Mapping[str, Any] = op.events or {}
@@ -190,7 +197,8 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
             yield Err(status=0, error=internal.unwritable_body(name))
             return
         last = last_event_id
-        opened = False
+        # The interaction the first `accepted` named: a resumed stream has to be of the same one.
+        interaction_id: str | None = None
         attempt = 0
         while True:
             headers = {"accept": _STREAM_MEDIA, "content-type": "application/json"}
@@ -251,9 +259,6 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                         continue
                     if raw.id is not None:
                         last = raw.id
-                    # A resumed stream opens with `accepted` again; the caller has it already.
-                    if raw.event == _FIRST_EVENT and opened:
-                        continue
                     ok, data = internal.check(events[raw.event], internal.parse_json_text(raw.data))
                     if not ok:
                         yield _unknown(
@@ -264,8 +269,21 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                             trace_id,
                         )
                         return
+                    named = _interaction_of(raw.event, data)
+                    if named is not None and interaction_id is not None and named != interaction_id:
+                        yield _unknown(
+                            response.status_code,
+                            "unreadable_answer",
+                            f"The {name} stream went on with another interaction, so it was stopped there. "
+                            "Read the interaction you started by its id.",
+                            trace_id,
+                        )
+                        return
                     if raw.event == _FIRST_EVENT:
-                        opened = True
+                        # A resumed stream opens with `accepted` again; the caller has it already.
+                        if interaction_id is not None:
+                            continue
+                        interaction_id = named
                     yield StreamEvent(event=raw.event, data=data, id=raw.id)
                     if raw.event in _LAST_EVENTS:
                         return
