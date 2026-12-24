@@ -204,7 +204,7 @@ def _call_tool(
         }
         if body is not internal.NOT_SET and body is not None:
             args["body"] = body
-        headers = _headers(opts, "tools/call", tool["name"], tool["exposure"] == "owner", owner_token)
+        headers = _headers(opts, "tools/call", tool["name"], op.auth == "owner", owner_token)
         if not internal.headers_safe(headers):
             return Err(status=0, error=internal.unsent_header(name))
         try:
