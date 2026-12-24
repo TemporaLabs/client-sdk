@@ -2141,7 +2141,7 @@
                     ],
                     "additionalProperties": false
                   },
-                  "description": "The assets held, non-zero, each with its own raw amount and decimals (read decimals per row; never assume 18). Filled for an invested portfolio, where the idle USDT is one of the rows. Empty before the first rebalance, when the idle USDT is only in `idleUsd`, and empty when the value is unreadable."
+                  "description": "The assets held, non-zero, each with its own raw amount and decimals (read decimals per row; never assume 18). Filled for an invested portfolio, where the idle USDT is one of the rows. Empty while a first deposit is not invested yet, when it is only in `idleUsd`, and empty when the value is unreadable."
                 },
                 "idleUsd": {
                   "description": "Uninvested USDT in the account, in USD (1 USDT is taken as 1 USD). Null when it could not be read.",
@@ -2351,7 +2351,7 @@
                           "minLength": 1
                         }
                       ],
-                      "description": "invested: a fresh market status says a trading session is open and no unresolved submission is known to this service (the processing state is not reported yet). market_closed: only when the market itself reports no open session. unknown: a market fact is missing, stale or not believable; never read it as closed."
+                      "description": "invested: the market is open, and no request is known to be unfinished; it is not proof that none is. market_closed: only when the market itself reports no open session. unknown: a market fact is missing, stale or not believable; never read it as closed."
                     }
                   },
                   "required": [
@@ -3123,7 +3123,7 @@
     },
     {
       "name": "deposits_prepare",
-      "description": "Start a deposit into a product: returns a request with the steps the owner completes. Moves nothing until the owner signs: the owner's own wallet signs or sends each step. Through the MCP endpoint, only a vault's deposit is offered. Starting another one from the same application for the same owner, product and action cancels this request if none of its steps was submitted, or returns it if one was. For a read-only estimate of a vault deposit or withdrawal, use quotes_create.",
+      "description": "Start a deposit into a product: returns a request with steps for the owner. Moves nothing itself: the owner's own wallet signs or sends each step. MCP offers only vault deposits. Another deposit from the same application, owner and product cancels this request if no step of it was submitted. If one was, this owner's new deposits and withdrawals on this product are refused until it settles, except a deposit reporting a portfolio transfer already sent, or one with no amount (enrol only), which returns this request to the same application unless it failed. For a vault estimate, use quotes_create.",
       "exposure": "owner",
       "inputSchema": {
         "type": "object",
@@ -4917,7 +4917,7 @@
     },
     {
       "name": "withdrawals_prepare",
-      "description": "Start a withdrawal from a product: returns a request with the steps the owner completes. Moves nothing until the owner signs: the owner's own wallet signs or sends each step. Starting another one from the same application for the same owner, product and action cancels this request if none of its steps was submitted, or returns it if one was. For a read-only estimate of a vault deposit or withdrawal, use quotes_create.",
+      "description": "Start a withdrawal from a product: returns a request with the steps the owner completes. Moves nothing until the owner signs: the owner's own wallet signs or sends each step. Starting another one from the same application for the same owner, product and action cancels this request if none of its steps was submitted. If one was, any new deposit or withdrawal of this product by this owner is refused until this request settles, except a deposit that reports a portfolio transfer already sent. For a read-only estimate of a vault deposit or withdrawal, use quotes_create.",
       "exposure": "owner",
       "inputSchema": {
         "type": "object",

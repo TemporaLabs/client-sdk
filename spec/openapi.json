@@ -617,7 +617,7 @@
                     "minLength": 1
                   }
                 ],
-                "description": "Present when `text` is absent. `NO_REPLY`: no reply of this run had any text. `FOREIGN_ONLY`: the only replies found belong to another run, and are not shown. `UNREADABLE`: the reply could not be read. `WITHHELD`: the reply text is not returned."
+                "description": "Present when `text` is absent. `NO_REPLY`: no reply of this run had any text. `FOREIGN_ONLY`: no reply to this interaction was found. `UNREADABLE`: the reply could not be read. `WITHHELD`: the reply text is not returned."
               },
               "data": {
                 "type": "object",
@@ -1139,7 +1139,7 @@
             },
             "minItems": 1,
             "maxItems": 20,
-            "description": "What the agent is sent, in order. The text and data parts together take at most 100,000 UTF-8 bytes (`text_too_long`); the files at most 1 MiB decoded (`file_too_large`)."
+            "description": "What the agent is sent, in order. The text and data parts together take at most 100,000 UTF-8 bytes (`text_too_long`). File parts aren't supported yet: a message that carries one is refused."
           },
           "conversationId": {
             "type": "string",
@@ -1222,7 +1222,7 @@
                   "bytes": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "The file's content, base64. All files of one interaction together take at most 1 MiB decoded; more is refused with `file_too_large` (413) before the agent is called. The API keeps the name, media type, size and sha256, never the bytes."
+                    "description": "The file's content, base64. File parts aren't supported yet: a message that carries one is refused. The API keeps the name, media type, size and sha256, never the bytes."
                   },
                   "uri": {
                     "type": "string",
@@ -1423,7 +1423,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "description": "The component's asset key, as Tempora's portfolios write it."
+            "description": "The component's asset key. Compare it whole; do not parse it."
           },
           "symbol": {
             "type": "string",
@@ -1474,7 +1474,7 @@
               "absent",
               "implausible"
             ],
-            "description": "Why `apy_bps` is null: `absent`, the venue gave none; `implausible`, the figure read was judged a data error. Present exactly when `apy_bps` is null. A negative figure is not implausible by itself."
+            "description": "Why `apy_bps` is null: `absent`, the venue gave none; `implausible`, the figure read could not be relied on. Present exactly when `apy_bps` is null. A negative figure is not implausible by itself."
           },
           "risk_ppm": {
             "type": [
@@ -3412,7 +3412,7 @@
                 "decimals"
               ]
             },
-            "description": "The assets held, non-zero, each with its own raw amount and decimals (read decimals per row; never assume 18). Filled for an invested portfolio, where the idle USDT is one of the rows. Empty before the first rebalance, when the idle USDT is only in `idleUsd`, and empty when the value is unreadable."
+            "description": "The assets held, non-zero, each with its own raw amount and decimals (read decimals per row; never assume 18). Filled for an invested portfolio, where the idle USDT is one of the rows. Empty while a first deposit is not invested yet, when it is only in `idleUsd`, and empty when the value is unreadable."
           },
           "idleUsd": {
             "type": [
@@ -3545,7 +3545,7 @@
                     "minLength": 1
                   }
                 ],
-                "description": "invested: a fresh market status says a trading session is open and no unresolved submission is known to this service (the processing state is not reported yet). market_closed: only when the market itself reports no open session. unknown: a market fact is missing, stale or not believable; never read it as closed."
+                "description": "invested: the market is open, and no request is known to be unfinished; it is not proof that none is. market_closed: only when the market itself reports no open session. unknown: a market fact is missing, stale or not believable; never read it as closed."
               }
             },
             "required": [
@@ -4520,7 +4520,7 @@
           },
           "mock": {
             "type": "boolean",
-            "description": "True only on a development server, whose runs are samples. The public API never sets it."
+            "description": "True when the runs are samples, not real ones."
           }
         },
         "required": [
@@ -4539,7 +4539,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`daily`, the scheduled full run, or `check`, the check between them that only puts new money to work. Read any other value as a run of another kind."
+            "description": "`daily`, the scheduled run, or `check`, a run between two of them. Read any other value as a run of another kind."
           },
           "outcome": {
             "type": "string",
@@ -4558,14 +4558,14 @@
               "number",
               "null"
             ],
-            "description": "The largest gap between an account's holdings and its targets before the run's trades, in percentage points. Null when the run did not measure it."
+            "description": "The largest gap between an account's holdings and its targets before the run, in percentage points. Null when it was not measured."
           },
           "gapAfterPp": {
             "type": [
               "number",
               "null"
             ],
-            "description": "The same gap after the trades. An account the run did not trade keeps its gap."
+            "description": "The same gap after the run. Null when it was not measured."
           },
           "alert": {
             "type": [
@@ -4579,7 +4579,7 @@
               "string",
               "null"
             ],
-            "description": "The version of the method the run followed. Null on a run refused before it could read it."
+            "description": "The version of the method the run followed, or null when there is none to show."
           }
         },
         "required": [
@@ -5624,7 +5624,7 @@
     "/v1/agent/skills": {
       "get": {
         "operationId": "agent_skills_list",
-        "description": "List the skills the Tempora agent offers. Read-only.",
+        "description": "List the skills the Tempora agent offers. Needs a client key that may use the agent. Read-only.",
         "security": [
           {
             "clientKey": []
@@ -5846,7 +5846,7 @@
     "/v1/deposits": {
       "post": {
         "operationId": "deposits_prepare",
-        "description": "Start a deposit into a product: returns a request with the steps the owner completes. Moves nothing until the owner signs: the owner's own wallet signs or sends each step. Through the MCP endpoint, only a vault's deposit is offered. Starting another one from the same application for the same owner, product and action cancels this request if none of its steps was submitted, or returns it if one was. For a read-only estimate of a vault deposit or withdrawal, use quotes_create.",
+        "description": "Start a deposit into a product: returns a request with steps for the owner. Moves nothing itself: the owner's own wallet signs or sends each step. MCP offers only vault deposits. Another deposit from the same application, owner and product cancels this request if no step of it was submitted. If one was, this owner's new deposits and withdrawals on this product are refused until it settles, except a deposit reporting a portfolio transfer already sent, or one with no amount (enrol only), which returns this request to the same application unless it failed. For a vault estimate, use quotes_create.",
         "security": [
           {
             "clientKey": [],
@@ -7068,7 +7068,7 @@
     "/v1/withdrawals": {
       "post": {
         "operationId": "withdrawals_prepare",
-        "description": "Start a withdrawal from a product: returns a request with the steps the owner completes. Moves nothing until the owner signs: the owner's own wallet signs or sends each step. Starting another one from the same application for the same owner, product and action cancels this request if none of its steps was submitted, or returns it if one was. For a read-only estimate of a vault deposit or withdrawal, use quotes_create.",
+        "description": "Start a withdrawal from a product: returns a request with the steps the owner completes. Moves nothing until the owner signs: the owner's own wallet signs or sends each step. Starting another one from the same application for the same owner, product and action cancels this request if none of its steps was submitted. If one was, any new deposit or withdrawal of this product by this owner is refused until this request settles, except a deposit that reports a portfolio transfer already sent. For a read-only estimate of a vault deposit or withdrawal, use quotes_create.",
         "security": [
           {
             "clientKey": [],
