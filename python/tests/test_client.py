@@ -71,12 +71,32 @@ class TestTheClient:
             assert "tempora-client-key" not in s.headers
         assert seen[0].headers["authorization"] == "Bearer owner-1"
 
-    def test_sends_the_owner_token_on_owner_calls_only_a_calls_own_token_first(self) -> None:
+    def test_sends_the_owner_token_on_calls_that_take_one_and_no_other(self) -> None:
         client, seen = make(lambda _: answer(200, REQUEST), "owner-1")
         client.requests.get(path={"requestId": "req_0123456789"}, owner_token="owner-2")
-        client.products.list()
-        assert seen[0].headers["authorization"] == "Bearer owner-2"
-        assert "authorization" not in seen[1].headers
+        client.chains.list()
+        client.products.route(query={"amount": "100", "chain": "eip155:56"})
+        assert [s.headers.get("authorization") for s in seen.requests] == ["Bearer owner-2", None, None]
+
+    @pytest.mark.parametrize("read", ["list", "get", "figures"])
+    def test_a_product_read_sends_the_owner_token_when_there_is_one_and_goes_without_one(
+        self, read: str
+    ) -> None:
+        def call(c: Any, **o: str) -> None:
+            if read == "list":
+                c.products.list(**o)
+            elif read == "get":
+                c.products.get(path={"id": "example-product"}, **o)
+            else:
+                c.products.figures.get(path={"id": "example-product", "read": "tvl"}, **o)
+
+        client, seen = make(lambda _: answer(200, {}), "owner-1")
+        call(client)
+        call(client, owner_token="owner-2")
+        assert [s.headers.get("authorization") for s in seen.requests] == ["Bearer owner-1", "Bearer owner-2"]
+        client, seen = make(lambda _: answer(200, {}))
+        call(client)
+        assert [s.headers.get("authorization") for s in seen.requests] == [None]
 
     def test_decodes_a_success_through_the_output_schema_and_product_read_through_its_read(self) -> None:
         def respond(r: httpx.Request) -> httpx.Response:

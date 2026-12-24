@@ -126,14 +126,26 @@ class TestCreateMcpClient:
             "body": {"product": "example-product", "amount": {"kind": "all"}}
         }
 
-    def test_sends_the_owner_token_only_on_an_owner_tool_and_never_a_credential_in_the_body(self) -> None:
-        client, seen = make(lambda _: tool_text(PRODUCTS), client_key="tck_x", owner_token="tok_secret")
-        client.products.list()
-        assert "authorization" not in seen[0].headers
+    def test_sends_the_owner_token_only_where_the_call_takes_one_never_in_the_body(self) -> None:
+        http, seen = transport(lambda _: tool_text({}))
+        client = create_mcp_client(URL, http=http, client_key="tck_x", owner_token="tok_secret")
+        client.chains.list()
         client.positions.list()
-        assert seen[1].headers["authorization"] == "Bearer tok_secret"
+        client.products.list()
+        client.products.get(path={"id": "example-product"})
+        client.products.figures.get(path={"id": "example-product", "read": "tvl"})
+        sent = [s.headers.get("authorization") for s in seen.requests]
+        assert sent == [None] + ["Bearer tok_secret"] * 4
         for s in seen.requests:
             assert b"tok_secret" not in s.content and b"tck_x" not in s.content
+
+    def test_sends_the_three_product_reads_without_a_token_when_there_is_none(self) -> None:
+        http, seen = transport(lambda _: tool_text({}))
+        client = create_mcp_client(URL, http=http, client_key="tck_x")
+        client.products.list()
+        client.products.get(path={"id": "example-product"})
+        client.products.figures.get(path={"id": "example-product", "read": "tvl"})
+        assert [s.headers.get("authorization") for s in seen.requests] == [None] * 3
 
     def test_sends_the_owner_token_on_a_tool_anyone_may_call_when_its_call_reads_one(self) -> None:
         optional = {**tool("positions_list", "public"), "ownerToken": "optional"}

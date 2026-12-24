@@ -67,13 +67,33 @@ describe('createMcpClient', () => {
     expect(seen[1]!.body.params.arguments).toEqual({ body: { product: 'example-product', amount: { kind: 'all' } } })
   })
 
-  it('sends the owner token only on an owner tool, and never a credential in the body', async () => {
-    const { client, seen } = make(() => toolText(PRODUCTS), { clientKey: 'tck_x', ownerToken: 'tok_secret' })
-    await client.products.list({})
-    expect(seen[0]!.headers.authorization).toBeUndefined()
+  // The client over the published tools, not the short list above.
+  const published = (opts: { clientKey?: string; ownerToken?: string }) => {
+    const sent: { body: string; authorization: string | null }[] = []
+    const fetch = (async (_: string | URL, init: RequestInit) => {
+      sent.push({ body: String(init.body), authorization: new Headers(init.headers).get('authorization') })
+      return toolText({})
+    }) as unknown as typeof globalThis.fetch
+    return { client: createMcpClient({ url: URL_, ...opts, fetch }), sent }
+  }
+
+  it('sends the owner token only on a tool whose call takes one, and never a credential in the body', async () => {
+    const { client, sent } = published({ clientKey: 'tck_x', ownerToken: 'tok_secret' })
+    await client.chains.list({})
     await client.positions.list({})
-    expect(seen[1]!.headers.authorization).toBe('Bearer tok_secret')
-    for (const s of seen) expect(JSON.stringify(s.body)).not.toMatch(/tok_secret|tck_x/)
+    await client.products.list({})
+    await client.products.get({ path: { id: 'example-product' } })
+    await client.products.figures.get({ path: { id: 'example-product', read: 'tvl' } })
+    expect(sent.map((s) => s.authorization)).toEqual([null, ...Array(4).fill('Bearer tok_secret')])
+    for (const s of sent) expect(s.body).not.toMatch(/tok_secret|tck_x/)
+  })
+
+  it('sends the three product reads without a token when there is none', async () => {
+    const { client, sent } = published({ clientKey: 'tck_x' })
+    await client.products.list({})
+    await client.products.get({ path: { id: 'example-product' } })
+    await client.products.figures.get({ path: { id: 'example-product', read: 'tvl' } })
+    expect(sent.map((s) => s.authorization)).toEqual([null, null, null])
   })
 
   it('sends the owner token on a tool anyone may call when its call reads one', async () => {

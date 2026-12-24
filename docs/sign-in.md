@@ -187,9 +187,13 @@ const account = await asOwner.accounts.get({ path: { product: 'example-product' 
 if (positions.ok && account.ok) console.log(positions.body.positions.length, account.body.standing.state)
 ```
 
-The token is sent as `Authorization: Bearer <token>`, and only on owner calls: the public reads and the
-two sign-in calls never carry it. A token passed to a call is used instead of the client's. The client
-sends an owner call even when it has no token; the call then goes without an `Authorization` header.
+The token is sent as `Authorization: Bearer <token>`, and only on calls that take one: the owner calls,
+and `products.list`, `products.get` and `products.figures.get`, which also work without it. No other call carries it, the
+two sign-in calls included. A token passed to a call is used instead of the client's. The client sends an owner call
+even when it has no token; the call then goes without an `Authorization` header.
+
+An owner call refuses a token that has expired. The three product reads do not: they answer as they would with no token.
+See [a portfolio's holdings](getting-started.md#a-portfolios-holdings).
 
 Treat the owner token like the client key: it acts for the owner until it expires or is revoked. Keep it
 on your server.

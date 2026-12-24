@@ -50,7 +50,11 @@ class TestTheApiDocumentInSpec:
         ops = {o.id: o.auth for o in gen.operations_of(SPEC)}
         assert len(ops) == 23
         expected = {
-            "products_list": "none",
+            "products_list": "owner",
+            "products_get": "owner",
+            "products_figures_get": "owner",
+            "products_route": "none",
+            "chains_list": "none",
             "sign_in_challenge": "client",
             "catalog_get": "client",
             "accounts_get": "owner",
@@ -62,6 +66,8 @@ class TestTheApiDocumentInSpec:
             "agent_skills_list": "client",
         }
         assert {k: ops[k] for k in expected} == expected
+        optional = {o.id for o in gen.operations_of(SPEC) if o.owner_optional}
+        assert optional == {"products_list", "products_get", "products_figures_get"}
 
     def test_every_named_shape_every_answer_and_the_error_body_become_validators(self) -> None:
         for name in SPEC["components"]["schemas"]:
@@ -589,50 +595,43 @@ class TestTheMcpToolList:
         )
 
     def test_carries_the_published_tools(self) -> None:
-        out = gen.generate(SPEC, tool_doc([tool("products_list"), tool("positions_list", "owner")]))
-        assert '"name":"products_list"' in out["src/generated/tools.py"]
+        out = gen.generate(SPEC, tool_doc([tool("chains_list"), tool("positions_list", "owner")]))
+        assert '"name":"chains_list"' in out["src/generated/tools.py"]
         assert "class McpPositionsGroup" in out["src/generated/operations.py"].split("class McpClient")[0]
 
     def test_fails_closed_on_a_bad_tool_list(self) -> None:
         with pytest.raises(gen.GenerateError, match="tool nope is not a call"):
             gen.generate(SPEC, tool_doc([tool("nope")]))
-        with pytest.raises(gen.GenerateError, match="tool products_list is listed twice"):
-            gen.generate(SPEC, tool_doc([tool("products_list"), tool("products_list")]))
-        with pytest.raises(gen.GenerateError, match="tool products_list has exposure everyone"):
-            gen.generate(SPEC, tool_doc([tool("products_list", "everyone")]))
+        with pytest.raises(gen.GenerateError, match="tool chains_list is listed twice"):
+            gen.generate(SPEC, tool_doc([tool("chains_list"), tool("chains_list")]))
+        with pytest.raises(gen.GenerateError, match="tool chains_list has exposure everyone"):
+            gen.generate(SPEC, tool_doc([tool("chains_list", "everyone")]))
         with pytest.raises(gen.GenerateError, match=r"the tool list is API 9\.9\.9"):
-            gen.generate(SPEC, tool_doc([tool("products_list")], "9.9.9"))
+            gen.generate(SPEC, tool_doc([tool("chains_list")], "9.9.9"))
 
     def test_fails_closed_on_an_exposure_that_is_not_what_the_calls_security_says(self) -> None:
         with pytest.raises(
             gen.GenerateError, match="has exposure owner, but its call's security says public"
         ):
-            gen.generate(SPEC, tool_doc([tool("products_list", "owner")]))
+            gen.generate(SPEC, tool_doc([tool("chains_list", "owner")]))
         with pytest.raises(
             gen.GenerateError, match="has exposure public, but its call's security says owner"
         ):
             gen.generate(SPEC, tool_doc([tool("positions_list")]))
 
     def test_a_call_that_reads_an_owner_token_but_needs_none_sends_it(self) -> None:
-        spec = copy.deepcopy(SPEC)
-        spec["paths"]["/v1/products"]["get"]["security"] = [
-            {},
-            {"clientKey": []},
-            {"owner": []},
-            {"clientKey": [], "owner": []},
-        ]
         optional = {**tool("products_list"), "ownerToken": "optional"}
-        op = next(o for o in gen.operations_of(spec) if o.id == "products_list")
+        op = next(o for o in gen.operations_of(SPEC) if o.id == "products_list")
         assert (op.auth, op.owner_optional) == ("owner", True)
-        gen.generate(spec, tool_doc([optional]))
+        gen.generate(SPEC, tool_doc([optional]))
         with pytest.raises(
             gen.GenerateError, match="has ownerToken None, but its call's security says optional"
         ):
-            gen.generate(spec, tool_doc([tool("products_list")]))
+            gen.generate(SPEC, tool_doc([tool("products_list")]))
         with pytest.raises(
             gen.GenerateError, match="ownerToken optional, but its call's security says nothing"
         ):
-            gen.generate(SPEC, tool_doc([optional]))
+            gen.generate(SPEC, tool_doc([{**tool("chains_list"), "ownerToken": "optional"}]))
 
 
 def ok_content(

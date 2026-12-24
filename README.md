@@ -40,7 +40,7 @@ The package has two entry points: `@temporalabs/client` for the HTTP API and `@t
 endpoint. Check the install:
 
 ```bash
-node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))"   # prints 0.2.6
+node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))"   # prints 0.2.7
 ```
 
 ### Python
@@ -62,7 +62,7 @@ In a `requirements.txt`, or under `dependencies` in a `pyproject.toml`, use the 
 `temporalabs_client.mcp`. Check the install:
 
 ```bash
-python -c "import temporalabs_client as t; print(t.__version__, t.API_VERSION)"     # prints 0.2.7 0.2.6
+python -c "import temporalabs_client as t; print(t.__version__, t.API_VERSION)"     # prints 0.2.7 0.2.7
 ```
 
 ## Quick start
@@ -114,7 +114,7 @@ print([p.id for p in r.body.products] if isinstance(r, Ok) else (r.error.code, r
   error `unreadable_answer`. Both clients judge every answer alike: `cases/answers.json` holds answers to accept and
   to refuse for every shape and every call, and both test suites read it.
 - **Credentials stay on the configured origin.** Redirects are refused, a call whose URL would leave the origin
-  sends nothing, and the owner token goes only on owner calls.
+  sends nothing, and the owner token goes only on calls that take one.
 - **The client never signs.** A deposit or a withdrawal comes back as steps for the owner's own wallet. The checks
   before signing compare each step's bytes with what the owner asked for. They may refuse what the API would allow,
   never the reverse: a chain the API does not serve (`SERVED_CHAINS`), a mixed-case address with a wrong EIP-55

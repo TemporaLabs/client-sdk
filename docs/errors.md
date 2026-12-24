@@ -6,6 +6,7 @@ API or network problem. Every `error` has:
 | Field | What it holds |
 |---|---|
 | `code` | What went wrong, as a string. The known codes are listed below; a newer API may send others. |
+| `newCode` | Only on a code whose name is changing: the name that replaces `code` in a later version. |
 | `message` | A human-readable explanation. |
 | `outcome` | `refused`, `failed` or `unknown`: whether anything happened. |
 | optional | `traceId`, `gates` (see [Gates](requests-and-steps.md#gates)), `requestId`, `submissionId`. |
@@ -21,7 +22,8 @@ redirect.
 | `failed` | The call did not do what it asked. A transaction the owner's wallet already sent still stands. | It is safe to send the same call again later. If the owner's wallet already sent a transaction, report that same one again: do not start a new request. For an agent interaction, follow the `message`: some failures need a new interaction, with a new idempotency key. |
 | `unknown` | It may have happened: a write may have gone through. | **Do not send the write again**, except `agent.interactions.create`, which is safe to repeat with the same `idempotencyKey` and the same body. For a request's write, read its state with `requests.get` or `requests.lookup` and continue from there. If it does not show a transaction the owner's wallet already sent, report that same one again: do not start a new request. If there is no request to read (a sign-in call, or a `deposits.prepare` that returned no `requestId`), see below. |
 
-Branch on `outcome` first, and on `code` for detail. A code you do not know still comes with an outcome
+Branch on `outcome` first, and on the code for detail. Read `newCode ?? code` (in Python, `error.newCode or error.code`),
+so that your code keeps working when a name changes. A code you do not know still comes with an outcome
 you can act on.
 
 ```ts

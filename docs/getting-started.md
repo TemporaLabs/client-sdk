@@ -35,7 +35,7 @@ const client = createClient({
 |---|---|---|
 | `baseUrl` | yes | The API's origin. The call paths are absolute and already carry `/v1`, so any path in `baseUrl` is dropped. |
 | `clientKey` | no | Your client key, if you have one. Tempora Labs issues client keys to the businesses it works with. Sent on every call in the `Tempora-Client-Key` header (exported as `CLIENT_KEY_HEADER`). Left out, no such header is sent: the caller is a wallet owner using their own application ([sign-in without a client key](sign-in.md#without-a-client-key)). |
-| `ownerToken` | no | An owner token from [sign-in](sign-in.md). Sent on owner calls unless a call passes its own. |
+| `ownerToken` | no | An owner token from [sign-in](sign-in.md). Sent on calls that take one, unless a call passes its own. |
 | `timeoutMs` | no | How long a call waits for an answer. Default 30000. |
 | `fetch` | no | The `fetch` to use, for tests or a custom agent. Default: the global `fetch`. |
 
@@ -122,7 +122,7 @@ A write (a `POST`) that ends without an answer may still have reached the API, s
 ## Public reads
 
 `products.list`, `products.get`, `products.figures.get` and `products.route` need no owner token (the client key is still
-sent):
+sent). The first three send the owner token when the client has one:
 
 ```ts
 import { createClient } from '@temporalabs/client'
@@ -147,6 +147,17 @@ under that read.
 
 Each `products.figures.get` answer is checked against the shape of the read you asked for. Its TypeScript type is
 the union of all reads, so narrow it before use, as above.
+
+### A portfolio's holdings
+
+A portfolio's answer can hold a short list of its holdings. `membersComplete` says which list you have:
+
+- `true`: every holding, so you can use the list in a calculation.
+- `false`: a short list, with rounded weights. [Sign in](sign-in.md) and read again with the owner token.
+- missing: the answer does not say whether the list is complete, so do not treat it as complete.
+
+These reads do not refuse an owner token that has expired or is not valid: they answer as they would with no token. If you
+sent a token and `membersComplete` is `false`, sign in again. Use a token with the client key it was made with.
 
 Owner calls (`accounts.get`, `accounts.performance.get`, `positions.list`, and everything in
 [Requests and steps](requests-and-steps.md)) need an owner token: see [Sign-in](sign-in.md).
@@ -188,8 +199,9 @@ if (asked.ok && (asked.body.state === 'queued' || asked.body.state === 'running'
   interaction. The same key with other parts is refused with `idempotency_key_reused`, and that error's
   `interactionId` names the earlier one. `agent_busy` and `agent_interaction_in_progress` say `unknown`: retry with
   the same key.
-- **Parts.** `parts` holds what the agent is sent, in order: `text` parts, and `data` and `file` parts where the agent
-  takes them (a kind it does not take is refused with `part_kind_unsupported`).
+- **Parts.** `parts` holds what the agent is sent, in order: `text` parts, and `data` parts where the agent takes
+  them. File attachments aren't supported yet: a message that carries a file is refused. A kind the agent does not take
+  is refused with `part_kind_unsupported`.
 - **`background: true`** answers at once with the interaction as it stands; read it by id.
 - **Continue a conversation** by sending the `conversationId` an earlier interaction answered.
 - **Stopping one:** `agent.interactions.cancel({ path: { interactionId } })` answers the interaction. It has stopped

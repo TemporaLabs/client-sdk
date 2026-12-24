@@ -5,6 +5,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+## [v0.2.7] - 2026-12-24
+
 ### Changed
 
 - **The docs say what to do when reporting a sent transaction does not succeed.** They said of the outcome `failed` that
@@ -14,14 +16,26 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 - **The docs on requests are corrected.** The withdrawal example uses the kind `all`; read a product's `amountForms` for
   the kinds it takes. A new request is refused, not answered with the earlier one, while a submitted one is unsettled.
   `insufficient_gas_funds` is the code of the gate in `error.gates`; `error.code` is `gate_failed`.
+- **Both clients are generated from the API 0.2.7 document.** Several descriptions in it are clearer, among them what a
+  second deposit or withdrawal does while an earlier one is open.
+- **The docs say that file attachments aren't supported yet:** a message that carries a file is refused. The `file` type
+  stays as it is.
 
 ### Added
 
 - **A ready-made sign-in check** (both languages): `signInCheck` in TypeScript, `sign_in_check` in Python. Pass it as
   `check` to `signIn`, and it confirms that the challenge is for your site or API host, this owner and the next few
   minutes before the owner is asked to sign. In the plain message, the `Client:` line must be one short label of letters,
-  digits and dashes. See [Sign-in](docs/sign-in.md#the-ready-made-check). A later minor release
-  will make a check the default.
+  digits and dashes. See [Sign-in](docs/sign-in.md#the-ready-made-check). We recommend passing
+  one: the client runs a check only when you do.
+- **The product reads take the owner's token** (both languages, over HTTP and MCP). `products.list`, `products.get` and
+  `products.figures.get` send the owner token when the client has one, and still need none. A portfolio's answer can hold
+  a short list of its holdings; `membersComplete` is then `false`. Sign in to read the full list. A token that has expired
+  counts as none. Upgrade to 0.2.7 to read the full list when signed in. See
+  [A portfolio's holdings](docs/getting-started.md#a-portfolios-holdings).
+- **New names beside the old ones.** Some codes and gate names change in a later version. Where one does, the answer already
+  carries the new name in an optional field: `newCode`, `newId` or `newReason`. Read `newCode ?? code`. See
+  [Errors](docs/errors.md).
 
 ### Fixed
 
