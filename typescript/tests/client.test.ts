@@ -1,5 +1,6 @@
 import { OPERATIONS } from '../src/generated/spec'
 import { createClient } from '../src/index'
+import { createMcpClient } from '../src/mcp'
 import { lost } from '../src/internal'
 
 type Seen = { url: string; init: RequestInit }
@@ -27,6 +28,29 @@ describe('the client', () => {
     expect(seen[0]!.url).toBe('https://api.example/v1/products/route?amount=100&chain=eip155%3A56')
     expect(seen[1]!.url).toBe('https://api.example/v1/products/a%2Fb')
     expect(header(seen[0]!, 'Tempora-Client-Key')).toBe('ck')
+  })
+
+  it.each(['ot\t', 'ot ', ' ot', '\tot '])('sends an owner token given as %j without the space or tab at its edge', async (token) => {
+    const seen: Seen[] = []
+    const fetch = (async (url: URL, init: RequestInit) => {
+      seen.push({ url: String(url), init })
+      return answer(200, {})
+    }) as unknown as typeof globalThis.fetch
+    const client = createClient({ baseUrl: 'https://api.example', ownerToken: token, fetch })
+    await client.positions.list({})
+    await client.positions.list({}, { ownerToken: token })
+    const mcp = createMcpClient({ url: 'https://api.example/mcp', ownerToken: token, fetch })
+    await mcp.positions.list({})
+    await mcp.positions.list({}, { ownerToken: token })
+    expect(seen.map((s) => header(s, 'authorization'))).toEqual(Array(4).fill('Bearer ot'))
+  })
+
+  it.each(['', ' ', '\t '])('does not send a call given the blank owner token %j', async (ownerToken) => {
+    const { client, seen } = make(() => answer(200, {}))
+    const mcp = createMcpClient({ url: 'https://api.example/mcp', fetch: (async (url: URL, init: RequestInit) => (seen.push({ url: String(url), init }), answer(200, {}))) as unknown as typeof globalThis.fetch })
+    for (const r of [await client.positions.list({}, { ownerToken }), await mcp.positions.list({}, { ownerToken }), await mcp.listTools({ ownerToken })])
+      expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed' } })
+    expect(seen).toEqual([])
   })
 
   it('with no client key, sends no client key header and still sends the owner token', async () => {
@@ -412,7 +436,7 @@ describe('inputs that cannot be sent as given', () => {
   })
 
   it('refuses an empty owner token and a baseUrl carrying a user or password when the client is made', () => {
-    expect(() => createClient({ baseUrl: 'https://api.example', ownerToken: '' })).toThrow(/ownerToken/)
+    for (const ownerToken of ['', ' ', ' \t']) expect(() => createClient({ baseUrl: 'https://api.example', ownerToken })).toThrow(/ownerToken is empty/)
     expect(() => createClient({ baseUrl: 'https://user:pass@api.example' })).toThrow(/^baseUrl must not carry/)
     expect(() => createClient({ baseUrl: 'https://user@api.example' })).toThrow(/^baseUrl must not carry/)
   })

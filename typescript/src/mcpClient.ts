@@ -5,7 +5,7 @@
 import { CLIENT_KEY_HEADER, OPERATIONS } from './generated/spec.js'
 import { CLIENT_VERSION } from './version.js'
 import type { ApiError } from './generated/types.js'
-import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, checkOptions, headersSafe, local, lost, noAnswer, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type Op, type Result } from './internal.js'
+import { RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, bearer, check, checkOptions, headersSafe, local, lost, noAnswer, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type Op, type Result } from './internal.js'
 
 /** Whether a value has a tool's shape: a name, an exposure and an input schema object. */
 export const isTool = (t: unknown): t is Tool => {
@@ -21,7 +21,7 @@ export type McpClientOptions = {
   url: string
   /** Sent on every call when given. */
   clientKey?: string
-  /** Sent on owner tools and on `listTools`, unless a call passes its own. */
+  /** Sent on tools that take an owner token and on `listTools`, unless a call passes its own. */
   ownerToken?: string
   timeoutMs?: number
   fetch?: typeof fetch
@@ -89,7 +89,7 @@ function headersFor(opts: McpClientOptions, method: string, name: string | undef
   }
   if (opts.clientKey !== undefined) headers[CLIENT_KEY_HEADER] = opts.clientKey
   const token = o.ownerToken ?? opts.ownerToken
-  if (owner && token !== undefined) headers.authorization = `${AUTH_SCHEME} ${token}`
+  if (owner && token !== undefined) headers.authorization = bearer(token)
   return headers
 }
 

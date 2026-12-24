@@ -33,8 +33,14 @@ export type SharedOptions = { clientKey?: string; ownerToken?: string; timeoutMs
 const DEFAULT_TIMEOUT_MS = 30_000
 export const TRACE_HEADER = 'x-trace-id'
 export const RETRY_AFTER_HEADER = 'retry-after'
-/** The authorization scheme every owner token is sent with. */
-export const AUTH_SCHEME = 'Bearer'
+/**
+ * The authorization header an owner token is sent in. A space or tab at the token's edge is not part of it. A blank token
+ * gives a value the header check refuses, so the call is not sent.
+ */
+export const bearer = (token: string) => {
+  const t = String(token).replace(/^[ \t]+|[ \t]+$/g, '')
+  return t === '' ? '\0' : `Bearer ${t}`
+}
 
 const validators = new Map<unknown, z.ZodType>()
 const validator = (schema: unknown): z.ZodType => {
@@ -233,7 +239,7 @@ export function checkOptions(urlName: string, url: string, opts: SharedOptions):
   checkUrl(urlName, url)
   checkTimeout(opts.timeoutMs)
   checkClientKey(opts.clientKey)
-  if (opts.ownerToken === '') throw new TypeError('ownerToken is empty: leave it out for a caller with no token, or give the token')
+  if (opts.ownerToken !== undefined && String(opts.ownerToken).trim() === '') throw new TypeError('ownerToken is empty: leave it out for a caller with no token, or give the token')
   checkHeaderValue('ownerToken', opts.ownerToken)
 }
 function checkUrl(name: string, value: string): URL {

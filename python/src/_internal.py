@@ -222,6 +222,13 @@ def headers_safe(headers: Mapping[str, str]) -> bool:
     return all(header_safe(v) for v in headers.values())
 
 
+def bearer(token: str) -> str:
+    """The authorization header of an owner token. A space or tab at the token's edge is not part of it. A
+    blank token gives a value the header check refuses, so the call is not sent."""
+    t = token.strip(" \t")
+    return f"{AUTH_SCHEME} {t}" if t else "\x00"
+
+
 def header_values(headers: Mapping[str, str]) -> dict[str, str]:
     """The headers as they are sent: a space or tab at a value's edge is not part of it (RFC 9110, 5.5), and
     httpx refuses to send one that has it. The TypeScript client's `fetch` drops them the same way."""
@@ -270,7 +277,7 @@ def check_options(
     if owner_token is not None:
         if not isinstance(owner_token, str):
             raise TypeError("owner_token must be a string")
-        if owner_token == "":
+        if owner_token.strip() == "":
             raise ValueError(
                 "owner_token is empty: leave it out for a caller with no token, or give the token"
             )
