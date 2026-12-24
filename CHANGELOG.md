@@ -28,7 +28,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 - **The product reads take the owner's token** (both languages, over HTTP and MCP). `products.list`, `products.get` and
   `products.figures.get` send the owner token when the client has one, and still need none. A portfolio's answer can hold
   a short list of its holdings; `membersComplete` is then `false`. Sign in to read the full list. A token that has expired
-  counts as none. See [A portfolio's holdings](docs/getting-started.md#a-portfolios-holdings).
+  counts as none. Upgrade to 0.2.7 to read the full list when signed in. See
+  [A portfolio's holdings](docs/getting-started.md#a-portfolios-holdings).
 
 - **New names beside the old ones.** Some codes and gate names change in a later version. Where one does, the answer already
   carries the new name in an optional field: `newCode`, `newId` or `newReason`. Read `newCode ?? code`. See
