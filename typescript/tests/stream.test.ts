@@ -280,6 +280,20 @@ describe('agent_interaction_stream', () => {
     expect(await collect(client.agent.interactions.stream({ body: BODY }))).toMatchObject([{ ok: false, status: 429, error }])
   })
 
+  it.each([
+    ['its body is already being read', () => {
+      const res = new Response('{}', { status: 429, headers: { 'retry-after': '7' } })
+      res.body!.getReader()
+      return res
+    }],
+    ['its json() throws at once', () => ({ ok: false, status: 429, headers: new Headers({ 'retry-after': '7' }), json: () => { throw new Error('no body') } })],
+  ])('an error answer from a given fetch keeps its status when %s', async (_, answer) => {
+    const client = createClient({ baseUrl: 'https://api.example.com', fetch: (async () => answer()) as unknown as typeof globalThis.fetch })
+    expect(await collect(client.agent.interactions.stream({ body: BODY }))).toMatchObject([
+      { ok: false, status: 429, retryAfter: 7, error: { code: 'unreadable_answer', outcome: 'unknown' } },
+    ])
+  })
+
   it('an error answer whose json() never settles is bounded by timeoutMs', async () => {
     const fetch = (async () => ({ ok: false, status: 503, headers: new Headers(), json: () => new Promise(() => {}) })) as unknown as typeof globalThis.fetch
     const client = createClient({ baseUrl: 'https://api.example.com', fetch, timeoutMs: 30 })
