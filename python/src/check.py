@@ -31,9 +31,10 @@ intent is a mapping with the names below.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from types import MappingProxyType
@@ -82,6 +83,26 @@ class VaultIntent(TypedDict):
 
 
 VaultCall = Literal["approve", "deposit", "withdraw", "redeem"]
+
+
+# Why a check refuses what it cannot read to the end, such as a value nested too deeply.
+UNREADABLE: Final = "what was given cannot be read"
+
+
+def refusing[**P, R](result: Callable[..., R]) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """The check, answering with a refusal when reading what it was given raises: a check never raises."""
+
+    def of(check: Callable[P, R]) -> Callable[P, R]:
+        @functools.wraps(check)
+        def checked(*args: P.args, **kwargs: P.kwargs) -> R:
+            try:
+                return check(*args, **kwargs)
+            except Exception:
+                return result(ok=False, reason=UNREADABLE)
+
+        return checked
+
+    return of
 
 
 @dataclass(frozen=True)
@@ -266,6 +287,7 @@ def _exact(raw: Any, n: int | str | None) -> bool:
     )
 
 
+@refusing(StepCheck)
 def check_step(
     step: Any, intent: VaultIntent | Mapping[str, Any], expected: VaultCall | None = None
 ) -> StepCheck:
@@ -370,6 +392,7 @@ _SHAPES: Final[Mapping[str, tuple[tuple[VaultCall, ...], ...]]] = {
 }
 
 
+@refusing(StepsCheck)
 def check_steps(steps: Sequence[Any], intent: VaultIntent | Mapping[str, Any]) -> StepsCheck:
     """Every step of a request: each one that has something to sign is checked by `check_step`, and the steps
     together must be one of the admitted shapes. A step with nothing to sign yet (a deposit waiting on its
@@ -463,6 +486,7 @@ def _only(x: Any, fields: tuple[str, ...]) -> bool:
     return isinstance(x, Mapping) and all(k in fields for k in x)
 
 
+@refusing(BundleCheck)
 def check_bundle(request: Any, intent: VaultIntent | Mapping[str, Any]) -> BundleCheck:
     """A vault deposit's `bundle`, the steps offered as one `wallet_sendCalls` batch, checked before it goes
     to the wallet. The steps themselves must pass `check_steps` with nothing pending; the bundle must then be

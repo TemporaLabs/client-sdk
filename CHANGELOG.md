@@ -8,6 +8,11 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 ### Changed
 
 - **The TypeScript package's `llms.txt` says which key the agent calls need:** a client key that may use the agent.
+- **The checks before signing always answer** (both languages). A value they cannot read, such as one nested very deeply, is
+  refused with the reason `what was given cannot be read`.
+- **A stream's event has a longest length** (both languages): 16 Mi characters. A longer one ends the stream with
+  `unreadable_answer` and the outcome `unknown`; read the interaction by its id. An error answer's body has the same limit.
+- **In TypeScript, a null `lastEventId` counts as left out,** as `None` does in Python.
 
 ## [v0.2.7] - 2026-12-25
 

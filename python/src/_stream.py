@@ -34,6 +34,8 @@ _HAD_STARTED = (
 # How many times a dropped stream is resumed, with the id of the last event it carried.
 _RESUMES = 1
 _STREAM_MEDIA = "text/event-stream"
+# The most characters one event may have, and the most bytes of an error answer's body.
+_MAX_EVENT = 16 * 1024 * 1024
 # A line ends at CRLF, LF or CR.
 _LINE_END = re.compile(r"\r\n|\n|\r")
 
@@ -64,6 +66,10 @@ class _Dropped(Exception):
     """The stream ended, or said nothing in time, before its last event."""
 
 
+class _EventTooLarge(Exception):
+    """An event longer than `_MAX_EVENT`."""
+
+
 def _unknown(status: int, code: str, message: str, trace_id: str | None = None) -> Err:
     return Err(status=status, error=internal.api_error(code, message, "unknown"), trace_id=trace_id)
 
@@ -80,6 +86,8 @@ def read_events(chunks: Iterator[bytes]) -> Iterator[_Raw]:
     event = ""
     last_id: str | None = None
     data: list[str] = []
+    size = 0
+    waiting = 0
     done = False
     while not done:
         try:
@@ -99,15 +107,20 @@ def read_events(chunks: Iterator[bytes]) -> Iterator[_Raw]:
             partial.append(text[at : m.start()])
             line = "".join(partial)
             partial.clear()
+            waiting = 0
             at = m.end()
             if line == "":
                 if data:
                     yield _Raw(event=event or "message", data="\n".join(data), id=last_id)
                 event = ""
                 data = []
+                size = 0
                 continue
             if line.startswith(":"):
                 continue
+            size += len(line)
+            if size > _MAX_EVENT:
+                raise _EventTooLarge
             field, _, value = line.partition(":")
             if value.startswith(" "):
                 value = value[1:]
@@ -118,6 +131,9 @@ def read_events(chunks: Iterator[bytes]) -> Iterator[_Raw]:
             elif field == "id" and "\0" not in value:
                 last_id = value
         partial.append(text[at:])
+        waiting += len(text) - at
+        if size + waiting > _MAX_EVENT:
+            raise _EventTooLarge
 
 
 def _chunks(
@@ -188,6 +204,16 @@ def _chunks(
     return response, body, stop.set
 
 
+def _joined(chunks: Iterator[bytes]) -> bytes:
+    """A body's chunks as one, up to `_MAX_EVENT` bytes."""
+    out = bytearray()
+    for chunk in chunks:
+        out += chunk
+        if len(out) > _MAX_EVENT:
+            raise _EventTooLarge
+    return bytes(out)
+
+
 def _ended(error: ApiError, resuming: bool) -> ApiError:
     """The error of a stream that failed. A resume that fails, one the caller starts with
     `last_event_id` too, says nothing about the interaction, which had started: whatever the error says of
@@ -255,8 +281,8 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
             trace_id = response.headers.get(internal.TRACE_HEADER)
             if not 200 <= response.status_code <= 299:
                 try:
-                    value = internal.parse_json(b"".join(read(deadline)))
-                except _Dropped:
+                    value = internal.parse_json(_joined(read(deadline)))
+                except (_Dropped, _EventTooLarge):
                     value = internal.UNDEFINED
                 found: ApiError | None = internal.api_error_in(value)
                 error = found or internal.api_error(
@@ -332,6 +358,14 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                         return
             except _Dropped:
                 pass
+            except _EventTooLarge:
+                yield _unknown(
+                    response.status_code,
+                    "unreadable_answer",
+                    f"A {name} event was longer than this client reads.{internal.MAY_HAVE_GONE_THROUGH}",
+                    trace_id,
+                )
+                return
             finally:
                 stop()
             # The stream ended before its last event. With the id of an event it carried, it is

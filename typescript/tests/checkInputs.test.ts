@@ -103,3 +103,43 @@ describe('an inherited field', () => {
     }
   })
 })
+
+describe('a check never throws', () => {
+  // A value put in place of each part of a check's input, one part at a time.
+  const nest = (list: boolean) => {
+    let v: unknown = 'x'
+    for (let i = 0; i < 100_000; i++) v = list ? [v] : { a: v }
+    return v
+  }
+  const unreadable: [string, unknown][] = [
+    ['objects nested deeply', nest(false)],
+    ['lists nested deeply', nest(true)],
+    ['an object with no text form', { toString: 1, valueOf: 1 }],
+    ['a symbol', Symbol('x')],
+    ['an object that throws when read', new Proxy({}, { get: () => { throw new Error('read') }, ownKeys: () => { throw new Error('keys') } })],
+    ['a list with a null', [null]],
+    ['a whole number too long to read', '9'.repeat(100_000)],
+  ]
+  const paths = (v: unknown, at: (string | number)[] = []): (string | number)[][] => [at, ...(typeof v === 'object' && v !== null ? Object.entries(v).flatMap(([k, x]) => paths(x, [...at, Array.isArray(v) ? Number(k) : k])) : [])]
+  const put = (v: any, [k, ...rest]: (string | number)[], x: unknown): any => {
+    if (k === undefined) return x
+    const copy = Array.isArray(v) ? [...v] : { ...v }
+    copy[k] = put(v[k], rest, x)
+    return copy
+  }
+  const input = (b: Json) => ({ request: b['request'], steps: b['steps'], intent: b['intent'] })
+  const NAMES: Record<string, string[]> = { vaultDeposit: ['checkStep', 'checkSteps'], vaultBundle: ['checkBundle'], portfolioWithdrawal: ['checkPortfolioWithdrawal'], portfolioDeposit: ['checkPortfolioDeposit'] }
+
+  it.each(Object.entries(NAMES).flatMap(([b, checks]) => checks.flatMap((c) => unreadable.map(([n, v]) => [c, n, b, v] as const))))('%s: %s', (c, _n, b, v) => {
+    const whole = input(fx.bases[b]!)
+    const all = paths(whole).filter((p) => p.length > 1 || (p.length === 1 && p[0] !== 'request'))
+    expect(all.length).toBeGreaterThan(10)
+    for (const p of all) {
+      const x = put(whole, p, v)
+      if (c === 'checkStep' && !Array.isArray(x.steps)) continue
+      const r = CHECKS[c]!(x, x.steps, x.intent)
+      expect(typeof r.ok).toBe('boolean')
+      if (!r.ok) expect(typeof r.reason).toBe('string')
+    }
+  })
+})

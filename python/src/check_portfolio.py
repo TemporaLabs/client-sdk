@@ -65,6 +65,7 @@ from .check import (
     js_str,
     payload_of,
     plain,
+    refusing,
 )
 
 __all__ = [
@@ -542,6 +543,7 @@ def _check_bound(totals: Amounts, intent: Mapping[str, Any], terms: _Terms) -> l
     return out
 
 
+@refusing(PortfolioWithdrawalCheck)
 def check_portfolio_withdrawal(
     steps: Sequence[Any], intent: PortfolioWithdrawalIntent | Mapping[str, Any]
 ) -> PortfolioWithdrawalCheck:
@@ -644,6 +646,7 @@ _TRANSFER: Final[Mapping[str, Sequence[Word]]] = {_TRANSFER_SELECTOR: ("address"
 _ENROL_PURPOSE: Final = "enrol"
 
 
+@refusing(PortfolioDepositCheck)
 def check_portfolio_deposit(
     steps: Sequence[Any], intent: PortfolioDepositIntent | Mapping[str, Any]
 ) -> PortfolioDepositCheck:

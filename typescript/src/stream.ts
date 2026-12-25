@@ -11,7 +11,7 @@ export type StreamEvent<N extends StreamName> = { [E in keyof Events<N>]: { ok: 
 /** What a stream yields: events, and, when it cannot go on, one failure, which is always the last item. */
 export type StreamItem<N extends StreamName> = StreamEvent<N> | { ok: false; status: number; error: ApiError; traceId?: string; retryAfter?: number }
 /** A streaming call's options: the call's own, and the id of the last event already seen, to resume after it. */
-export type StreamOptions = CallOptions & { lastEventId?: string }
+export type StreamOptions = CallOptions & { lastEventId?: string | null }
 type WithoutLast<N extends string> = N extends `${infer H}.${infer R}` ? (R extends `${string}.${string}` ? `${H}.${WithoutLast<R>}` : H) : never
 /** The name of a call's streaming method: its group and `stream` (`agent.interactions.create` streams as `agent.interactions.stream`). */
 export type StreamNameOf<N extends string> = `${WithoutLast<N>}.stream`
@@ -28,6 +28,10 @@ const HAD_STARTED = 'The interaction had already started: read it by its id befo
 const RESUMES = 1
 const DEFAULT_IDLE_MS = 30_000
 const STREAM_MEDIA = 'text/event-stream'
+/** The most characters one event, or an error answer's body, may have. */
+export const MAX_EVENT_CHARS = 16 * 1024 * 1024
+/** An event longer than `MAX_EVENT_CHARS`. */
+class EventTooLarge extends Error {}
 
 type StreamOp = { method: string; path: string; events: Record<string, unknown> }
 type Failure = { ok: false; status: number; error: ApiError; traceId?: string; retryAfter?: number }
@@ -64,6 +68,7 @@ async function errorBodyOf(res: Response, stop: AbortSignal): Promise<unknown> {
       const chunk = await unlessStopped([reader.read()], stop)
       if (chunk.done) return JSON.parse(text + decoder.decode()) as unknown
       text += decoder.decode(chunk.value, { stream: true })
+      if (text.length > MAX_EVENT_CHARS) return undefined
     }
   } catch {
     return undefined
@@ -75,7 +80,8 @@ async function errorBodyOf(res: Response, stop: AbortSignal): Promise<unknown> {
 /**
  * The server-sent events in `body`, one at a time (the WHATWG event-stream format): `data` lines joined by a line break,
  * a comment (a heartbeat) skipped, an event dispatched at a blank line. Each read waits at most `idleMs`: a stream that
- * says nothing for that long has dropped. Ends with `undefined` when the body ends; throws when it drops.
+ * says nothing for that long has dropped. Ends with `undefined` when the body ends; throws when it drops, and at an event
+ * longer than `MAX_EVENT_CHARS`.
  */
 export async function* readEvents(body: ReadableStream<Uint8Array>, idleMs: number, stop: AbortSignal | undefined): AsyncGenerator<Raw> {
   const reader = body.getReader()
@@ -85,6 +91,7 @@ export async function* readEvents(body: ReadableStream<Uint8Array>, idleMs: numb
   let event = ''
   let id: string | undefined
   let data: string[] = []
+  let size = 0
   try {
     for (;;) {
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -115,9 +122,12 @@ export async function* readEvents(body: ReadableStream<Uint8Array>, idleMs: numb
           if (data.length > 0) yield { event: event === '' ? 'message' : event, ...(id !== undefined ? { id } : {}), data: data.join('\n') }
           event = ''
           data = []
+          size = 0
           continue
         }
         if (line.startsWith(':')) continue
+        size += line.length
+        if (size > MAX_EVENT_CHARS) throw new EventTooLarge()
         const colon = line.indexOf(':')
         const field = colon < 0 ? line : line.slice(0, colon)
         let value = colon < 0 ? '' : line.slice(colon + 1)
@@ -127,6 +137,7 @@ export async function* readEvents(body: ReadableStream<Uint8Array>, idleMs: numb
         else if (field === 'id' && !value.includes('\0')) id = value
       }
       partial += text.slice(at)
+      if (size + partial.length > MAX_EVENT_CHARS) throw new EventTooLarge()
       if (chunk.done) return
     }
   } finally {
@@ -151,13 +162,14 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
     } catch {
       return yield { ok: false, status: 0, error: unwritableBody(name) }
     }
-    let lastId = o.lastEventId
+    const from = o.lastEventId ?? undefined
+    let lastId = from
     // The interaction the first `accepted` named: a resumed stream has to be of the same one.
     let interactionId: string | undefined
     for (let attempt = 0; ; attempt++) {
       // A resume that fails, one the caller starts with `lastEventId` too, says nothing about the interaction, which had started: whatever the error says of this
       // request, how the interaction ends is unknown.
-      const ended = (error: ApiError): ApiError => (attempt === 0 && o.lastEventId === undefined ? error : { ...error, outcome: 'unknown', message: `${HAD_STARTED}${error.message}` })
+      const ended = (error: ApiError): ApiError => (attempt === 0 && from === undefined ? error : { ...error, outcome: 'unknown', message: `${HAD_STARTED}${error.message}` })
       const headers: Record<string, string> = { accept: STREAM_MEDIA, 'content-type': 'application/json' }
       if (opts.clientKey !== undefined) headers[CLIENT_KEY_HEADER] = opts.clientKey
       if (lastId !== undefined) headers['last-event-id'] = lastId
@@ -221,7 +233,7 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
         }
       } catch (e) {
         if (o.signal?.aborted) return yield failure(0, 'network_error', `The ${name} stream was stopped by the caller; the interaction goes on.`, traceId)
-        void e
+        if (e instanceof EventTooLarge) return yield failure(res.status, 'unreadable_answer', `A ${name} event was longer than this client reads.${MAY_HAVE_GONE_THROUGH}`, traceId)
       }
       // The stream ended before its last event. With the id of an event it carried, it is resumed; without one, the
       // call is not sent again: the caller holds the key, and reads the interaction or repeats the call.

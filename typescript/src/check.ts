@@ -83,6 +83,17 @@ export function payloadOf(payload: unknown, kind: keyof typeof PAYLOAD_FIELDS): 
 }
 
 export type VaultCall = 'approve' | 'deposit' | 'withdraw' | 'redeem'
+/** Why a check refuses what it cannot read to the end, such as a value nested too deeply. */
+export const UNREADABLE = 'what was given cannot be read'
+/** A check's answer, or `refusal` when reading what it was given throws: a check never throws. */
+export function refusing<R>(check: () => R, refusal: R): R {
+  try {
+    return check()
+  } catch {
+    return refusal
+  }
+}
+
 export type StepCheck = { ok: true; call: VaultCall } | { ok: false; reason: string }
 /**
  * `pending` lists the steps with nothing to sign yet. Once each has its payload, check the whole set again with
@@ -143,6 +154,10 @@ const AMOUNT_KINDS = ['assets', 'shares', 'all']
  * request (for a deposit's first of two steps, `approve`): any other call is refused, however valid on its own.
  */
 export function checkStep(given: StepToCheck, intent: VaultIntent, expected?: VaultCall): StepCheck {
+  return refusing(() => readStep(given, intent, expected), { ok: false, reason: UNREADABLE })
+}
+
+function readStep(given: StepToCheck, intent: VaultIntent, expected?: VaultCall): StepCheck {
   const problem = intentProblem(intent)
   if (problem) return refuse(problem)
   const step = orEmpty(given)
@@ -207,6 +222,10 @@ const SHAPES: Readonly<Record<VaultIntent['action'], readonly VaultCall[][]>> = 
  * chain only, and takes its place in the shape. `step` names the first step refused, or null for the request as a whole.
  */
 export function checkSteps(steps: readonly StepToCheck[], intent: VaultIntent): StepsCheck {
+  return refusing(() => readSteps(steps, intent), { ok: false, step: null, reason: UNREADABLE })
+}
+
+function readSteps(steps: readonly StepToCheck[], intent: VaultIntent): StepsCheck {
   const problem = intentProblem(intent)
   if (problem) return { ok: false, step: null, reason: problem }
   if (!Array.isArray(steps)) return { ok: false, step: null, reason: NOT_A_LIST }
@@ -268,6 +287,10 @@ const only = (x: unknown, fields: readonly string[]): x is Record<string, unknow
  * `2.0.0`, and carry no field beyond those. A request with no bundle is refused: send its steps one at a time.
  */
 export function checkBundle(request: BundleToCheck, intent: VaultIntent): BundleCheck {
+  return refusing(() => readBundle(request, intent), { ok: false, reason: UNREADABLE })
+}
+
+function readBundle(request: BundleToCheck, intent: VaultIntent): BundleCheck {
   const problem = intentProblem(intent)
   if (problem) return refuse(problem)
   if (intent.action !== 'deposit') return refuse('a bundle is offered only for a deposit')
