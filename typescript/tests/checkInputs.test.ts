@@ -104,6 +104,17 @@ describe('an inherited field', () => {
   })
 })
 
+it.each([
+  ['checkSteps', 'vaultDeposit'],
+  ['checkPortfolioWithdrawal', 'portfolioWithdrawal'],
+  ['checkPortfolioDeposit', 'portfolioDeposit'],
+])('%s names the step it refuses for a chain too long to name', (check, base) => {
+  const b = fx.bases[base]!
+  // A step with nothing to sign yet: each check names its chain itself.
+  const steps = b['steps'].map((s: Json, i: number) => (i === 0 ? { ...s, chainId: 'x'.repeat(1200), payload: undefined } : s))
+  expect(CHECKS[check]!(b, steps, b['intent'])).toEqual({ ok: false, step: 0, reason: 'what was given cannot be read' })
+})
+
 describe('a check never throws', () => {
   // Read by every check, and nothing can be read from it.
   const throws = new Proxy([], { get: () => { throw new Error('read') } })
