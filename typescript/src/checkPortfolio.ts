@@ -16,7 +16,9 @@
  *     signed asset planned, none planned twice);
  *   - each asset's total over every batch at most the asked fraction (or all) of what the caller says the smart account
  *     holds, which the caller reads from the API's `positions`. An asset not held is refused, and so are holdings that
- *     name one asset twice, in whatever letter case.
+ *     name one asset twice, in whatever letter case;
+ *   - `signed`, what the owner has already signed for this request, counts toward those totals, expired or not. Each entry
+ *     passes the same checks as a step, its expiry aside, and a nonce stands for one authorization only.
  * Every chain, account and asset id is read with one strict parser: `eip155:<reference>` with no leading zero, and a
  * 20-byte address compared in any letter case, refused when mixed case with a wrong EIP-55 checksum. The portfolio's
  * chain must be an EVM chain the API serves (`SERVED_CHAINS`).
@@ -51,8 +53,17 @@ export type PortfolioWithdrawalIntent = {
   settlementAssetId: string
   /** All of each holding, or a fraction of each, as a decimal above 0 and at most 1 with up to 18 places. */
   amount: { kind: 'all' } | { kind: 'fraction'; value: string }
-  /** What the smart account holds, raw units by asset id, as the caller read it from `positions`. */
+  /**
+   * What the smart account holds, raw units by asset id, as the caller read it from `positions` before the first
+   * signature. Keep the same holdings for the whole request: `signed` still counts a batch that has since moved them.
+   */
   holdings: Readonly<Record<string, string>>
+  /**
+   * The typed data the owner has already signed for this request, each as it was signed: an empty list before the first
+   * signature. Always pass it when you sign in turns (the result's `pending` is not empty, or you check again between
+   * signatures): left out, the check sees only the steps it is given.
+   */
+  signed?: readonly unknown[]
   /** Now, in milliseconds since the epoch. */
   now: number
   /** The longest an authorization may stay valid from now. One hour when left out. */
@@ -164,11 +175,12 @@ function fractionOf(amount: PortfolioWithdrawalIntent['amount']): { num: bigint;
   return num === 0n || num > den ? null : { num, den }
 }
 
+const NONCE_REUSED = 'it has the nonce of another authorization that says something else'
 const NOT_THE_FORM = "it is not in the form the provider's withdrawal authorization takes"
 /** What the intent fixes for every batch, read once before any step. */
 type Terms = { ref: string; settlement: string; held: ReadonlyMap<string, bigint>; fraction: { num: bigint; den: bigint }; nowS: number; lifetimeS: number }
-/** A signed batch that passed its checks: its kind, its expiry and what it moves. */
-type Batch = { shape: 'transfer' | 'sale'; expiry: number; signed: Amounts }
+/** An authorization that passed its checks: its kind, its expiry, what it moves, its nonce, and all it says as one string. */
+type Batch = { shape: 'transfer' | 'sale'; expiry: number; signed: Amounts; nonce: string; content: string }
 
 /** The intent's terms, or the reason the whole withdrawal is refused. */
 function withdrawalTerms(steps: readonly PortfolioStepToCheck[], intent: PortfolioWithdrawalIntent): Terms | string {
@@ -208,16 +220,14 @@ function readHoldings(holdings: unknown): ReadonlyMap<string, bigint> | string {
 }
 
 /**
- * A batch's typed data: its form, who it debits and pays, for which portfolio, and when it expires; then what it moves.
- * The batch, or the reason it is refused.
+ * An authorization's typed data: its form, who it debits and pays, for which portfolio, when it expires, and what it
+ * moves. The batch, or the reason it is refused. Whether it is still valid is asked apart (`validNow`).
  */
-function checkAuthorization(s: PortfolioStepToCheck, terms: Terms, intent: PortfolioWithdrawalIntent): Batch | string {
+function readAuthorization(typedData: unknown, terms: Terms, intent: PortfolioWithdrawalIntent): Batch | string {
   const { ref } = terms
-  const payload = payloadOf(s.payload, 'sign_typed_data')
-  if (!payload) return `its payload is not an object of only ${PAYLOAD_FIELDS.sign_typed_data.join(', ')}`
   // Exactly the four EIP-712 fields: anything else beside them would reach the wallet unread.
-  if (!isRecord(payload.typedData) || !keysAre(payload.typedData, TYPED_DATA_FIELDS)) return NOT_THE_FORM
-  const a = payload.typedData as { domain?: Record<string, unknown>; types?: Record<string, unknown>; primaryType?: unknown; message?: Record<string, unknown> }
+  if (!isRecord(typedData) || !keysAre(typedData, TYPED_DATA_FIELDS)) return NOT_THE_FORM
+  const a = typedData as { domain?: Record<string, unknown>; types?: Record<string, unknown>; primaryType?: unknown; message?: Record<string, unknown> }
   const domain = a.domain ?? {}
   const types = a.types ?? {}
   const m = a.message ?? {}
@@ -245,11 +255,27 @@ function checkAuthorization(s: PortfolioStepToCheck, terms: Terms, intent: Portf
   const raw = m['expiresAt']
   const expiry = typeof raw === 'number' ? raw : typeof raw === 'string' && DIGITS.test(raw) ? Number(raw) : NaN
   if (!Number.isSafeInteger(expiry) || expiry <= 0) return NOT_THE_FORM
-  if (expiry <= terms.nowS) return 'it has expired'
-  if (expiry > terms.nowS + terms.lifetimeS) return `it stays valid for more than ${terms.lifetimeS} seconds`
 
   const signed = signedAssets(m, sale, terms, intent)
   if (typeof signed === 'string') return signed
+  const nonce = m['nonce'].toLowerCase()
+  // The form is fixed above, so these are all that two authorizations can differ in. A string is compared as it is
+  // written, since it is signed that way.
+  const assets = (m['assets'] as { assetId: string; amountRaw: string }[]).map((x) => [x.assetId, x.amountRaw])
+  const content = JSON.stringify([shape, m['recipientAccountId'], assets, nonce, expiry, sale ? m['settlementAssetId'] : null])
+  return { shape, expiry, signed, nonce, content }
+}
+
+/** The reason an authorization is not one to sign now, or null. */
+function validNow(expiry: number, terms: Terms): string | null {
+  if (expiry <= terms.nowS) return 'it has expired'
+  if (expiry > terms.nowS + terms.lifetimeS) return `it stays valid for more than ${terms.lifetimeS} seconds`
+  return null
+}
+
+/** The reason a step's batch is not the plan the API attached to it, or null. */
+function notThePlan(s: PortfolioStepToCheck, { shape, signed }: Batch): string | null {
+  const sale = shape === 'sale'
   // The API's own plan for this batch: what it asked the provider for. The signed batch must be exactly that, both ways:
   // every planned asset signed at its amount, every signed asset planned, and no asset planned twice. A batch with no
   // plan is refused (the API attaches one to every batch; without it only the holdings bound would be left).
@@ -261,8 +287,22 @@ function checkAuthorization(s: PortfolioStepToCheck, terms: Terms, intent: Portf
     plan.size === signed.size &&
     [...plan].every(([k, p]) => signed.get(k)?.amount === p.amount) &&
     [...signed.keys()].every((k) => plan.has(k))
-  if (!matches) return "it is not the plan the API attached to this step: another kind, another amount, an asset added or left out, or one named twice"
-  return { shape, expiry, signed }
+  return matches ? null : "it is not the plan the API attached to this step: another kind, another amount, an asset added or left out, or one named twice"
+}
+
+/** What the owner has already signed for this request, by nonce, or the reason the whole withdrawal is refused. */
+function readSigned(given: unknown, terms: Terms, intent: PortfolioWithdrawalIntent): Map<string, Batch> | string {
+  const out = new Map<string, Batch>()
+  if (given === undefined) return out
+  if (!isPlainList(given)) return 'signed is not a list of the typed data already signed'
+  for (const [i, typedData] of given.entries()) {
+    const batch = readAuthorization(typedData, terms, intent)
+    if (typeof batch === 'string') return `entry ${i} of signed cannot be counted: ${batch}`
+    const had = out.get(batch.nonce)
+    if (had && had.content !== batch.content) return `entry ${i} of signed cannot be counted: ${NONCE_REUSED}`
+    out.set(batch.nonce, batch)
+  }
+  return out
 }
 
 /**
@@ -314,8 +354,18 @@ export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[],
 
   const kinds: ('transfer' | 'sale')[] = []
   const pending: number[] = []
+  const signed = readSigned(intent.signed, terms, intent)
+  if (typeof signed === 'string') return whole(signed)
   const totals: Amounts = new Map()
   let earliest = Infinity
+  // Each authorization once, by its nonce: those already signed, then those the steps bring.
+  const seen = new Map(signed)
+  // The steps on their own, to say whether it is what was already signed that takes a total past the bound.
+  const fromSteps: Amounts = new Map()
+  const plans: Amounts[] = []
+  // Signed batches no step has shown yet: a step that no longer carries its payload may be one of them.
+  const unmatched = new Map(signed)
+  for (const b of signed.values()) addTo(totals, b.signed)
 
   for (const [i, given] of steps.entries()) {
     const s = orEmpty(given)
@@ -328,24 +378,46 @@ export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[],
       if (s.plan !== undefined) {
         const plan = readPlan(s.plan)
         if (!plan) return refuse('its plan cannot be read')
-        addTo(totals, plan)
+        plans.push(plan)
       }
       pending.push(i)
       continue
     }
-    const batch = checkAuthorization(s, terms, intent)
+    const payload = payloadOf(s.payload, 'sign_typed_data')
+    if (!payload) return refuse(`its payload is not an object of only ${PAYLOAD_FIELDS.sign_typed_data.join(', ')}`)
+    const batch = readAuthorization(payload.typedData, terms, intent)
     if (typeof batch === 'string') return refuse(batch)
-    earliest = Math.min(earliest, batch.expiry)
+    const had = seen.get(batch.nonce)
+    if (had && had.content !== batch.content) return refuse(NONCE_REUSED)
+    // One already signed is not signed again, so it may have expired since.
+    const reason = (signed.has(batch.nonce) ? null : validNow(batch.expiry, terms)) ?? notThePlan(s, batch)
+    if (reason !== null) return refuse(reason)
     kinds.push(batch.shape)
+    unmatched.delete(batch.nonce)
+    if (!signed.has(batch.nonce)) earliest = Math.min(earliest, batch.expiry)
+    if (had) continue
+    seen.set(batch.nonce, batch)
     addTo(totals, batch.signed)
+    addTo(fromSteps, batch.signed)
+  }
+  for (const plan of plans) {
+    // A signed step whose payload is gone is counted already. A plan authorizes nothing: once a step brings a payload with
+    // a nonce of its own, that counts.
+    const match = [...unmatched].find(([, b]) => sameAmounts(b.signed, plan))
+    if (match) unmatched.delete(match[0])
+    else {
+      addTo(totals, plan)
+      addTo(fromSteps, plan)
+    }
   }
   if (pending.length === steps.length) return whole('none of the withdrawal steps has anything to sign yet')
 
   const out = checkBound(totals, intent, terms)
-  if (typeof out === 'string') return whole(out)
+  if (typeof out === 'string') return whole(signed.size > 0 && typeof checkBound(fromSteps, intent, terms) !== 'string' ? `${out}. ${SIGNED_COUNTS}` : out)
   return { ok: true, kinds, totals: out, expiresAt: new Date((earliest === Infinity ? 0 : earliest) * MS_PER_S), pending }
 }
 
+const SIGNED_COUNTS = 'What the owner has already signed for this request counts, expired or not: start a new withdrawal, with holdings read again'
 const TRANSFER_SELECTOR = '0xa9059cbb' // transfer(address,uint256)
 const TRANSFER = { [TRANSFER_SELECTOR]: ['address', 'uint'] } as const
 const ENROL_PURPOSE = 'enrol'
@@ -354,6 +426,7 @@ type Amounts = Map<string, { assetId: string; amount: bigint }>
 const addTo = (totals: Amounts, more: Amounts) => {
   for (const [k, v] of more) totals.set(k, { assetId: totals.get(k)?.assetId ?? v.assetId, amount: (totals.get(k)?.amount ?? 0n) + v.amount })
 }
+const sameAmounts = (a: Amounts, b: Amounts) => a.size === b.size && [...a].every(([k, v]) => b.get(k)?.amount === v.amount)
 /** A batch's plan as each asset's amount, or null when it is not a list of distinct assets with whole-unit amounts. */
 function readPlan(plan: unknown): Amounts | null {
   if (!isRecord(plan) || !Array.isArray(plan.assets)) return null

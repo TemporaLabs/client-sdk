@@ -83,9 +83,14 @@ class PortfolioWithdrawalIntent(TypedDict):
     chose; `chain` the portfolio's chain as `eip155:<reference>`; `settlementAssetId` the asset a sale settles
     in, and the only one a plain transfer may move; `amount` all of each holding (`{"kind": "all"}`) or a
     fraction of each (`{"kind": "fraction", "value"}`, a decimal above 0 and at most 1 with up to 18 places);
-    `holdings` what the smart account holds, raw units by asset id, as the caller read it from `positions`;
+    `holdings` what the smart account holds, raw units by asset id, as the caller read it from `positions`
+    before the first signature (keep the same holdings for the whole request);
     `now` now, in milliseconds since the epoch; `maxLifetimeSeconds` the longest an authorization may stay
-    valid from now, one hour when left out."""
+    valid from now, one hour when left out.
+
+    `signed` is the typed data the owner has already signed for this request, each as it was signed: an empty
+    list before the first signature. Always pass it when you sign in turns (the result's `pending` is not
+    empty, or you check again between signatures): left out, the check sees only the steps it is given."""
 
     owner: str
     smartAccount: str
@@ -96,6 +101,7 @@ class PortfolioWithdrawalIntent(TypedDict):
     holdings: Mapping[str, str]
     now: float
     maxLifetimeSeconds: NotRequired[float]
+    signed: NotRequired[Sequence[Any]]
 
 
 class PortfolioDepositIntent(TypedDict):
@@ -260,6 +266,11 @@ def _expiry_of(raw: Any) -> int | None:
     return n if 0 < n <= MAX_SAFE_INTEGER else None
 
 
+_NONCE_REUSED: Final = "it has the nonce of another authorization that says something else"
+_SIGNED_COUNTS: Final = (
+    "What the owner has already signed for this request counts, expired or not: "
+    "start a new withdrawal, with holdings read again"
+)
 _NOT_THE_FORM: Final = "it is not in the form the provider's withdrawal authorization takes"
 
 
@@ -280,11 +291,14 @@ class _Terms:
 
 @dataclass(frozen=True)
 class _Batch:
-    """A signed batch that passed its checks: its kind, its expiry and what it moves."""
+    """An authorization that passed its checks: its kind, its expiry, what it moves, its nonce, and all it
+    says."""
 
     shape: Literal["transfer", "sale"]
     expiry: int
     signed: Amounts
+    nonce: str
+    content: tuple[Any, ...]
 
 
 def _read_holdings(holdings: Any) -> dict[str, int] | str:
@@ -340,13 +354,10 @@ def _withdrawal_terms(steps: Sequence[Any], intent: Mapping[str, Any]) -> _Terms
     return _Terms(owner, smart_account, chain, ref, settlement, held, fraction, now / _MS_PER_S, lifetime_s)
 
 
-def _check_authorization(s: Any, terms: _Terms, intent: Mapping[str, Any]) -> _Batch | str:
-    """A batch's typed data: its form, who it debits and pays, for which portfolio, and when it expires; then
-    what it moves. The batch, or the reason it is refused."""
-    payload = payload_of(s["payload"], "sign_typed_data")
-    if payload is None:
-        return f"its payload is not an object of only {', '.join(PAYLOAD_FIELDS['sign_typed_data'])}"
-    typed = payload.get("typedData")
+def _read_authorization(typed: Any, terms: _Terms, intent: Mapping[str, Any]) -> _Batch | str:
+    """An authorization's typed data: its form, who it debits and pays, for which portfolio, when it expires,
+    and what it moves. The batch, or the reason it is refused. Whether it is still valid is asked apart
+    (`_valid_now`)."""
     # Exactly the four EIP-712 fields: anything else beside them would reach the wallet unread.
     if not isinstance(typed, Mapping) or not _keys_are(typed, _TYPED_DATA_FIELDS):
         return _NOT_THE_FORM
@@ -399,14 +410,31 @@ def _check_authorization(s: Any, terms: _Terms, intent: Mapping[str, Any]) -> _B
     expiry = _expiry_of(m["expiresAt"])
     if expiry is None:
         return _NOT_THE_FORM
-    if expiry <= terms.now_s:
-        return "it has expired"
-    if expiry > terms.now_s + terms.lifetime_s:
-        return f"it stays valid for more than {js_str(terms.lifetime_s)} seconds"
 
     signed = _signed_assets(m, sale, terms)
     if isinstance(signed, str):
         return signed
+    nonce = m["nonce"].lower()
+    # The form is fixed above, so these are all that two authorizations can differ in. A string is compared as
+    # it is written, since it is signed that way.
+    assets = tuple((x["assetId"], x["amountRaw"]) for x in m["assets"])
+    content = (shape, recipient, assets, nonce, expiry, m["settlementAssetId"] if sale else None)
+    return _Batch(shape, expiry, signed, nonce, content)
+
+
+def _valid_now(expiry: int, terms: _Terms) -> str | None:
+    """The reason an authorization is not one to sign now, or None."""
+    if expiry <= terms.now_s:
+        return "it has expired"
+    if expiry > terms.now_s + terms.lifetime_s:
+        return f"it stays valid for more than {js_str(terms.lifetime_s)} seconds"
+    return None
+
+
+def _not_the_plan(s: Any, batch: _Batch) -> str | None:
+    """The reason a step's batch is not the plan the API attached to it, or None."""
+    sale = batch.shape == "sale"
+    signed = batch.signed
     # The API's own plan for this batch: what it asked the provider for. The signed batch must be exactly
     # that, both ways. A batch with no plan is refused (the API attaches one to every batch).
     step_plan = get(s, "plan")
@@ -424,7 +452,30 @@ def _check_authorization(s: Any, terms: _Terms, intent: Mapping[str, Any]) -> _B
             "it is not the plan the API attached to this step: another kind, another amount, "
             "an asset added or left out, or one named twice"
         )
-    return _Batch(shape, expiry, signed)
+    return None
+
+
+def _read_signed(given: Any, terms: _Terms, intent: Mapping[str, Any]) -> dict[str, _Batch] | str:
+    """What the owner has already signed for this request, by nonce, or the reason the whole withdrawal is
+    refused."""
+    out: dict[str, _Batch] = {}
+    if given is UNDEFINED:
+        return out
+    if not is_list(given):
+        return "signed is not a list of the typed data already signed"
+    for i, typed in enumerate(given):
+        batch = _read_authorization(plain(typed), terms, intent)
+        if isinstance(batch, str):
+            return f"entry {i} of signed cannot be counted: {batch}"
+        had = out.get(batch.nonce)
+        if had and had.content != batch.content:
+            return f"entry {i} of signed cannot be counted: {_NONCE_REUSED}"
+        out[batch.nonce] = batch
+    return out
+
+
+def _same_amounts(a: Amounts, b: Amounts) -> bool:
+    return len(a) == len(b) and all(k in b and b[k][1] == v[1] for k, v in a.items())
 
 
 def _signed_assets(m: Mapping[str, Any], sale: bool, terms: _Terms) -> Amounts | str:
@@ -494,10 +545,22 @@ def check_portfolio_withdrawal(
     if isinstance(terms, str):
         return whole(terms)
 
+    signed = _read_signed(get(intent, "signed"), terms, intent)
+    if isinstance(signed, str):
+        return whole(signed)
     kinds: list[Literal["transfer", "sale"]] = []
     pending: list[int] = []
     totals: Amounts = {}
     earliest: float = math.inf
+    # Each authorization once, by its nonce: those already signed, then those the steps bring.
+    seen = dict(signed)
+    # The steps on their own, to say whether it is what was already signed that takes a total past the bound.
+    from_steps: Amounts = {}
+    plans: list[Amounts] = []
+    # Signed batches no step has shown yet: a step that no longer carries its payload may be one of them.
+    unmatched = dict(signed)
+    for b in signed.values():
+        _add_to(totals, b.signed)
 
     for i, raw_step in enumerate(steps):
         s = plain(raw_step)
@@ -516,21 +579,51 @@ def check_portfolio_withdrawal(
                 plan = _read_plan(s["plan"])
                 if plan is None:
                     return refuse("its plan cannot be read")
-                _add_to(totals, plan)
+                plans.append(plan)
             pending.append(i)
             continue
-        batch = _check_authorization(s, terms, intent)
+        payload = payload_of(s["payload"], "sign_typed_data")
+        if payload is None:
+            return refuse(
+                f"its payload is not an object of only {', '.join(PAYLOAD_FIELDS['sign_typed_data'])}"
+            )
+        batch = _read_authorization(payload.get("typedData"), terms, intent)
         if isinstance(batch, str):
             return refuse(batch)
-        earliest = min(earliest, batch.expiry)
+        had = seen.get(batch.nonce)
+        if had and had.content != batch.content:
+            return refuse(_NONCE_REUSED)
+        # One already signed is not signed again, so it may have expired since.
+        already = batch.nonce in signed
+        reason = (None if already else _valid_now(batch.expiry, terms)) or _not_the_plan(s, batch)
+        if reason is not None:
+            return refuse(reason)
         kinds.append(batch.shape)
+        unmatched.pop(batch.nonce, None)
+        if not already:
+            earliest = min(earliest, batch.expiry)
+        if had:
+            continue
+        seen[batch.nonce] = batch
         _add_to(totals, batch.signed)
+        _add_to(from_steps, batch.signed)
+    for plan in plans:
+        # A signed step whose payload is gone is counted already. A plan authorizes nothing: once a step
+        # brings a payload with a nonce of its own, that counts.
+        same_plan = (n for n, b in unmatched.items() if _same_amounts(b.signed, plan))
+        match = next(same_plan, None)
+        if match is not None:
+            del unmatched[match]
+        else:
+            _add_to(totals, plan)
+            _add_to(from_steps, plan)
     if len(pending) == len(steps):
         return whole("none of the withdrawal steps has anything to sign yet")
 
     out = _check_bound(totals, intent, terms)
     if isinstance(out, str):
-        return whole(out)
+        by_signed = bool(signed) and not isinstance(_check_bound(from_steps, intent, terms), str)
+        return whole(f"{out}. {_SIGNED_COUNTS}" if by_signed else out)
     expires = datetime.fromtimestamp(0 if earliest == math.inf else earliest, tz=UTC)
     return PortfolioWithdrawalCheck(
         ok=True, kinds=tuple(kinds), totals=tuple(out), expires_at=expires, pending=tuple(pending)

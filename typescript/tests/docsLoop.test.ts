@@ -1,0 +1,90 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { transformSync } from '@swc/core'
+import { createClient } from '../src/index'
+import { checkPortfolioWithdrawal } from '../src/checkPortfolio'
+
+// The loop in docs/requests-and-steps.md, run as it is written there: its imports are dropped and what it declares is given.
+const page = readFileSync(join(__dirname, '..', '..', 'docs', 'requests-and-steps.md'), 'utf8')
+const block = [...page.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1]!).find((b) => b.includes('function stepToDo'))!
+const plain = block.replace(/^import .*$/gm, '').replace('https://<api origin>', 'https://api.example')
+// Wrapped in a function, since the loop awaits.
+const js = transformSync(`async function page() {\n${plain}\n}`, { jsc: { parser: { syntax: 'typescript' }, target: 'es2022' } }).code
+const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...a: string[]) => (...a: unknown[]) => Promise<void>
+const loop = new AsyncFunction('createClient', 'requireEnv', 'token', 'wallet', 'checkBeforeSigning', 'request', 'console', `${js}\nreturn page()`)
+
+const LATER = new Date(Date.now() + 600_000).toISOString()
+const PAST = '2020-01-01T00:00:00.000Z'
+const HASH = `0x${'ab'.repeat(32)}`
+const transaction = (over: object = {}) => ({ stepId: 's1', kind: 'send_transaction', state: 'ready', chainId: 'eip155:8453', checks: [], payload: { generation: 1, expiresAt: LATER, to: `0x${'22'.repeat(20)}`, data: '0x', value: '0' }, ...over })
+const request = (steps: object[], next: object) => ({ requestId: 'req_0123456789abcdef', action: 'deposit', state: 'requires_action', chose: { product: 'p-x' }, expiresAt: LATER, steps, next })
+const wait = { kind: 'wait', retryAfterMs: 1000, until: LATER }
+const send = { kind: 'send', stepId: 's1', generation: 1 }
+
+async function run(first: any, answers: unknown[], check: (steps: any, signed: readonly unknown[]) => unknown = () => ({ ok: true })) {
+  const did: string[] = []
+  const fetch = (async () => new Response(JSON.stringify(answers.length > 1 ? answers.shift() : answers[0]), { status: 200 })) as unknown as typeof globalThis.fetch
+  const wallet = {
+    switchChain: async () => {},
+    personalSignRaw: async () => (did.push('sign'), '0x00'),
+    signTypedData: async (t: any) => (did.push(`sign ${t.message.assets[0].amountRaw}`), `0x${'00'.repeat(65)}`),
+    sendTransaction: async () => (did.push('send'), HASH),
+  }
+  let refused: string | undefined
+  await loop((o: object) => createClient({ ...o, fetch } as never), () => 'ck', 't', wallet, check, first, { error: () => {} }).catch((e: Error) => (refused = e.message))
+  return { did, refused }
+}
+
+describe('the loop in docs/requests-and-steps.md', () => {
+  it('sends a transaction the API asks to send, once', async () => {
+    expect((await run(request([transaction()], send), [request([transaction({ state: 'confirming' })], wait)])).did).toEqual(['send'])
+  })
+
+  it.each([
+    ['the wallet may have sent it: ready, and next is hand_back', request([transaction({ broadcast: 'unknown' })], { kind: 'hand_back', stepId: 's1', reason: 'It may have gone out.' })],
+    ['its hash is held and not read yet: ready, and next is wait', request([transaction({ verification: { lastLook: 'unreadable' } })], wait)],
+    ['its payload ran out', request([transaction({ payload: { ...transaction().payload, expiresAt: PAST } })], send)],
+    ['next is a kind this code does not know', request([transaction()], { kind: 'later_kind', stepId: 's1' })],
+    ['next asks to sign what is a transaction', request([transaction()], { kind: 'sign', stepIds: ['s1'] })],
+  ])('sends nothing when %s', async (_n, first) => {
+    expect((await run(first, [first])).did).toEqual([])
+  })
+
+  it.each([
+    ['hand_back', request([transaction({ broadcast: 'unknown' })], { kind: 'hand_back', stepId: 's1', reason: 'It may have gone out.' })],
+    ['wait, its hash not read yet', request([transaction({ verification: { lastLook: 'unreadable' } })], wait)],
+    ['send again', request([transaction()], send)],
+    ['send again, with a new generation', request([transaction({ payload: { ...transaction().payload, generation: 2 } })], { ...send, generation: 2 })],
+  ])('never sends a second time when the answer to a send is ready with next: %s', async (_n, answer) => {
+    expect((await run(request([transaction()], send), [answer])).did).toEqual(['send'])
+  })
+
+  // A portfolio withdrawal, with the check the page names and the intent it describes.
+  const fx = JSON.parse(readFileSync(join(__dirname, '..', '..', 'cases', 'withdrawal-in-turns.json'), 'utf8')) as { intent: any; cases: { case: string; steps: any[] }[] }
+  const soon = Math.floor(Date.now() / 1000) + 600
+  const shown = (part: string, state: string[]) =>
+    fx.cases.find((c) => c.case.includes(part))!.steps.map((s: any, i: number) => {
+      const t = s.payload && structuredClone(s.payload.typedData)
+      if (t) t.message.expiresAt = soon
+      return { stepId: `s${i + 1}`, state: state[i], checks: [], manifest: { index: i, of: state.length }, ...s, ...(t ? { payload: { generation: 1, expiresAt: LATER, typedData: t } } : {}) }
+    })
+  const withdrawal = (part: string, state: string[], next: object) => ({ ...request(shown(part, state), next), action: 'withdraw' })
+  const check = (steps: any, signed: readonly unknown[]) => checkPortfolioWithdrawal(steps, { ...fx.intent, now: Date.now(), signed })
+  const sign = (id: string) => ({ kind: 'sign', stepIds: [id] })
+
+  it('signs three batches in turns', async () => {
+    const first = withdrawal('before the first signature', ['ready', 'waiting', 'waiting'], sign('s1'))
+    const second = withdrawal('before the second', ['running', 'ready', 'waiting'], sign('s2'))
+    const third = withdrawal('before the last', ['completed', 'completed', 'ready'], sign('s3'))
+    expect(await run(first, [second, third, { ...third, next: wait }], check)).toEqual({ did: ['sign 40', 'sign 30', 'sign 30'], refused: undefined })
+  })
+
+  it('refuses, before a second signature, a new batch in place of the signed one', async () => {
+    const whole = shown('one authorization in two steps', ['ready', 'ready']).slice(0, 1)
+    const first = { ...withdrawal('in place of a signed one', ['ready'], sign('s1')), steps: whole }
+    const other = withdrawal('shown smaller with no payload', ['completed', 'ready'], sign('s2'))
+    const r = await run(first, [other], check)
+    expect(r.did).toEqual(['sign 100'])
+    expect(r.refused).toMatch(/already signed for this request counts/)
+  })
+})

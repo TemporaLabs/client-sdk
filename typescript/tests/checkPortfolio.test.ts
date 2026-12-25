@@ -26,20 +26,23 @@ const ASSET_FIELDS = [
   { name: 'amountRaw', type: 'string' },
 ]
 const NONCE = `0x${'00'.repeat(32)}`
+// Each authorization has a nonce of its own, as the provider's do.
+let nonces = 0
+const newNonce = () => `0x${(++nonces).toString(16).padStart(64, '0')}`
 
 type Json = Record<string, any>
 const transferAuth = (over: Json = {}, message: Json = {}): Json => ({
   domain: { name: 'Glider Withdrawal Authorization', version: '1', chainId: 56, verifyingContract: SA },
   types: { Withdrawal: TRANSFER_FIELDS, WithdrawalAsset: ASSET_FIELDS },
   primaryType: 'Withdrawal',
-  message: { portfolioId: 'P1', recipientAccountId: `eip155:56:${OWNER}`, assets: [{ assetId: USDT, amountRaw: '25000000000000000000' }], nonce: NONCE, expiresAt: EXPIRES, ...message },
+  message: { portfolioId: 'P1', recipientAccountId: `eip155:56:${OWNER}`, assets: [{ assetId: USDT, amountRaw: '25000000000000000000' }], nonce: newNonce(), expiresAt: EXPIRES, ...message },
   ...over,
 })
 const saleAuth = (message: Json = {}): Json => ({
   domain: { name: 'Glider Withdrawal Authorization', version: '2', chainId: 56, verifyingContract: SA },
   types: { Withdrawal: SALE_FIELDS, WithdrawalAsset: ASSET_FIELDS },
   primaryType: 'Withdrawal',
-  message: { portfolioId: 'P1', recipientAccountId: `eip155:56:${OWNER}`, assets: [{ assetId: TOKEN, amountRaw: '400' }], nonce: NONCE, expiresAt: EXPIRES, liquidate: true, settlementAssetId: USDT, ...message },
+  message: { portfolioId: 'P1', recipientAccountId: `eip155:56:${OWNER}`, assets: [{ assetId: TOKEN, amountRaw: '400' }], nonce: newNonce(), expiresAt: EXPIRES, liquidate: true, settlementAssetId: USDT, ...message },
 })
 const planOf = (a: Json) => ({ liquidate: a.message.liquidate === true, assets: a.message.assets })
 const batch = (a: Json, plan: Json = planOf(a)) => ({ kind: 'sign_typed_data', chainId: CHAIN, plan, payload: { typedData: a } })

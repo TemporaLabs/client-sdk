@@ -155,6 +155,50 @@ def test_a_silent_stream_has_dropped_and_is_resumed_after_its_last_id() -> None:
     assert seen == [None, "i-1.0"]
 
 
+def test_an_error_body_that_comes_slowly_is_bounded_by_the_timeout() -> None:
+    def body() -> Iterator[bytes]:
+        for _ in range(60):
+            time.sleep(0.05)
+            yield b" "
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, headers={"content-type": "application/json"}, content=body())
+
+    client = create_client(ORIGIN, http=httpx.Client(transport=httpx.MockTransport(handle)), timeout_s=0.3)
+    started = time.monotonic()
+    (item,) = client.agent.interactions.stream(body=BODY)
+    assert time.monotonic() - started < 1.5
+    assert isinstance(item, Err)
+    assert (item.status, item.error.code, item.error.outcome) == (500, "unreadable_answer", "unknown")
+
+
+def test_an_answer_that_is_not_a_stream_is_not_read_on_after_the_call() -> None:
+    read: list[int] = []
+    closed = threading.Event()
+
+    def body() -> Iterator[bytes]:
+        try:
+            for n in range(500):
+                read.append(n)
+                time.sleep(0.01)
+                yield b"x"
+        finally:
+            closed.set()
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "application/json"}, content=body())
+
+    client = create_client(ORIGIN, http=httpx.Client(transport=httpx.MockTransport(handle)))
+    (item,) = client.agent.interactions.stream(body=BODY)
+    assert isinstance(item, Err) and item.error.code == "unreadable_answer"
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline and threading.active_count() > 1 and len(read) < 100:
+        time.sleep(0.05)
+        if closed.is_set():
+            break
+    assert len(read) < 100
+
+
 def test_no_answer_at_all_is_a_network_error_outcome_unknown() -> None:
     def handle(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused")

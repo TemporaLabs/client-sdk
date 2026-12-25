@@ -4,6 +4,7 @@ was encoded by an independent ABI encoder, so the decoder is never checked again
 
 from __future__ import annotations
 
+import itertools
 import math
 from datetime import UTC, datetime
 from typing import Any, ClassVar
@@ -41,6 +42,14 @@ SALE_FIELDS = [
 ]
 ASSET_FIELDS = [{"name": "assetId", "type": "string"}, {"name": "amountRaw", "type": "string"}]
 NONCE = "0x" + "00" * 32
+_NONCES = itertools.count(1)
+
+
+def new_nonce() -> str:
+    """Each authorization has a nonce of its own, as the provider's do."""
+    return f"0x{next(_NONCES):064x}"
+
+
 DOMAIN_1 = {"name": "Glider Withdrawal Authorization", "version": "1", "chainId": 56, "verifyingContract": SA}
 
 
@@ -55,7 +64,7 @@ def transfer_auth(
             "portfolioId": "P1",
             "recipientAccountId": f"eip155:56:{OWNER}",
             "assets": [{"assetId": USDT, "amountRaw": "25000000000000000000"}],
-            "nonce": NONCE,
+            "nonce": new_nonce(),
             "expiresAt": EXPIRES,
             **(message or {}),
         },
@@ -72,7 +81,7 @@ def sale_auth(message: dict[str, Any] | None = None) -> dict[str, Any]:
             "portfolioId": "P1",
             "recipientAccountId": f"eip155:56:{OWNER}",
             "assets": [{"assetId": TOKEN, "amountRaw": "400"}],
-            "nonce": NONCE,
+            "nonce": new_nonce(),
             "expiresAt": EXPIRES,
             "liquidate": True,
             "settlementAssetId": USDT,

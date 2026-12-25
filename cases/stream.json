@@ -593,7 +593,7 @@
    ]
   },
   {
-   "name": "a resume the API refuses ends with its error",
+   "name": "a resume the API refuses ends with its error, outcome unknown: the interaction had started",
    "answers": [
     {
      "status": 200,
@@ -615,7 +615,71 @@
      "failure": {
       "status": 400,
       "code": "last_event_id_invalid",
-      "outcome": "refused"
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.0"
+   ]
+  },
+  {
+   "name": "a resume answered 429 ends with outcome unknown, not refused",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\n"
+    },
+    {
+     "status": 429,
+     "contentType": "application/json",
+     "body": "{\"error\": {\"code\": \"rate_limited\", \"message\": \"Not now.\", \"outcome\": \"refused\"}}"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "failure": {
+      "status": 429,
+      "code": "rate_limited",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.0"
+   ]
+  },
+  {
+   "name": "a resume answered 500 ends with outcome unknown, not failed",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\n"
+    },
+    {
+     "status": 500,
+     "contentType": "application/json",
+     "body": "{\"error\": {\"code\": \"internal_error\", \"message\": \"Not now.\", \"outcome\": \"failed\"}}"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "failure": {
+      "status": 500,
+      "code": "internal_error",
+      "outcome": "unknown"
      }
     }
    ],
