@@ -6,7 +6,7 @@ import { checkPortfolioDeposit, checkPortfolioWithdrawal } from '../src/checkPor
 // The caller's own input to the checks before signing, from cases/check-inputs.json, which the Python tests read too.
 // Plain JavaScript and JSON reach these checks without the types, so the input is `any` here on purpose.
 type Json = Record<string, any>
-type Case = { case: string; check: string; base: string; admit: boolean; reason?: string; intent?: Json | null; drop?: string[]; steps?: unknown }
+type Case = { case: string; check: string; base: string; admit: boolean; reason?: string; intent?: Json | null; drop?: string[]; steps?: unknown; step?: Json; payload?: Json; dropPayload?: string[] }
 const fx = JSON.parse(readFileSync(join(__dirname, '..', '..', 'cases', 'check-inputs.json'), 'utf8')) as { bases: Record<string, Json>; cases: Case[] }
 
 const CHECKS: Record<string, (base: Json, steps: any, intent: any) => { ok: boolean; reason?: string }> = {
@@ -17,13 +17,29 @@ const CHECKS: Record<string, (base: Json, steps: any, intent: any) => { ok: bool
   checkPortfolioWithdrawal: (_b, steps, intent) => checkPortfolioWithdrawal(steps, intent),
 }
 
+/** The base with the case's `step`, `payload` and `dropPayload` put on its first step. */
+function baseOf(c: Case): Json {
+  const base = JSON.parse(JSON.stringify(fx.bases[c.base]!)) as Json
+  if (!c.step && !c.payload && !c.dropPayload) return base
+  const first = (base['request']?.steps ?? base['steps'])[0] as Json
+  Object.assign(first, c.step)
+  Object.assign(first['payload'], c.payload)
+  for (const k of c.dropPayload ?? []) delete first['payload'][k]
+  return base
+}
+
 describe("the caller's own input: the shared cases (cases/check-inputs.json)", () => {
   it.each(fx.cases.map((c) => [c.case, c] as const))('%s', (_name, c) => {
-    const base = fx.bases[c.base]!
+    const base = baseOf(c)
     const intent = c.intent === null ? null : Object.fromEntries(Object.entries({ ...base['intent'], ...c.intent }).filter(([k]) => !c.drop?.includes(k)))
     const r = CHECKS[c.check]!(base, 'steps' in c ? c.steps : base['steps'], intent)
     expect({ ok: r.ok, reason: r.reason }).toEqual({ ok: c.admit, reason: c.reason })
   })
+})
+
+it.each([NaN, Infinity, undefined, BigInt(0), new Date(0)])('checkStep refuses a now of %s', (now) => {
+  const { steps, intent } = fx.bases['vaultDeposit']!
+  expect(checkStep(steps[0], { ...intent, now } as never)).toEqual({ ok: false, reason: 'now is not a finite number of milliseconds' })
 })
 
 it('checkBundle refuses a null request', () => expect(checkBundle(null as never, fx.bases['vaultBundle']!['intent'])).toEqual({ ok: false, reason: 'the request has no steps' }))

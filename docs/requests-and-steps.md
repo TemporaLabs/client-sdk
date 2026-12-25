@@ -120,9 +120,13 @@ A product's `kind` says which check applies: `vault` takes `checkSteps` (below),
 calldata and refuses it unless it is exactly what the owner asked for. It never trusts what a step says
 about itself (`purpose`, `checks`). A step whose `payload` has any field beyond the API's own (`to`, `data` and
 `value`, with `generation` and `expiresAt`) is refused too, because a wallet would act on a field such as `gas`
-or `authorizationList` that no check reads. Pass `request.steps` as the client returns it. The `intent` comes from what you know independently of the request:
+or `authorizationList` that no check reads. A `generation` or `expiresAt` that is there must have the form the API's
+document gives it. Give the time as `now` in the `intent` (milliseconds since the epoch) and a step whose `expiresAt` is `now` or
+earlier is refused; so is one with a payload and no `expiresAt`, and any `now` that is not a finite number. Without `now`, no time is
+compared. `now` is your own clock's time, so still read the request again just before you ask the wallet, and send only when `next` says
+`send` for that step. Pass `request.steps` as the client returns it. The `intent` comes from what you know independently of the request:
 the vault's record (`chain`, `vaultAddress`, `assetAddress`), the owner's own address, and the amount they
-asked for, in raw units.
+asked for, in raw units. Only those fields are enforced: any other field you add to the `intent` is ignored.
 
 **Never looser than the API.** The checks may refuse what the API would allow, never the reverse. A vault or
 portfolio must be on an EVM chain the API serves (`SERVED_CHAINS`, the chains `chains.list` lists at the API version this
@@ -142,7 +146,8 @@ import { checkSteps } from '@temporalabs/client'
 const product = await client.products.get({ path: { id } })
 if (!product.ok || !product.body.vault) throw new Error('not a vault')
 const intent = { action: 'deposit' as const, vault: product.body.vault, owner, assets: '2000000' }
-const verdict = checkSteps(request.steps, intent)
+// Right before the wallet is asked, with the time as it is then.
+const verdict = checkSteps(request.steps, { ...intent, now: Date.now() })
 if (!verdict.ok) throw new Error(`not signing step ${verdict.step}: ${verdict.reason}`)
 ```
 
@@ -188,7 +193,7 @@ import { checkBundle } from '@temporalabs/client'
 
 declare const provider: { request(args: { method: string; params: unknown[] }): Promise<{ id: string }> }
 
-const verdict = checkBundle(request, intent)
+const verdict = checkBundle(request, { ...intent, now: Date.now() })
 if (verdict.ok && request.bundle) {
   const { id } = await provider.request({ method: 'wallet_sendCalls', params: [request.bundle.sendCalls] })
   // Poll wallet_getCallsStatus, then hand its answer back on the first step (Submit a step, below).
@@ -296,7 +301,7 @@ it now stands. The body is one of:
 | `transaction` | `txHash`, `wallet` (`{ nonce, from, blockNumber }` or `null`) | A `send_transaction` step that was sent. |
 | `attempt` | `attemptId`, `broadcast`: `unknown` or `declined` | A send step's attempt whose broadcast was declined, or is not known. |
 | `refresh` | `expectedGeneration` | A step's payload, by the `generation` you hold. |
-| `bundle` | `id`, `status` | A bundle sent with `wallet_sendCalls`: `id` is the batch id the wallet answered, `status` its raw `wallet_getCallsStatus` answer. Submitted on the bundle's first step. |
+| `bundle` | `id`, `status` | A bundle sent with `wallet_sendCalls`: `id` is the batch id the wallet answered, `status` its raw `wallet_getCallsStatus` answer. Submitted on the bundle's first step. If your wallet sends the approval and the deposit together, report the batch id, never a `transaction`. |
 
 The API acts on a `bundle` body only once the status is final (`200`, `500` or `600`) and its receipts name
 every step; anything else changes nothing, so keep polling and submit again. It still checks each step on its own
@@ -327,8 +332,8 @@ const client = createClient({ baseUrl: 'https://<api origin>', clientKey: requir
 type Known = 'sign_message' | 'sign_typed_data' | 'send_transaction'
 const is = <K extends Known>(s: Step, kind: K): s is Extract<Step, { kind: K }> => s.kind === kind
 
-// Check the steps before anything is signed (above): checkSteps for a vault, the two portfolio checks for a
-// portfolio. A portfolio withdrawal's check takes `signed`, the typed data signed so far, in its intent.
+// Check the steps before anything is signed (above), with the time as `now`: checkSteps for a vault, the two
+// portfolio checks for a portfolio. A portfolio withdrawal's check takes `signed`, the typed data signed so far, in its intent.
 declare function checkBeforeSigning(steps: Request['steps'], signed: readonly unknown[]): { ok: true } | { ok: false; reason: string }
 
 /** The step the API asks for now, by `next`: only `send`, `sign` and `sign_again` ask the wallet for anything. */

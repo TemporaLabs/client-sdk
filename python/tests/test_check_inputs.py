@@ -3,7 +3,9 @@ tests read too."""
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, Final
 
 import pytest
@@ -27,14 +29,34 @@ CHECKS: Final[dict[str, Callable[[Any, Any, Any], Any]]] = {
 }
 
 
+def _base_of(c: dict[str, Any]) -> dict[str, Any]:
+    """The base with the case's `step`, `payload` and `dropPayload` put on its first step."""
+    base: dict[str, Any] = copy.deepcopy(FX["bases"][c["base"]])
+    if not any(k in c for k in ("step", "payload", "dropPayload")):
+        return base
+    first = base.get("request", base)["steps"][0]
+    first.update(c.get("step", {}))
+    first["payload"].update(c.get("payload", {}))
+    for k in c.get("dropPayload", []):
+        del first["payload"][k]
+    return base
+
+
 @pytest.mark.parametrize("c", FX["cases"], ids=lambda c: c["case"])
 def test_the_shared_cases(c: dict[str, Any]) -> None:
-    base = FX["bases"][c["base"]]
+    base = _base_of(c)
     intent: Any = None if c.get("intent", {}) is None else {**base["intent"], **c.get("intent", {})}
     for k in c.get("drop", []):
         del intent[k]
     r = CHECKS[c["check"]](base, c["steps"] if "steps" in c else base.get("steps"), intent)
     assert (r.ok, r.reason or None) == (c["admit"], c.get("reason"))
+
+
+@pytest.mark.parametrize("now", [float("nan"), float("inf"), datetime(2026, 1, 1, tzinfo=UTC)])
+def test_check_step_refuses_a_now_that_is_not_a_finite_number(now: Any) -> None:
+    b = FX["bases"]["vaultDeposit"]
+    r = check_step(b["steps"][0], {**b["intent"], "now": now})
+    assert (r.ok, r.reason) == (False, "now is not a finite number of milliseconds")
 
 
 def test_check_bundle_refuses_a_null_request() -> None:

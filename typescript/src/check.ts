@@ -25,16 +25,23 @@
  * bytes. A request is `[approve, deposit]`, `[deposit]` or one withdrawal, in that order. Nothing here calls the
  * network or signs.
  */
+import { z } from 'zod'
+
 import { decodeCall, type Word } from './abi/calldata.js'
 import { UINT256_DIGITS, isAddress, same, servedChain } from './evm.js'
 
 /** The vault as the product record names it (`product.vault`). */
 export type VaultOnChain = { chain: string; vaultAddress: string; assetAddress: string }
 
-/** What the owner asked for, in the terms of the vault record. Amounts are raw integers as decimal strings. */
-export type VaultIntent =
+/**
+ * What the owner asked for, in the terms of the vault record. Amounts are raw integers as decimal strings. `now`, when
+ * given, is the current time in milliseconds since the epoch: a step whose `expiresAt` is `now` or earlier is refused, and
+ * so is one with a payload and no `expiresAt`. Left out, no time is compared.
+ */
+export type VaultIntent = { now?: number } & (
   | { action: 'deposit'; vault: VaultOnChain; owner: string; assets: string }
   | { action: 'withdraw'; vault: VaultOnChain; owner: string; amount: { kind: 'assets'; raw: string } | { kind: 'shares'; raw: string } | { kind: 'all' } }
+)
 
 /**
  * The parts of a step this check reads. Any release's step type fits it, including the client's own `Step`, so
@@ -80,6 +87,22 @@ export function payloadOf(payload: unknown, kind: keyof typeof PAYLOAD_FIELDS): 
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null
   const allowed: readonly string[] = PAYLOAD_FIELDS[kind]
   return ownFieldsOnly(payload) && Object.keys(payload).every((k) => allowed.includes(k)) ? (payload as Record<string, unknown>) : null
+}
+
+// A time as the API's document writes it, read as the client reads an answer's.
+const TIME = /* @__PURE__ */ z.iso.datetime({ offset: true })
+/**
+ * Why a payload's `generation` or `expiresAt` is not as the API's document has it, or why it has expired by `now`; or
+ * nothing. Either may be left out when no `now` is given: neither goes to a wallet.
+ */
+function untimely(p: Record<string, unknown>, now: number | undefined): string | undefined {
+  if (p.generation !== undefined && !(Number.isSafeInteger(p.generation) && (p.generation as number) >= 1)) return "the payload's generation is not a whole number from 1"
+  if (p.expiresAt !== undefined && !TIME.safeParse(p.expiresAt).success) return "the payload's expiresAt is not a date and time with a zone, such as 2026-01-31T12:00:00Z"
+  if (now === undefined) return undefined
+  if (p.expiresAt === undefined) return "the payload has no expiresAt to compare with now"
+  // Written so that a time that cannot be read is refused too.
+  if (!(now < Date.parse(p.expiresAt as string))) return "the payload's expiresAt has passed"
+  return undefined
 }
 
 export type VaultCall = 'approve' | 'deposit' | 'withdraw' | 'redeem'
@@ -141,9 +164,11 @@ function decode(data: string): Decoded | string {
 
 /** Why an intent is outside its documented shape, read from plain JS or JSON as well as typed code; or nothing. */
 function intentProblem(intent: VaultIntent): string | undefined {
-  const i = orEmpty(intent) as { action?: unknown; amount?: { kind?: unknown } }
+  const i = orEmpty(intent) as { action?: unknown; amount?: { kind?: unknown }; now?: unknown }
   if (i.action !== 'deposit' && i.action !== 'withdraw') return `the intent's action ${JSON.stringify(i.action)} is not deposit or withdraw`
   if (i.action === 'withdraw' && !AMOUNT_KINDS.includes(i.amount?.kind as string)) return `the withdrawal's amount kind ${JSON.stringify(i.amount?.kind)} is not assets, shares or all`
+  // A `now` that is there is read, whatever it holds: an undefined one does not count as left out.
+  if ('now' in i && !(typeof i.now === 'number' && Number.isFinite(i.now))) return 'now is not a finite number of milliseconds'
   // Checked here, so every check (checkSteps too, for a step with nothing to sign yet) reads a complete record.
   const v = (intent as { vault?: unknown }).vault as { vaultAddress?: unknown; assetAddress?: unknown; chain?: unknown } | null | undefined
   if (typeof v !== 'object' || v === null || !isAddress(v.vaultAddress) || !isAddress(v.assetAddress) || typeof v.chain !== 'string' || !v.chain) return 'the vault record is not complete'
@@ -174,6 +199,8 @@ function readStep(given: StepToCheck, intent: VaultIntent, expected?: VaultCall)
   if (step.payload === undefined) return refuse('the step has nothing to sign yet')
   const p = payloadOf(step.payload, 'send_transaction')
   if (!p) return refuse(`the step's payload is not an object of only ${PAYLOAD_FIELDS.send_transaction.join(', ')}`)
+  const bad = untimely(p, intent.now)
+  if (bad) return refuse(bad)
   if (typeof p.to !== 'string' || typeof p.data !== 'string' || typeof p.value !== 'string') return refuse('the step has nothing to sign yet')
   if (p.value !== '0') return refuse('the step sends value; a vault call carries none')
   if (!isAddress(p.to)) return refuse('the step is not sent to an address')

@@ -1,5 +1,5 @@
 {
-  "comment": "What the checks before signing refuse in the caller's own input, alike in both clients. Each case takes its base's steps (or request) and intent, puts `intent` over that intent (or null in its place), leaves out the fields in `drop`, and takes `steps` in place of the base's when it has them. typescript/tests/checkInputs.test.ts and python/tests/test_check_inputs.py both read this file.",
+  "comment": "What the checks before signing refuse in the caller's own input, alike in both clients. Each case takes its base's steps (or request) and intent, puts `intent` over that intent (or null in its place), leaves out the fields in `drop`, and takes `steps` in place of the base's when it has them. `step` goes over the first step, `payload` over that step's payload, and `dropPayload` leaves out fields of it. typescript/tests/checkInputs.test.ts and python/tests/test_check_inputs.py both read this file.",
   "bases": {
     "vaultDeposit": {
       "steps": [
@@ -1029,6 +1029,520 @@
       },
       "admit": false,
       "reason": "what was given cannot be read"
+    },
+    {
+      "case": "checkStep: a generation that is 0",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "generation": 0
+      },
+      "admit": false,
+      "reason": "the payload's generation is not a whole number from 1"
+    },
+    {
+      "case": "checkStep: a generation that is a negative",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "generation": -1
+      },
+      "admit": false,
+      "reason": "the payload's generation is not a whole number from 1"
+    },
+    {
+      "case": "checkStep: a generation that is a fraction",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "generation": 1.5
+      },
+      "admit": false,
+      "reason": "the payload's generation is not a whole number from 1"
+    },
+    {
+      "case": "checkStep: a generation that is a number as text",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "generation": "1"
+      },
+      "admit": false,
+      "reason": "the payload's generation is not a whole number from 1"
+    },
+    {
+      "case": "checkStep: a generation that is null",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "generation": null
+      },
+      "admit": false,
+      "reason": "the payload's generation is not a whole number from 1"
+    },
+    {
+      "case": "checkStep: a generation that is true",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "generation": true
+      },
+      "admit": false,
+      "reason": "the payload's generation is not a whole number from 1"
+    },
+    {
+      "case": "checkStep: a generation that is too large to be exact",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "generation": 9007199254740992
+      },
+      "admit": false,
+      "reason": "the payload's generation is not a whole number from 1"
+    },
+    {
+      "case": "checkStep: an expiresAt that is a word",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "expiresAt": "soon"
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt is not a date and time with a zone, such as 2026-01-31T12:00:00Z"
+    },
+    {
+      "case": "checkStep: an expiresAt that is empty",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "expiresAt": ""
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt is not a date and time with a zone, such as 2026-01-31T12:00:00Z"
+    },
+    {
+      "case": "checkStep: an expiresAt that is a number",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "expiresAt": 1794830400
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt is not a date and time with a zone, such as 2026-01-31T12:00:00Z"
+    },
+    {
+      "case": "checkStep: an expiresAt that is null",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "expiresAt": null
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt is not a date and time with a zone, such as 2026-01-31T12:00:00Z"
+    },
+    {
+      "case": "checkStep: an expiresAt that is a date alone",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "expiresAt": "2026-11-16"
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt is not a date and time with a zone, such as 2026-01-31T12:00:00Z"
+    },
+    {
+      "case": "checkStep: an expiresAt that is a time with no zone",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "expiresAt": "2026-11-16T12:00:00"
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt is not a date and time with a zone, such as 2026-01-31T12:00:00Z"
+    },
+    {
+      "case": "checkStep: an expiresAt that is a day that does not exist",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "expiresAt": "2026-02-30T12:00:00Z"
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt is not a date and time with a zone, such as 2026-01-31T12:00:00Z"
+    },
+    {
+      "case": "checkSteps: a generation that is 0",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "payload": {
+        "generation": 0
+      },
+      "admit": false,
+      "reason": "the payload's generation is not a whole number from 1"
+    },
+    {
+      "case": "checkSteps: an expiresAt that is a word",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "payload": {
+        "expiresAt": "soon"
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt is not a date and time with a zone, such as 2026-01-31T12:00:00Z"
+    },
+    {
+      "case": "checkBundle: a generation that is 0",
+      "check": "checkBundle",
+      "base": "vaultBundle",
+      "payload": {
+        "generation": 0
+      },
+      "admit": false,
+      "reason": "step 0: the payload's generation is not a whole number from 1"
+    },
+    {
+      "case": "checkBundle: an expiresAt that is a word",
+      "check": "checkBundle",
+      "base": "vaultBundle",
+      "payload": {
+        "expiresAt": "soon"
+      },
+      "admit": false,
+      "reason": "step 0: the payload's expiresAt is not a date and time with a zone, such as 2026-01-31T12:00:00Z"
+    },
+    {
+      "case": "checkStep: no generation and no expiresAt",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "dropPayload": [
+        "generation",
+        "expiresAt"
+      ],
+      "admit": true
+    },
+    {
+      "case": "checkStep: a later generation, and an expiresAt with milliseconds",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "generation": 2,
+        "expiresAt": "2026-11-16T12:00:00.123Z"
+      },
+      "admit": true
+    },
+    {
+      "case": "checkStep: an expiresAt that has passed",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "payload": {
+        "expiresAt": "2020-01-01T00:00:00Z"
+      },
+      "admit": true
+    },
+    {
+      "case": "checkStep: a field of the step that this client does not know",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "step": {
+        "later": {
+          "gas": "0x1"
+        }
+      },
+      "admit": true
+    },
+    {
+      "case": "checkStep: now one millisecond before expiresAt",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1794830399999
+      },
+      "admit": true
+    },
+    {
+      "case": "checkStep: now equal to expiresAt",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1794830400000
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt has passed"
+    },
+    {
+      "case": "checkStep: now after expiresAt",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1794830400001
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt has passed"
+    },
+    {
+      "case": "checkStep: now given as text",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": "1794830399999"
+      },
+      "admit": false,
+      "reason": "now is not a finite number of milliseconds"
+    },
+    {
+      "case": "checkStep: now given as null",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": null
+      },
+      "admit": false,
+      "reason": "now is not a finite number of milliseconds"
+    },
+    {
+      "case": "checkSteps: now one millisecond before expiresAt",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1794830399999
+      },
+      "admit": true
+    },
+    {
+      "case": "checkSteps: now equal to expiresAt",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1794830400000
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt has passed"
+    },
+    {
+      "case": "checkSteps: now after expiresAt",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1794830400001
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt has passed"
+    },
+    {
+      "case": "checkSteps: now given as text",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": "1794830399999"
+      },
+      "admit": false,
+      "reason": "now is not a finite number of milliseconds"
+    },
+    {
+      "case": "checkSteps: now given as null",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": null
+      },
+      "admit": false,
+      "reason": "now is not a finite number of milliseconds"
+    },
+    {
+      "case": "checkBundle: now one millisecond before expiresAt",
+      "check": "checkBundle",
+      "base": "vaultBundle",
+      "intent": {
+        "now": 1794830399999
+      },
+      "admit": true
+    },
+    {
+      "case": "checkBundle: now equal to expiresAt",
+      "check": "checkBundle",
+      "base": "vaultBundle",
+      "intent": {
+        "now": 1794830400000
+      },
+      "admit": false,
+      "reason": "step 0: the payload's expiresAt has passed"
+    },
+    {
+      "case": "checkBundle: now after expiresAt",
+      "check": "checkBundle",
+      "base": "vaultBundle",
+      "intent": {
+        "now": 1794830400001
+      },
+      "admit": false,
+      "reason": "step 0: the payload's expiresAt has passed"
+    },
+    {
+      "case": "checkBundle: now given as text",
+      "check": "checkBundle",
+      "base": "vaultBundle",
+      "intent": {
+        "now": "1794830399999"
+      },
+      "admit": false,
+      "reason": "now is not a finite number of milliseconds"
+    },
+    {
+      "case": "checkBundle: now given as null",
+      "check": "checkBundle",
+      "base": "vaultBundle",
+      "intent": {
+        "now": null
+      },
+      "admit": false,
+      "reason": "now is not a finite number of milliseconds"
+    },
+    {
+      "case": "checkStep: now given as true",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": true
+      },
+      "admit": false,
+      "reason": "now is not a finite number of milliseconds"
+    },
+    {
+      "case": "checkStep: now given, and no expiresAt",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1794830399999
+      },
+      "dropPayload": [
+        "expiresAt"
+      ],
+      "admit": false,
+      "reason": "the payload has no expiresAt to compare with now"
+    },
+    {
+      "case": "checkStep: now before an expiresAt in another zone",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1794830399999
+      },
+      "payload": {
+        "expiresAt": "2026-11-16T14:00:00+02:00"
+      },
+      "admit": true
+    },
+    {
+      "case": "checkStep: now equal to an expiresAt in another zone",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1794830400000
+      },
+      "payload": {
+        "expiresAt": "2026-11-16T14:00:00+02:00"
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt has passed"
+    },
+    {
+      "case": "checkStep: now one millisecond before an expiresAt cut to its milliseconds",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1794830400122
+      },
+      "payload": {
+        "expiresAt": "2026-11-16T12:00:00.1239Z"
+      },
+      "admit": true
+    },
+    {
+      "case": "checkStep: now equal to an expiresAt cut to its milliseconds",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1794830400123
+      },
+      "payload": {
+        "expiresAt": "2026-11-16T12:00:00.1239Z"
+      },
+      "admit": false,
+      "reason": "the payload's expiresAt has passed"
+    },
+    {
+      "case": "checkSteps: the second step alone has expired",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1794830399999
+      },
+      "steps": [
+        {
+          "stepId": "s0",
+          "chainId": "eip155:8453",
+          "state": "ready",
+          "checks": [],
+          "kind": "send_transaction",
+          "purpose": "approve",
+          "payload": {
+            "generation": 1,
+            "expiresAt": "2026-11-16T12:00:00Z",
+            "to": "0x6666666666666666666666666666666666666666",
+            "data": "0x095ea7b3000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000001e8480",
+            "value": "0"
+          },
+          "fee": {
+            "chain": "eip155:8453",
+            "block": "1",
+            "estimate": "50000",
+            "estimateSource": "node",
+            "gasLimit": "60000",
+            "bufferBps": 2000,
+            "fees": null,
+            "l1Fee": null,
+            "maxCost": null,
+            "nativeAsset": {
+              "symbol": "ETH",
+              "decimals": 18
+            },
+            "advisory": true
+          }
+        },
+        {
+          "stepId": "s1",
+          "chainId": "eip155:8453",
+          "state": "ready",
+          "checks": [],
+          "kind": "send_transaction",
+          "purpose": "deposit",
+          "payload": {
+            "generation": 1,
+            "expiresAt": "2026-11-16T11:00:00Z",
+            "to": "0x5555555555555555555555555555555555555555",
+            "data": "0x6e553f6500000000000000000000000000000000000000000000000000000000001e848000000000000000000000000000000000000000000000000000000000000000a1",
+            "value": "0"
+          },
+          "fee": {
+            "chain": "eip155:8453",
+            "block": "1",
+            "estimate": "50000",
+            "estimateSource": "node",
+            "gasLimit": "60000",
+            "bufferBps": 2000,
+            "fees": null,
+            "l1Fee": null,
+            "maxCost": null,
+            "nativeAsset": {
+              "symbol": "ETH",
+              "decimals": 18
+            },
+            "advisory": true
+          }
+        }
+      ],
+      "admit": false,
+      "reason": "the payload's expiresAt has passed"
     }
   ]
 }
