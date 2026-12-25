@@ -37,7 +37,7 @@
  */
 import { decodeCall } from './abi/calldata.js'
 import { CHAIN, UINT256_DIGITS, isAddress, same, servedChain } from './evm.js'
-import { NOT_A_LIST, PAYLOAD_FIELDS, isPlainList, orEmpty, ownFieldsOnly, payloadOf } from './check.js'
+import { NOT_A_LIST, PAYLOAD_FIELDS, UNREADABLE, isPlainList, orEmpty, ownFieldsOnly, payloadOf, refusing } from './check.js'
 
 /** What the owner asked to withdraw from a portfolio, and what the caller knows independently of the steps. */
 export type PortfolioWithdrawalIntent = {
@@ -318,7 +318,7 @@ function signedAssets(m: Record<string, unknown>, sale: boolean, terms: Terms, i
   if (!isPlainList(assets)) return NOT_THE_FORM
   const signed: Amounts = new Map()
   for (const x of assets) {
-    if (x === null || typeof x !== 'object') return NOT_THE_FORM
+    if (!isRecord(x)) return NOT_THE_FORM
     const e = x as { assetId?: unknown; amountRaw?: unknown }
     const key = assetKey(e.assetId)
     if (!key || terms.ref !== key.split(/[:/]/)[1] || typeof e.amountRaw !== 'string' || !RAW_POSITIVE.test(e.amountRaw)) {
@@ -350,6 +350,10 @@ function checkBound(totals: Amounts, intent: PortfolioWithdrawalIntent, terms: T
 
 /** Every step of a portfolio withdrawal, together: each batch's authorization, then the totals against the holdings. */
 export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[], asked: PortfolioWithdrawalIntent): PortfolioWithdrawalCheck {
+  return refusing(() => readPortfolioWithdrawal(steps, asked), { ok: false, step: null, reason: UNREADABLE })
+}
+
+function readPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[], asked: PortfolioWithdrawalIntent): PortfolioWithdrawalCheck {
   const intent = orEmpty(asked)
   const whole = (reason: string) => ({ ok: false as const, step: null, reason })
   const terms = withdrawalTerms(steps, intent)
@@ -442,6 +446,10 @@ function readPlan(plan: unknown): Amounts | null {
 
 /** A portfolio deposit's steps: the enrol signature when there is one, then the transfer. */
 export function checkPortfolioDeposit(steps: readonly PortfolioStepToCheck[], asked: PortfolioDepositIntent): PortfolioDepositCheck {
+  return refusing(() => readPortfolioDeposit(steps, asked), { ok: false, step: null, reason: UNREADABLE })
+}
+
+function readPortfolioDeposit(steps: readonly PortfolioStepToCheck[], asked: PortfolioDepositIntent): PortfolioDepositCheck {
   const intent = orEmpty(asked)
   const whole = (reason: string) => ({ ok: false as const, step: null, reason })
   const ref = servedChain(intent.chain)

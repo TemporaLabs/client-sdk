@@ -31,13 +31,15 @@ intent is a mapping with the names below.
 
 from __future__ import annotations
 
+import functools
+import inspect
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Any, Final, Literal, NotRequired, TypedDict
+from typing import Any, Final, Literal, NotRequired, Protocol, TypedDict
 
 from pydantic import BaseModel
 
@@ -82,6 +84,45 @@ class VaultIntent(TypedDict):
 
 
 VaultCall = Literal["approve", "deposit", "withdraw", "redeem"]
+
+
+# Why a check refuses what it cannot read to the end, such as a value nested too deeply.
+UNREADABLE: Final = "what was given cannot be read"
+
+
+# The longest reason a check gives, in characters: a reason may name a value from the input, however long
+# that is.
+_MAX_REASON: Final = 1000
+
+
+class _Answer(Protocol):
+    @property
+    def ok(self) -> bool: ...
+    @property
+    def reason(self) -> str | None: ...
+
+
+def refusing[**P, R: _Answer](result: Callable[..., R]) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """The check, answering with a refusal when reading what it was given raises, or when its reason would be
+    too long: a check never raises for its input. A call with the wrong arguments still raises `TypeError`."""
+
+    def of(check: Callable[P, R]) -> Callable[P, R]:
+        signature = inspect.signature(check)
+
+        @functools.wraps(check)
+        def checked(*args: P.args, **kwargs: P.kwargs) -> R:
+            signature.bind(*args, **kwargs)
+            try:
+                answer = check(*args, **kwargs)
+            # Not `BaseException`, on purpose: an interrupt or an exit passes through.
+            except Exception:
+                return result(ok=False, reason=UNREADABLE)
+            too_long = not answer.ok and len(answer.reason or "") > _MAX_REASON
+            return result(ok=False, reason=UNREADABLE) if too_long else answer
+
+        return checked
+
+    return of
 
 
 @dataclass(frozen=True)
@@ -266,6 +307,7 @@ def _exact(raw: Any, n: int | str | None) -> bool:
     )
 
 
+@refusing(StepCheck)
 def check_step(
     step: Any, intent: VaultIntent | Mapping[str, Any], expected: VaultCall | None = None
 ) -> StepCheck:
@@ -370,6 +412,7 @@ _SHAPES: Final[Mapping[str, tuple[tuple[VaultCall, ...], ...]]] = {
 }
 
 
+@refusing(StepsCheck)
 def check_steps(steps: Sequence[Any], intent: VaultIntent | Mapping[str, Any]) -> StepsCheck:
     """Every step of a request: each one that has something to sign is checked by `check_step`, and the steps
     together must be one of the admitted shapes. A step with nothing to sign yet (a deposit waiting on its
@@ -463,6 +506,7 @@ def _only(x: Any, fields: tuple[str, ...]) -> bool:
     return isinstance(x, Mapping) and all(k in fields for k in x)
 
 
+@refusing(BundleCheck)
 def check_bundle(request: Any, intent: VaultIntent | Mapping[str, Any]) -> BundleCheck:
     """A vault deposit's `bundle`, the steps offered as one `wallet_sendCalls` batch, checked before it goes
     to the wallet. The steps themselves must pass `check_steps` with nothing pending; the bundle must then be

@@ -5,6 +5,16 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+### Changed
+
+- **The TypeScript package's `llms.txt` says which key the agent calls need:** a client key that may use the agent.
+- **The checks before signing always answer** (both languages). A value they cannot read, such as one nested very deeply, is
+  refused with the reason `what was given cannot be read`. A reason has at most 1,000 characters.
+- **A stream's event has a longest length** (both languages): 16 Mi characters, as each language counts a string's
+  length. A longer one ends the stream with `unreadable_answer` and the outcome `unknown`; read the interaction by its id. An
+  error answer's body has the same limit, in bytes in Python.
+- **In TypeScript, a null `lastEventId` counts as left out,** as `None` does in Python.
+
 ## [v0.2.7] - 2026-12-25
 
 ### Changed
@@ -49,7 +59,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   hold, so an unclear value there is refused rather than interpreted:
   - `checkPortfolioWithdrawal` refuses `holdings` that name one asset twice, in whatever letter case (both languages).
   - In TypeScript, `checkStep`, `checkSteps`, `checkBundle`, `checkPortfolioDeposit` and `checkPortfolioWithdrawal`
-    refuse an amount, a fraction or a holding given as a number, as Python does. The types already asked for a string.
+    refuse an amount or a fraction given as a number, as Python does. A holding given as a number counts as nothing
+    held, so a withdrawal that moves that asset is refused. The types already asked for a string.
   - Every check returns a refusal for a missing intent, for steps that are not a list and for a missing step, and
     `checkPortfolioWithdrawal` for missing or null `holdings`, instead of raising (both languages).
   - In TypeScript, a payload, a bundle or typed data with an inherited field is refused, as an own `__proto__` key was,

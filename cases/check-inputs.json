@@ -501,6 +501,19 @@
       }
     },
     {
+      "case": "checkPortfolioWithdrawal: a holding as a number, for an asset the withdrawal does not move",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": true,
+      "intent": {
+        "holdings": {
+          "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955": "25000000000000000000",
+          "eip155:56/erc20:0x1234567890123456789012345678901234567890": "400",
+          "eip155:56/erc20:0x2222222222222222222222222222222222222222": 25
+        }
+      }
+    },
+    {
       "case": "checkPortfolioWithdrawal: no holdings",
       "check": "checkPortfolioWithdrawal",
       "base": "portfolioWithdrawal",
@@ -818,6 +831,184 @@
       ],
       "admit": false,
       "reason": "a step of kind undefined is not a withdrawal authorization"
+    },
+    {
+      "case": "checkPortfolioWithdrawal: a signed asset given as a list",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "steps": [
+        {
+          "kind": "sign_typed_data",
+          "chainId": "eip155:56",
+          "plan": {
+            "liquidate": false,
+            "assets": [
+              {
+                "assetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955",
+                "amountRaw": "25000000000000000000"
+              }
+            ]
+          },
+          "payload": {
+            "typedData": {
+              "domain": {
+                "name": "Glider Withdrawal Authorization",
+                "version": "1",
+                "chainId": 56,
+                "verifyingContract": "0x7777777777777777777777777777777777777777"
+              },
+              "types": {
+                "Withdrawal": [
+                  {
+                    "name": "portfolioId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "recipientAccountId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "assets",
+                    "type": "WithdrawalAsset[]"
+                  },
+                  {
+                    "name": "nonce",
+                    "type": "bytes32"
+                  },
+                  {
+                    "name": "expiresAt",
+                    "type": "uint256"
+                  }
+                ],
+                "WithdrawalAsset": [
+                  {
+                    "name": "assetId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "amountRaw",
+                    "type": "string"
+                  }
+                ]
+              },
+              "primaryType": "Withdrawal",
+              "message": {
+                "portfolioId": "P1",
+                "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+                "assets": [
+                  [
+                    "x"
+                  ]
+                ],
+                "nonce": "0x0000000000000000000000000000000000000000000000000000000000000000",
+                "expiresAt": 1793977800
+              }
+            }
+          }
+        },
+        {
+          "kind": "sign_typed_data",
+          "chainId": "eip155:56",
+          "plan": {
+            "liquidate": true,
+            "assets": [
+              {
+                "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+                "amountRaw": "400"
+              }
+            ]
+          },
+          "payload": {
+            "typedData": {
+              "domain": {
+                "name": "Glider Withdrawal Authorization",
+                "version": "2",
+                "chainId": 56,
+                "verifyingContract": "0x7777777777777777777777777777777777777777"
+              },
+              "types": {
+                "Withdrawal": [
+                  {
+                    "name": "portfolioId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "recipientAccountId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "assets",
+                    "type": "WithdrawalAsset[]"
+                  },
+                  {
+                    "name": "nonce",
+                    "type": "bytes32"
+                  },
+                  {
+                    "name": "expiresAt",
+                    "type": "uint256"
+                  },
+                  {
+                    "name": "liquidate",
+                    "type": "bool"
+                  },
+                  {
+                    "name": "settlementAssetId",
+                    "type": "string"
+                  }
+                ],
+                "WithdrawalAsset": [
+                  {
+                    "name": "assetId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "amountRaw",
+                    "type": "string"
+                  }
+                ]
+              },
+              "primaryType": "Withdrawal",
+              "message": {
+                "portfolioId": "P1",
+                "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+                "assets": [
+                  {
+                    "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+                    "amountRaw": "400"
+                  }
+                ],
+                "nonce": "0x0000000000000000000000000000000000000000000000000000000000000001",
+                "expiresAt": 1793977800,
+                "liquidate": true,
+                "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
+              }
+            }
+          }
+        }
+      ],
+      "admit": false,
+      "reason": "it is not in the form the provider's withdrawal authorization takes"
+    },
+    {
+      "case": "checkSteps: an action too long to name",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "intent": {
+        "action": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "admit": false,
+      "reason": "what was given cannot be read"
+    },
+    {
+      "case": "checkPortfolioWithdrawal: a chain too long to name",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "intent": {
+        "chain": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "admit": false,
+      "reason": "what was given cannot be read"
     }
   ]
 }

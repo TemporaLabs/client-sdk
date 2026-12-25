@@ -392,6 +392,78 @@
       }
     },
     {
+      "case": "a null bundle",
+      "admit": false,
+      "reason": "the request offers no bundle; send its steps one at a time",
+      "request": {
+        "steps": [
+          {
+            "stepId": "s0",
+            "chainId": "eip155:8453",
+            "state": "ready",
+            "checks": [],
+            "kind": "send_transaction",
+            "purpose": "approve",
+            "payload": {
+              "generation": 1,
+              "expiresAt": "2026-11-16T12:00:00Z",
+              "to": "0x6666666666666666666666666666666666666666",
+              "data": "0x095ea7b3000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000001e8480",
+              "value": "0"
+            },
+            "fee": {
+              "chain": "eip155:8453",
+              "block": "1",
+              "estimate": "50000",
+              "estimateSource": "node",
+              "gasLimit": "60000",
+              "bufferBps": 2000,
+              "fees": null,
+              "l1Fee": null,
+              "maxCost": null,
+              "nativeAsset": {
+                "symbol": "ETH",
+                "decimals": 18
+              },
+              "advisory": true
+            }
+          },
+          {
+            "stepId": "s1",
+            "chainId": "eip155:8453",
+            "state": "ready",
+            "checks": [],
+            "kind": "send_transaction",
+            "purpose": "deposit",
+            "payload": {
+              "generation": 1,
+              "expiresAt": "2026-11-16T12:00:00Z",
+              "to": "0x5555555555555555555555555555555555555555",
+              "data": "0x6e553f6500000000000000000000000000000000000000000000000000000000001e848000000000000000000000000000000000000000000000000000000000000000a1",
+              "value": "0"
+            },
+            "fee": {
+              "chain": "eip155:8453",
+              "block": "1",
+              "estimate": "50000",
+              "estimateSource": "node",
+              "gasLimit": "60000",
+              "bufferBps": 2000,
+              "fees": null,
+              "l1Fee": null,
+              "maxCost": null,
+              "nativeAsset": {
+                "symbol": "ETH",
+                "decimals": 18
+              },
+              "advisory": true
+            }
+          }
+        ],
+        "bundle": null
+      }
+    },
+    {
       "case": "stepIds in the wrong order",
       "admit": false,
       "reason": "the bundle's stepIds are not the request's steps, in order",

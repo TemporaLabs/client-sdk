@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 import pytest
 from temporalabs_client import Err, create_client
-from temporalabs_client._stream import StreamEvent
+from temporalabs_client._stream import _MAX_EVENT, StreamEvent
 
 CASES = json.loads((Path(__file__).parents[2] / "cases" / "stream.json").read_text(encoding="utf-8"))["cases"]
 BODY = {"parts": [{"kind": "text", "text": "Hello?"}], "idempotencyKey": "k-1"}
@@ -239,3 +239,97 @@ def test_the_whole_call_never_asks_for_a_stream() -> None:
     assert isinstance(r, Err)
     assert (r.status, r.error.code, r.error.outcome) == (0, "stream_needs_stream_call", "failed")
     assert sent == []
+
+
+ACCEPTED = (
+    'id: i-1.0\nevent: accepted\ndata: {"interactionId": "i-1", "conversationId": "c-1", "clientRef": "r-1", '
+    '"expiresAt": "2026-12-05T00:00:00Z"}\n\n'
+)
+MIB = 1024 * 1024
+
+
+def long_answer(
+    status: int, head: str, piece: str, count: int, tail: str = ""
+) -> tuple[dict[str, int], list[StreamEvent | Err]]:
+    """What a client yields when its answer is `head`, then `piece` `count` times, then `tail`; and how many
+    calls it made."""
+    seen = {"calls": 0}
+    kind = "text/event-stream" if status == 200 else "application/json"
+
+    def body() -> Iterator[bytes]:
+        yield head.encode()
+        for _ in range(count):
+            yield piece.encode()
+        yield tail.encode()
+
+    def handle(_: httpx.Request) -> httpx.Response:
+        seen["calls"] += 1
+        return httpx.Response(status, headers={"content-type": kind}, content=body())
+
+    client = create_client(ORIGIN, client_key="k", http=httpx.Client(transport=httpx.MockTransport(handle)))
+    return seen, list(client.agent.interactions.stream(body=BODY))
+
+
+@pytest.mark.parametrize(
+    ("head", "piece", "count"),
+    [
+        ("event: delta\ndata: ", "x" * MIB, 20),
+        ("event: delta\n", f"data: {'x' * MIB}\n", 20),
+        (f"event: delta\ndata: {'x' * 10 * MIB}\ndata: ", "x" * MIB, 10),
+        ("", f'event: delta\ndata: {{"message": 0, "text": "{"x" * _MAX_EVENT}"}}\n\n', 1),
+    ],
+    ids=[
+        "one line that never ends",
+        "data lines with no blank line after them",
+        "a data line and an open line, each under it alone",
+        "an event in one piece",
+    ],
+)
+def test_a_stream_stops_at_an_event_longer_than_the_limit(head: str, piece: str, count: int) -> None:
+    seen, items = long_answer(200, ACCEPTED + head, piece, count)
+    assert [shown(i) for i in items] == [
+        {"event": "accepted", "id": "i-1.0"},
+        {"failure": {"status": 200, "code": "unreadable_answer", "outcome": "unknown"}},
+    ]
+    assert isinstance(items[1], Err)
+    assert "longer than this client reads" in items[1].error.message
+    assert seen["calls"] == 1
+
+
+def test_a_stream_reads_an_event_just_under_the_limit_and_any_number_of_shorter_ones() -> None:
+    text = "x" * MIB
+    head = ACCEPTED + 'event: delta\ndata: {"message": 0, "text": "'
+    _, under = long_answer(200, head, text, _MAX_EVENT // MIB - 1, '"}\n\n')
+    assert isinstance(under[1], StreamEvent)
+    # Each piece ends inside a line.
+    start = 'event: delta\ndata: {"message": 0, "text": "'
+    piece = f'{text}"}}\n\n: {text}\n{start}{text}'
+    _, many = long_answer(200, f"{ACCEPTED}: {text}\n{start}", piece, 19, '"}\n\n')
+    # The body ends before its last event, so the stream is resumed once and carries them again.
+    assert sum(isinstance(i, StreamEvent) and i.event == "delta" for i in many) == 40
+
+
+def test_an_error_answer_longer_than_the_limit_is_unreadable() -> None:
+    head = '{"error": {"code": "agent_busy", "outcome": "refused", "message": "'
+    _, items = long_answer(503, head, "x" * MIB, 20, '"}}')
+    assert [shown(i) for i in items] == [
+        {"failure": {"status": 503, "code": "unreadable_answer", "outcome": "unknown"}}
+    ]
+
+
+@pytest.mark.parametrize("parts", [1, 2])
+def test_a_stream_reads_an_event_of_exactly_the_limit_and_stops_at_one_character_more(parts: int) -> None:
+    # An event's length is its lines', without their line breaks.
+    name, start = "event: delta", 'data: {"message": 0, "text": "'
+    left = _MAX_EVENT - len(name) - len(start) - 2
+    for more in (0, 1):
+        whole = f'{name}\n{start}{"x" * (left + more)}"}}\n\n'
+        # In two, the first piece holds the whole line and not its line break.
+        at = len(whole) if parts == 1 else len(whole) - 2
+        _, items = long_answer(200, ACCEPTED, whole[:at], 1, whole[at:])
+        assert isinstance(items[1], Err if more else StreamEvent)
+        assert not isinstance(items[1], Err) or items[1].error.code == "unreadable_answer"
+
+
+def test_the_limit_is_the_length_the_docs_give() -> None:
+    assert _MAX_EVENT == 16_777_216
