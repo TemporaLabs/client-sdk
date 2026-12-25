@@ -14,6 +14,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   length. A longer one ends the stream with `unreadable_answer` and the outcome `unknown`; read the interaction by its id. An
   error answer's body has the same limit, in bytes in Python.
 - **In TypeScript, a null `lastEventId` counts as left out,** as `None` does in Python.
+- **In TypeScript, a call that takes no input accepts only `{}` as its first argument.** `ownerToken` and `signal` go in the
+  second one: `client.signIn.revoke({}, { ownerToken })`. Nothing changes when the code runs.
 
 ## [v0.2.7] - 2026-12-25
 
