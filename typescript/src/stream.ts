@@ -155,9 +155,9 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
     // The interaction the first `accepted` named: a resumed stream has to be of the same one.
     let interactionId: string | undefined
     for (let attempt = 0; ; attempt++) {
-      // A resume that fails says nothing about the interaction, which had started: whatever the error says of this
+      // A resume that fails, one the caller starts with `lastEventId` too, says nothing about the interaction, which had started: whatever the error says of this
       // request, how the interaction ends is unknown.
-      const ended = (error: ApiError): ApiError => (attempt === 0 ? error : { ...error, outcome: 'unknown', message: `${HAD_STARTED}${error.message}` })
+      const ended = (error: ApiError): ApiError => (attempt === 0 && o.lastEventId === undefined ? error : { ...error, outcome: 'unknown', message: `${HAD_STARTED}${error.message}` })
       const headers: Record<string, string> = { accept: STREAM_MEDIA, 'content-type': 'application/json' }
       if (opts.clientKey !== undefined) headers[CLIENT_KEY_HEADER] = opts.clientKey
       if (lastId !== undefined) headers['last-event-id'] = lastId

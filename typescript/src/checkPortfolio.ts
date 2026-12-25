@@ -96,6 +96,7 @@ export type PortfolioStepToCheck = {
 const TYPED_DATA_FIELDS = ['domain', 'types', 'primaryType', 'message'] as const
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
+/** `expiresAt` is the earliest expiry among the batches still to sign; with none to sign, among the signed ones shown. */
 export type PortfolioWithdrawalCheck =
   | { ok: true; kinds: ('transfer' | 'sale')[]; totals: { assetId: string; amount: string; held: string }[]; expiresAt: Date; pending: number[] }
   | { ok: false; step: number | null; reason: string }
@@ -358,10 +359,9 @@ export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[],
   if (typeof signed === 'string') return whole(signed)
   const totals: Amounts = new Map()
   let earliest = Infinity
+  let earliestSigned = Infinity
   // Each authorization once, by its nonce: those already signed, then those the steps bring.
   const seen = new Map(signed)
-  // Every step shown, signed already or not: the refusal names what was signed only when these alone are within the bound.
-  const fromSteps: Amounts = new Map()
   const plans: Amounts[] = []
   // Signed batches no step has shown yet: a step that no longer carries its payload may be one of them.
   const unmatched = new Map(signed)
@@ -393,9 +393,9 @@ export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[],
     const reason = (signed.has(batch.nonce) ? null : validNow(batch.expiry, terms)) ?? notThePlan(s, batch)
     if (reason !== null) return refuse(reason)
     kinds.push(batch.shape)
-    // Counted once, however many steps show it.
-    if (unmatched.delete(batch.nonce) || !had) addTo(fromSteps, batch.signed)
-    if (!signed.has(batch.nonce)) earliest = Math.min(earliest, batch.expiry)
+    unmatched.delete(batch.nonce)
+    if (signed.has(batch.nonce)) earliestSigned = Math.min(earliestSigned, batch.expiry)
+    else earliest = Math.min(earliest, batch.expiry)
     if (had) continue
     seen.set(batch.nonce, batch)
     addTo(totals, batch.signed)
@@ -406,16 +406,17 @@ export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[],
     const match = [...unmatched].find(([, b]) => sameAmounts(b.signed, plan))
     if (match) unmatched.delete(match[0])
     else addTo(totals, plan)
-    addTo(fromSteps, plan)
   }
   if (pending.length === steps.length) return whole('none of the withdrawal steps has anything to sign yet')
 
   const out = checkBound(totals, intent, terms)
-  if (typeof out === 'string') return whole(signed.size > 0 && typeof checkBound(fromSteps, intent, terms) !== 'string' ? `${out}. ${SIGNED_COUNTS}` : out)
-  return { ok: true, kinds, totals: out, expiresAt: new Date((earliest === Infinity ? 0 : earliest) * MS_PER_S), pending }
+  if (typeof out === 'string') return whole(signed.size > 0 ? `${out}. ${SIGNED_COUNTS}` : out)
+  return { ok: true, kinds, totals: out, expiresAt: new Date((earliest === Infinity ? earliestSigned : earliest) * MS_PER_S), pending }
 }
 
-const SIGNED_COUNTS = 'What the owner has already signed for this request counts, expired or not: once every one of those signatures has expired, start a new withdrawal, with holdings read again'
+// True whatever took the total past the bound: a signature already given may still move something, or have moved it.
+const SIGNED_COUNTS =
+  'What the owner has already signed for this request counts, expired or not, against the holdings read before the first signature. Before starting a new withdrawal, wait until every one of those signatures has expired, check what has already moved, and ask only for what is left'
 const TRANSFER_SELECTOR = '0xa9059cbb' // transfer(address,uint256)
 const TRANSFER = { [TRANSFER_SELECTOR]: ['address', 'uint'] } as const
 const ENROL_PURPOSE = 'enrol'

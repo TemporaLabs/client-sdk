@@ -124,8 +124,9 @@ class PortfolioTotal:
 
 @dataclass(frozen=True)
 class PortfolioWithdrawalCheck:
-    """`ok` with each signed batch's kind, each asset's total against what is held, the earliest expiry and
-    the batches with nothing to sign yet; or not `ok` with the first step refused (None for the request) and
+    """`ok` with each signed batch's kind, each asset's total against what is held, the earliest expiry
+    among the batches still to sign (with none to sign, among the signed ones shown) and the batches with
+    nothing to sign yet; or not `ok` with the first step refused (None for the request) and
     the reason."""
 
     ok: bool
@@ -267,9 +268,12 @@ def _expiry_of(raw: Any) -> int | None:
 
 
 _NONCE_REUSED: Final = "it has the nonce of another authorization that says something else"
+# True whatever took the total past the bound: a signature already given may still move something, or have
+# moved it.
 _SIGNED_COUNTS: Final = (
-    "What the owner has already signed for this request counts, expired or not: "
-    "once every one of those signatures has expired, start a new withdrawal, with holdings read again"
+    "What the owner has already signed for this request counts, expired or not, against the holdings read "
+    "before the first signature. Before starting a new withdrawal, wait until every one of those signatures "
+    "has expired, check what has already moved, and ask only for what is left"
 )
 _NOT_THE_FORM: Final = "it is not in the form the provider's withdrawal authorization takes"
 
@@ -552,11 +556,9 @@ def check_portfolio_withdrawal(
     pending: list[int] = []
     totals: Amounts = {}
     earliest: float = math.inf
+    earliest_signed: float = math.inf
     # Each authorization once, by its nonce: those already signed, then those the steps bring.
     seen = dict(signed)
-    # Every step shown, signed already or not: the refusal names what was signed only when these alone are
-    # within the bound.
-    from_steps: Amounts = {}
     plans: list[Amounts] = []
     # Signed batches no step has shown yet: a step that no longer carries its payload may be one of them.
     unmatched = dict(signed)
@@ -600,10 +602,10 @@ def check_portfolio_withdrawal(
         if reason is not None:
             return refuse(reason)
         kinds.append(batch.shape)
-        # Counted once, however many steps show it.
-        if unmatched.pop(batch.nonce, None) or not had:
-            _add_to(from_steps, batch.signed)
-        if not already:
+        unmatched.pop(batch.nonce, None)
+        if already:
+            earliest_signed = min(earliest_signed, batch.expiry)
+        else:
             earliest = min(earliest, batch.expiry)
         if had:
             continue
@@ -618,15 +620,13 @@ def check_portfolio_withdrawal(
             del unmatched[match]
         else:
             _add_to(totals, plan)
-        _add_to(from_steps, plan)
     if len(pending) == len(steps):
         return whole("none of the withdrawal steps has anything to sign yet")
 
     out = _check_bound(totals, intent, terms)
     if isinstance(out, str):
-        by_signed = bool(signed) and not isinstance(_check_bound(from_steps, intent, terms), str)
-        return whole(f"{out}. {_SIGNED_COUNTS}" if by_signed else out)
-    expires = datetime.fromtimestamp(0 if earliest == math.inf else earliest, tz=UTC)
+        return whole(f"{out}. {_SIGNED_COUNTS}" if signed else out)
+    expires = datetime.fromtimestamp(earliest_signed if earliest == math.inf else earliest, tz=UTC)
     return PortfolioWithdrawalCheck(
         ok=True, kinds=tuple(kinds), totals=tuple(out), expires_at=expires, pending=tuple(pending)
     )

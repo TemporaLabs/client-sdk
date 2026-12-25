@@ -68,8 +68,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 - **`agent.interactions.stream` hands over text and steps only after `accepted`** (both languages). Every stream opens
   with `accepted`, a resumed one too. If text or a step comes first, the stream stops there: the last item is
   `unreadable_answer`, outcome `unknown`. The closing event, `done` or `error`, may still come first.
-- **A resume that fails ends with outcome `unknown`** (both languages), whatever the error says of that one request: the
-  interaction had already started. Read it by its id before you start another.
+- **A resume that fails ends with outcome `unknown`** (both languages), whatever the error says of that one request, and
+  also when you start the resume yourself with `lastEventId`: the interaction had already started. Read it by its id before you start another.
 - **Python's `timeout_s` bounds a stream's error answer as a whole**, as `timeoutMs` does in TypeScript, and an answer that
   is not a stream is no longer read after the call returns.
 - **A very long line in a stream is read quickly** (both languages).

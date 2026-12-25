@@ -1,5 +1,5 @@
 {
- "comment": "A portfolio withdrawal signed in turns, alike in both clients. Each case puts its own `intent` over the one here, `signed` being what the owner has signed so far. `reason` is found in the refusal's reason, and `without` is not; `pending` is the result's.",
+ "comment": "A portfolio withdrawal signed in turns, alike in both clients. Each case puts its own `intent` over the one here, `signed` being what the owner has signed so far. `reason` is found in the refusal's reason; `pending` and `expiresAt` are the result's.",
  "intent": {
   "owner": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
   "smartAccount": "0x7777777777777777777777777777777777777777",
@@ -1746,8 +1746,7 @@
     ]
    },
    "admit": false,
-   "reason": "the withdrawal asks for 110 units",
-   "without": "What the owner has already signed for this request counts"
+   "reason": "the withdrawal asks for 110 units"
   },
   {
    "case": "a batch issued again after the signed one expired",
@@ -1904,7 +1903,7 @@
     "now": 1793978200000
    },
    "admit": false,
-   "reason": "What the owner has already signed for this request counts, expired or not"
+   "reason": "wait until every one of those signatures has expired, check what has already moved, and ask only for what is left"
   },
   {
    "case": "a new batch after the signed one expired, the rest within the bound",
@@ -3650,8 +3649,7 @@
     ]
    },
    "admit": false,
-   "reason": "the withdrawal asks for 141 units",
-   "without": "What the owner has already signed for this request counts"
+   "reason": "(100 of 400). What the owner has already signed for this request counts, expired or not"
   },
   {
    "case": "the steps shown pass the bound, one of them signed already",
@@ -3887,11 +3885,404 @@
     ]
    },
    "admit": false,
-   "reason": "the withdrawal asks for 110 units",
-   "without": "What the owner has already signed for this request counts"
+   "reason": "(100 of 400). What the owner has already signed for this request counts, expired or not"
   },
   {
-   "case": "a signed batch in two steps, and another no step shows",
+   "case": "the only step is signed already, and expired",
+   "steps": [
+    {
+     "kind": "sign_typed_data",
+     "chainId": "eip155:56",
+     "plan": {
+      "liquidate": true,
+      "assets": [
+       {
+        "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+        "amountRaw": "40"
+       }
+      ]
+     },
+     "payload": {
+      "typedData": {
+       "domain": {
+        "name": "Glider Withdrawal Authorization",
+        "version": "2",
+        "chainId": 56,
+        "verifyingContract": "0x7777777777777777777777777777777777777777"
+       },
+       "types": {
+        "Withdrawal": [
+         {
+          "name": "portfolioId",
+          "type": "string"
+         },
+         {
+          "name": "recipientAccountId",
+          "type": "string"
+         },
+         {
+          "name": "assets",
+          "type": "WithdrawalAsset[]"
+         },
+         {
+          "name": "nonce",
+          "type": "bytes32"
+         },
+         {
+          "name": "expiresAt",
+          "type": "uint256"
+         },
+         {
+          "name": "liquidate",
+          "type": "bool"
+         },
+         {
+          "name": "settlementAssetId",
+          "type": "string"
+         }
+        ],
+        "WithdrawalAsset": [
+         {
+          "name": "assetId",
+          "type": "string"
+         },
+         {
+          "name": "amountRaw",
+          "type": "string"
+         }
+        ]
+       },
+       "primaryType": "Withdrawal",
+       "message": {
+        "portfolioId": "P1",
+        "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "assets": [
+         {
+          "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+          "amountRaw": "40"
+         }
+        ],
+        "nonce": "0x0000000000000000000000000000000000000000000000000000000000000001",
+        "expiresAt": 1793976000,
+        "liquidate": true,
+        "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
+       }
+      }
+     }
+    }
+   ],
+   "intent": {
+    "signed": [
+     {
+      "domain": {
+       "name": "Glider Withdrawal Authorization",
+       "version": "2",
+       "chainId": 56,
+       "verifyingContract": "0x7777777777777777777777777777777777777777"
+      },
+      "types": {
+       "Withdrawal": [
+        {
+         "name": "portfolioId",
+         "type": "string"
+        },
+        {
+         "name": "recipientAccountId",
+         "type": "string"
+        },
+        {
+         "name": "assets",
+         "type": "WithdrawalAsset[]"
+        },
+        {
+         "name": "nonce",
+         "type": "bytes32"
+        },
+        {
+         "name": "expiresAt",
+         "type": "uint256"
+        },
+        {
+         "name": "liquidate",
+         "type": "bool"
+        },
+        {
+         "name": "settlementAssetId",
+         "type": "string"
+        }
+       ],
+       "WithdrawalAsset": [
+        {
+         "name": "assetId",
+         "type": "string"
+        },
+        {
+         "name": "amountRaw",
+         "type": "string"
+        }
+       ]
+      },
+      "primaryType": "Withdrawal",
+      "message": {
+       "portfolioId": "P1",
+       "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+       "assets": [
+        {
+         "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+         "amountRaw": "40"
+        }
+       ],
+       "nonce": "0x0000000000000000000000000000000000000000000000000000000000000001",
+       "expiresAt": 1793976000,
+       "liquidate": true,
+       "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
+      }
+     }
+    ]
+   },
+   "admit": true,
+   "pending": [],
+   "expiresAt": 1793976000
+  },
+  {
+   "case": "a signed batch, and one still to sign that expires later",
+   "steps": [
+    {
+     "kind": "sign_typed_data",
+     "chainId": "eip155:56",
+     "plan": {
+      "liquidate": true,
+      "assets": [
+       {
+        "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+        "amountRaw": "40"
+       }
+      ]
+     },
+     "payload": {
+      "typedData": {
+       "domain": {
+        "name": "Glider Withdrawal Authorization",
+        "version": "2",
+        "chainId": 56,
+        "verifyingContract": "0x7777777777777777777777777777777777777777"
+       },
+       "types": {
+        "Withdrawal": [
+         {
+          "name": "portfolioId",
+          "type": "string"
+         },
+         {
+          "name": "recipientAccountId",
+          "type": "string"
+         },
+         {
+          "name": "assets",
+          "type": "WithdrawalAsset[]"
+         },
+         {
+          "name": "nonce",
+          "type": "bytes32"
+         },
+         {
+          "name": "expiresAt",
+          "type": "uint256"
+         },
+         {
+          "name": "liquidate",
+          "type": "bool"
+         },
+         {
+          "name": "settlementAssetId",
+          "type": "string"
+         }
+        ],
+        "WithdrawalAsset": [
+         {
+          "name": "assetId",
+          "type": "string"
+         },
+         {
+          "name": "amountRaw",
+          "type": "string"
+         }
+        ]
+       },
+       "primaryType": "Withdrawal",
+       "message": {
+        "portfolioId": "P1",
+        "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "assets": [
+         {
+          "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+          "amountRaw": "40"
+         }
+        ],
+        "nonce": "0x0000000000000000000000000000000000000000000000000000000000000001",
+        "expiresAt": 1793976000,
+        "liquidate": true,
+        "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
+       }
+      }
+     }
+    },
+    {
+     "kind": "sign_typed_data",
+     "chainId": "eip155:56",
+     "plan": {
+      "liquidate": true,
+      "assets": [
+       {
+        "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+        "amountRaw": "50"
+       }
+      ]
+     },
+     "payload": {
+      "typedData": {
+       "domain": {
+        "name": "Glider Withdrawal Authorization",
+        "version": "2",
+        "chainId": 56,
+        "verifyingContract": "0x7777777777777777777777777777777777777777"
+       },
+       "types": {
+        "Withdrawal": [
+         {
+          "name": "portfolioId",
+          "type": "string"
+         },
+         {
+          "name": "recipientAccountId",
+          "type": "string"
+         },
+         {
+          "name": "assets",
+          "type": "WithdrawalAsset[]"
+         },
+         {
+          "name": "nonce",
+          "type": "bytes32"
+         },
+         {
+          "name": "expiresAt",
+          "type": "uint256"
+         },
+         {
+          "name": "liquidate",
+          "type": "bool"
+         },
+         {
+          "name": "settlementAssetId",
+          "type": "string"
+         }
+        ],
+        "WithdrawalAsset": [
+         {
+          "name": "assetId",
+          "type": "string"
+         },
+         {
+          "name": "amountRaw",
+          "type": "string"
+         }
+        ]
+       },
+       "primaryType": "Withdrawal",
+       "message": {
+        "portfolioId": "P1",
+        "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "assets": [
+         {
+          "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+          "amountRaw": "50"
+         }
+        ],
+        "nonce": "0x0000000000000000000000000000000000000000000000000000000000000002",
+        "expiresAt": 1793977800,
+        "liquidate": true,
+        "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
+       }
+      }
+     }
+    }
+   ],
+   "intent": {
+    "signed": [
+     {
+      "domain": {
+       "name": "Glider Withdrawal Authorization",
+       "version": "2",
+       "chainId": 56,
+       "verifyingContract": "0x7777777777777777777777777777777777777777"
+      },
+      "types": {
+       "Withdrawal": [
+        {
+         "name": "portfolioId",
+         "type": "string"
+        },
+        {
+         "name": "recipientAccountId",
+         "type": "string"
+        },
+        {
+         "name": "assets",
+         "type": "WithdrawalAsset[]"
+        },
+        {
+         "name": "nonce",
+         "type": "bytes32"
+        },
+        {
+         "name": "expiresAt",
+         "type": "uint256"
+        },
+        {
+         "name": "liquidate",
+         "type": "bool"
+        },
+        {
+         "name": "settlementAssetId",
+         "type": "string"
+        }
+       ],
+       "WithdrawalAsset": [
+        {
+         "name": "assetId",
+         "type": "string"
+        },
+        {
+         "name": "amountRaw",
+         "type": "string"
+        }
+       ]
+      },
+      "primaryType": "Withdrawal",
+      "message": {
+       "portfolioId": "P1",
+       "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+       "assets": [
+        {
+         "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+         "amountRaw": "40"
+        }
+       ],
+       "nonce": "0x0000000000000000000000000000000000000000000000000000000000000001",
+       "expiresAt": 1793976000,
+       "liquidate": true,
+       "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
+      }
+     }
+    ]
+   },
+   "admit": true,
+   "pending": [],
+   "expiresAt": 1793977800
+  },
+  {
+   "case": "a signed asset the holdings no longer list",
    "steps": [
     {
      "kind": "sign_typed_data",
@@ -3972,7 +4363,86 @@
        }
       }
      }
-    },
+    }
+   ],
+   "intent": {
+    "signed": [
+     {
+      "domain": {
+       "name": "Glider Withdrawal Authorization",
+       "version": "2",
+       "chainId": 56,
+       "verifyingContract": "0x7777777777777777777777777777777777777777"
+      },
+      "types": {
+       "Withdrawal": [
+        {
+         "name": "portfolioId",
+         "type": "string"
+        },
+        {
+         "name": "recipientAccountId",
+         "type": "string"
+        },
+        {
+         "name": "assets",
+         "type": "WithdrawalAsset[]"
+        },
+        {
+         "name": "nonce",
+         "type": "bytes32"
+        },
+        {
+         "name": "expiresAt",
+         "type": "uint256"
+        },
+        {
+         "name": "liquidate",
+         "type": "bool"
+        },
+        {
+         "name": "settlementAssetId",
+         "type": "string"
+        }
+       ],
+       "WithdrawalAsset": [
+        {
+         "name": "assetId",
+         "type": "string"
+        },
+        {
+         "name": "amountRaw",
+         "type": "string"
+        }
+       ]
+      },
+      "primaryType": "Withdrawal",
+      "message": {
+       "portfolioId": "P1",
+       "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+       "assets": [
+        {
+         "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+         "amountRaw": "40"
+        }
+       ],
+       "nonce": "0x0000000000000000000000000000000000000000000000000000000000000001",
+       "expiresAt": 1793977800,
+       "liquidate": true,
+       "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
+      }
+     }
+    ],
+    "holdings": {
+     "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955": "1"
+    }
+   },
+   "admit": false,
+   "reason": "which the smart account does not hold. What the owner has already signed for this request counts, expired or not, against the holdings read before the first signature"
+  },
+  {
+   "case": "a signed nonce with a later expiry",
+   "steps": [
     {
      "kind": "sign_typed_data",
      "chainId": "eip155:56",
@@ -4046,11 +4516,100 @@
          }
         ],
         "nonce": "0x0000000000000000000000000000000000000000000000000000000000000001",
-        "expiresAt": 1793977800,
+        "expiresAt": 4102444800,
         "liquidate": true,
         "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
        }
       }
+     }
+    }
+   ],
+   "intent": {
+    "signed": [
+     {
+      "domain": {
+       "name": "Glider Withdrawal Authorization",
+       "version": "2",
+       "chainId": 56,
+       "verifyingContract": "0x7777777777777777777777777777777777777777"
+      },
+      "types": {
+       "Withdrawal": [
+        {
+         "name": "portfolioId",
+         "type": "string"
+        },
+        {
+         "name": "recipientAccountId",
+         "type": "string"
+        },
+        {
+         "name": "assets",
+         "type": "WithdrawalAsset[]"
+        },
+        {
+         "name": "nonce",
+         "type": "bytes32"
+        },
+        {
+         "name": "expiresAt",
+         "type": "uint256"
+        },
+        {
+         "name": "liquidate",
+         "type": "bool"
+        },
+        {
+         "name": "settlementAssetId",
+         "type": "string"
+        }
+       ],
+       "WithdrawalAsset": [
+        {
+         "name": "assetId",
+         "type": "string"
+        },
+        {
+         "name": "amountRaw",
+         "type": "string"
+        }
+       ]
+      },
+      "primaryType": "Withdrawal",
+      "message": {
+       "portfolioId": "P1",
+       "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+       "assets": [
+        {
+         "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+         "amountRaw": "40"
+        }
+       ],
+       "nonce": "0x0000000000000000000000000000000000000000000000000000000000000001",
+       "expiresAt": 1793977800,
+       "liquidate": true,
+       "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
+      }
+     }
+    ]
+   },
+   "admit": false,
+   "reason": "it has the nonce of another authorization that says something else"
+  },
+  {
+   "case": "a step with no payload, planned at another amount than the signed batch",
+   "steps": [
+    {
+     "kind": "sign_typed_data",
+     "chainId": "eip155:56",
+     "plan": {
+      "liquidate": true,
+      "assets": [
+       {
+        "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+        "amountRaw": "30"
+       }
+      ]
      }
     },
     {
@@ -4061,7 +4620,7 @@
       "assets": [
        {
         "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
-        "amountRaw": "30"
+        "amountRaw": "50"
        }
       ]
      },
@@ -4122,10 +4681,10 @@
         "assets": [
          {
           "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
-          "amountRaw": "30"
+          "amountRaw": "50"
          }
         ],
-        "nonce": "0x0000000000000000000000000000000000000000000000000000000000000003",
+        "nonce": "0x0000000000000000000000000000000000000000000000000000000000000002",
         "expiresAt": 1793977800,
         "liquidate": true,
         "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
@@ -4200,7 +4759,115 @@
        "liquidate": true,
        "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
       }
+     }
+    ]
+   },
+   "admit": false,
+   "reason": "the withdrawal asks for 120 units"
+  },
+  {
+   "case": "a step with no payload, planned with one asset more than the signed batch",
+   "steps": [
+    {
+     "kind": "sign_typed_data",
+     "chainId": "eip155:56",
+     "plan": {
+      "liquidate": true,
+      "assets": [
+       {
+        "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+        "amountRaw": "40"
+       },
+       {
+        "assetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955",
+        "amountRaw": "1"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "sign_typed_data",
+     "chainId": "eip155:56",
+     "plan": {
+      "liquidate": true,
+      "assets": [
+       {
+        "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+        "amountRaw": "30"
+       }
+      ]
      },
+     "payload": {
+      "typedData": {
+       "domain": {
+        "name": "Glider Withdrawal Authorization",
+        "version": "2",
+        "chainId": 56,
+        "verifyingContract": "0x7777777777777777777777777777777777777777"
+       },
+       "types": {
+        "Withdrawal": [
+         {
+          "name": "portfolioId",
+          "type": "string"
+         },
+         {
+          "name": "recipientAccountId",
+          "type": "string"
+         },
+         {
+          "name": "assets",
+          "type": "WithdrawalAsset[]"
+         },
+         {
+          "name": "nonce",
+          "type": "bytes32"
+         },
+         {
+          "name": "expiresAt",
+          "type": "uint256"
+         },
+         {
+          "name": "liquidate",
+          "type": "bool"
+         },
+         {
+          "name": "settlementAssetId",
+          "type": "string"
+         }
+        ],
+        "WithdrawalAsset": [
+         {
+          "name": "assetId",
+          "type": "string"
+         },
+         {
+          "name": "amountRaw",
+          "type": "string"
+         }
+        ]
+       },
+       "primaryType": "Withdrawal",
+       "message": {
+        "portfolioId": "P1",
+        "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "assets": [
+         {
+          "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+          "amountRaw": "30"
+         }
+        ],
+        "nonce": "0x0000000000000000000000000000000000000000000000000000000000000002",
+        "expiresAt": 1793977800,
+        "liquidate": true,
+        "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
+       }
+      }
+     }
+    }
+   ],
+   "intent": {
+    "signed": [
      {
       "domain": {
        "name": "Glider Withdrawal Authorization",
@@ -4257,10 +4924,10 @@
        "assets": [
         {
          "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
-         "amountRaw": "50"
+         "amountRaw": "40"
         }
        ],
-       "nonce": "0x0000000000000000000000000000000000000000000000000000000000000002",
+       "nonce": "0x0000000000000000000000000000000000000000000000000000000000000001",
        "expiresAt": 1793977800,
        "liquidate": true,
        "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
@@ -4269,7 +4936,163 @@
     ]
    },
    "admit": false,
-   "reason": "once every one of those signatures has expired, start a new withdrawal"
+   "reason": "the withdrawal asks for 110 units"
+  },
+  {
+   "case": "a signed nonce in another letter case",
+   "steps": [
+    {
+     "kind": "sign_typed_data",
+     "chainId": "eip155:56",
+     "plan": {
+      "liquidate": true,
+      "assets": [
+       {
+        "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+        "amountRaw": "60"
+       }
+      ]
+     },
+     "payload": {
+      "typedData": {
+       "domain": {
+        "name": "Glider Withdrawal Authorization",
+        "version": "2",
+        "chainId": 56,
+        "verifyingContract": "0x7777777777777777777777777777777777777777"
+       },
+       "types": {
+        "Withdrawal": [
+         {
+          "name": "portfolioId",
+          "type": "string"
+         },
+         {
+          "name": "recipientAccountId",
+          "type": "string"
+         },
+         {
+          "name": "assets",
+          "type": "WithdrawalAsset[]"
+         },
+         {
+          "name": "nonce",
+          "type": "bytes32"
+         },
+         {
+          "name": "expiresAt",
+          "type": "uint256"
+         },
+         {
+          "name": "liquidate",
+          "type": "bool"
+         },
+         {
+          "name": "settlementAssetId",
+          "type": "string"
+         }
+        ],
+        "WithdrawalAsset": [
+         {
+          "name": "assetId",
+          "type": "string"
+         },
+         {
+          "name": "amountRaw",
+          "type": "string"
+         }
+        ]
+       },
+       "primaryType": "Withdrawal",
+       "message": {
+        "portfolioId": "P1",
+        "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "assets": [
+         {
+          "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+          "amountRaw": "60"
+         }
+        ],
+        "nonce": "0x00000000000000000000000000000000000000000000000000000000000000ab",
+        "expiresAt": 1793977800,
+        "liquidate": true,
+        "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
+       }
+      }
+     }
+    }
+   ],
+   "intent": {
+    "signed": [
+     {
+      "domain": {
+       "name": "Glider Withdrawal Authorization",
+       "version": "2",
+       "chainId": 56,
+       "verifyingContract": "0x7777777777777777777777777777777777777777"
+      },
+      "types": {
+       "Withdrawal": [
+        {
+         "name": "portfolioId",
+         "type": "string"
+        },
+        {
+         "name": "recipientAccountId",
+         "type": "string"
+        },
+        {
+         "name": "assets",
+         "type": "WithdrawalAsset[]"
+        },
+        {
+         "name": "nonce",
+         "type": "bytes32"
+        },
+        {
+         "name": "expiresAt",
+         "type": "uint256"
+        },
+        {
+         "name": "liquidate",
+         "type": "bool"
+        },
+        {
+         "name": "settlementAssetId",
+         "type": "string"
+        }
+       ],
+       "WithdrawalAsset": [
+        {
+         "name": "assetId",
+         "type": "string"
+        },
+        {
+         "name": "amountRaw",
+         "type": "string"
+        }
+       ]
+      },
+      "primaryType": "Withdrawal",
+      "message": {
+       "portfolioId": "P1",
+       "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+       "assets": [
+        {
+         "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+         "amountRaw": "60"
+        }
+       ],
+       "nonce": "0x00000000000000000000000000000000000000000000000000000000000000AB",
+       "expiresAt": 1793977800,
+       "liquidate": true,
+       "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
+      }
+     }
+    ]
+   },
+   "admit": true,
+   "pending": []
   }
  ]
 }

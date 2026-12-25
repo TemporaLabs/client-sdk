@@ -188,10 +188,11 @@ def _chunks(
     return response, body, stop.set
 
 
-def _ended(error: ApiError, attempt: int) -> ApiError:
-    """The error of a stream that failed. A resume that fails says nothing about the interaction, which had
-    started: whatever the error says of this request, how the interaction ends is unknown."""
-    if attempt == 0:
+def _ended(error: ApiError, resuming: bool) -> ApiError:
+    """The error of a stream that failed. A resume that fails, one the caller starts with
+    `last_event_id` too, says nothing about the interaction, which had started: whatever the error says of
+    this request, how the interaction ends is unknown."""
+    if not resuming:
         return error
     return error.model_copy(update={"outcome": "unknown", "message": f"{_HAD_STARTED}{error.message}"})
 
@@ -228,13 +229,14 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
         interaction_id: str | None = None
         attempt = 0
         while True:
+            resuming = attempt > 0 or last_event_id is not None
             headers = {"accept": _STREAM_MEDIA, "content-type": "application/json"}
             if opts.client_key is not None:
                 headers[CLIENT_KEY_HEADER] = opts.client_key
             if last is not None:
                 headers["last-event-id"] = last
             if not internal.headers_safe(headers):
-                yield Err(status=0, error=_ended(internal.unsent_header(name), attempt))
+                yield Err(status=0, error=_ended(internal.unsent_header(name), resuming))
                 return
             request = opts.http.build_request(
                 op.method,
@@ -248,7 +250,7 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                 response, read, stop = _chunks(opts, request, opts.timeout_s)
             except Exception as e:
                 # The interaction may have started: the key repeats it, and `last_event_id` resumes it.
-                yield Err(status=0, error=_ended(internal.no_answer(op.method, name, e), attempt))
+                yield Err(status=0, error=_ended(internal.no_answer(op.method, name, e), resuming))
                 return
             trace_id = response.headers.get(internal.TRACE_HEADER)
             if not 200 <= response.status_code <= 299:
@@ -264,7 +266,7 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                 )
                 yield Err(
                     status=response.status_code,
-                    error=_ended(error, attempt),
+                    error=_ended(error, resuming),
                     trace_id=trace_id,
                     retry_after=internal.retry_after(response.headers.get(internal.RETRY_AFTER_HEADER)),
                 )

@@ -90,6 +90,24 @@ def test_a_write_left_unknown_says_it_may_have_gone_through(
     assert [(i.error.outcome, i.error.message) for i in items if isinstance(i, Err)] == [("unknown", warned)]
 
 
+@pytest.mark.parametrize(("last_event_id", "sent"), [("i-1\n7", 0), ("i-1.7", 1)])
+def test_a_resume_the_caller_starts_that_fails_before_any_answer_is_unknown(
+    last_event_id: str, sent: int
+) -> None:
+    seen: list[httpx.Request] = []
+
+    def no_answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        raise httpx.ConnectError("no answer")
+
+    client = create_client(ORIGIN, http=httpx.Client(transport=httpx.MockTransport(no_answer)))
+    items = list(client.agent.interactions.stream(body=BODY, last_event_id=last_event_id))
+    assert [(i.status, i.error.outcome) for i in items if isinstance(i, Err)] == [(0, "unknown")]
+    assert isinstance(items[0], Err)
+    assert items[0].error.message.startswith("The interaction had already started: read it by its id")
+    assert len(seen) == sent
+
+
 def test_yields_each_events_data_checked() -> None:
     _, http = stub(CASES[0]["answers"])
     items = list(create_client(ORIGIN, http=http).agent.interactions.stream(body=BODY))

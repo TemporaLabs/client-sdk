@@ -625,6 +625,29 @@
    ]
   },
   {
+   "name": "a stream resumed by the caller that the API refuses ends with outcome unknown too",
+   "answers": [
+    {
+     "status": 429,
+     "contentType": "application/json",
+     "body": "{\"error\": {\"code\": \"rate_limited\", \"message\": \"Too many calls.\", \"outcome\": \"refused\"}}"
+    }
+   ],
+   "items": [
+    {
+     "failure": {
+      "status": 429,
+      "code": "rate_limited",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    "i-1.0"
+   ],
+   "lastEventId": "i-1.0"
+  },
+  {
    "name": "a resume answered 429 ends with outcome unknown, not refused",
    "answers": [
     {
