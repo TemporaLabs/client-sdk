@@ -315,3 +315,21 @@ def test_an_error_answer_longer_than_the_limit_is_unreadable() -> None:
     assert [shown(i) for i in items] == [
         {"failure": {"status": 503, "code": "unreadable_answer", "outcome": "unknown"}}
     ]
+
+
+@pytest.mark.parametrize("parts", [1, 2])
+def test_a_stream_reads_an_event_of_exactly_the_limit_and_stops_at_one_character_more(parts: int) -> None:
+    # An event's length is its lines', without their line breaks.
+    name, start = "event: delta", 'data: {"message": 0, "text": "'
+    left = _MAX_EVENT - len(name) - len(start) - 2
+    for more in (0, 1):
+        whole = f'{name}\n{start}{"x" * (left + more)}"}}\n\n'
+        # In two, the first piece holds the whole line and not its line break.
+        at = len(whole) if parts == 1 else len(whole) - 2
+        _, items = long_answer(200, ACCEPTED, whole[:at], 1, whole[at:])
+        assert isinstance(items[1], Err if more else StreamEvent)
+        assert not isinstance(items[1], Err) or items[1].error.code == "unreadable_answer"
+
+
+def test_the_limit_is_the_length_the_docs_give() -> None:
+    assert _MAX_EVENT == 16_777_216

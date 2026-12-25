@@ -105,6 +105,18 @@ describe('an inherited field', () => {
 })
 
 describe('a check never throws', () => {
+  // Read by every check, and nothing can be read from it.
+  const throws = new Proxy([], { get: () => { throw new Error('read') } })
+  it.each([
+    ['checkStep', checkStep(throws as never, fx.bases['vaultDeposit']!['intent'])],
+    ['checkSteps', checkSteps(throws as never, fx.bases['vaultDeposit']!['intent'])],
+    ['checkBundle', checkBundle(throws as never, fx.bases['vaultBundle']!['intent'])],
+    ['checkPortfolioWithdrawal', checkPortfolioWithdrawal(throws as never, fx.bases['portfolioWithdrawal']!['intent'])],
+    ['checkPortfolioDeposit', checkPortfolioDeposit(throws as never, fx.bases['portfolioDeposit']!['intent'])],
+  ])('%s refuses what throws when read', (_, r) => {
+    expect(r).toMatchObject({ ok: false, reason: 'what was given cannot be read' })
+  })
+
   // A value put in place of each part of a check's input, one part at a time.
   const nest = (list: boolean) => {
     let v: unknown = 'x'

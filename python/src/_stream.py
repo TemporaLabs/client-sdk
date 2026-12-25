@@ -34,7 +34,7 @@ _HAD_STARTED = (
 # How many times a dropped stream is resumed, with the id of the last event it carried.
 _RESUMES = 1
 _STREAM_MEDIA = "text/event-stream"
-# The most characters one event may have, and the most bytes of an error answer's body.
+# The most characters one event may have, as `len` counts them, and the most bytes of an error answer's body.
 _MAX_EVENT = 16 * 1024 * 1024
 # A line ends at CRLF, LF or CR.
 _LINE_END = re.compile(r"\r\n|\n|\r")

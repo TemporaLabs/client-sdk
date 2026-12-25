@@ -28,7 +28,7 @@ const HAD_STARTED = 'The interaction had already started: read it by its id befo
 const RESUMES = 1
 const DEFAULT_IDLE_MS = 30_000
 const STREAM_MEDIA = 'text/event-stream'
-/** The most characters one event, or an error answer's body, may have. */
+/** The most characters one event, or an error answer's body, may have, as a string's `length` counts them. */
 export const MAX_EVENT_CHARS = 16 * 1024 * 1024
 /** An event longer than `MAX_EVENT_CHARS`. */
 class EventTooLarge extends Error {}
@@ -60,7 +60,7 @@ async function errorBodyOf(res: Response, stop: AbortSignal): Promise<unknown> {
   const decoder = new TextDecoder()
   let text = ''
   try {
-    // A given fetch may answer with no web stream to read, only `json()`.
+    // A given fetch may answer with no web stream to read, only `json()`: it reads the body itself, so no limit applies here.
     if (typeof res.body?.getReader !== 'function') return await unlessStopped([res.json() as Promise<unknown>], stop)
     // This throws when the given fetch is already reading the body.
     reader = res.body.getReader()

@@ -97,3 +97,23 @@ def test_a_check_never_raises(base: str, check: str, what: str) -> None:
         r = CHECKS[check](x, x["steps"], x["intent"])
         assert isinstance(r.ok, bool)
         assert r.ok or 0 < len(r.reason) <= 1000
+
+
+class _RaisingDict(dict[str, Any]):
+    def get(self, *_: Any) -> Any:
+        raise RuntimeError("read")
+
+
+@pytest.mark.parametrize(("base", "check"), [(b, c) for b, cs in CHECKS_OF.items() for c in cs])
+def test_a_check_refuses_what_raises_when_read(base: str, check: str) -> None:
+    b = FX["bases"][base]
+    r = CHECKS[check]({"request": _RaisingDict()}, [_RaisingDict()] * len(b.get("steps") or [0]), b["intent"])
+    assert (r.ok, r.reason) == (False, "what was given cannot be read")
+
+
+def test_a_wrong_call_still_raises() -> None:
+    for check in (check_step, check_steps, check_bundle, check_portfolio_withdrawal, check_portfolio_deposit):
+        with pytest.raises(TypeError, match="intent"):
+            check([])  # type: ignore[call-arg]
+        with pytest.raises(TypeError, match="nope"):
+            check([], {}, nope=1)  # type: ignore[call-arg]

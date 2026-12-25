@@ -278,7 +278,8 @@ for await (const item of client.agent.interactions.stream({ body: { agent: 'dr-h
   the last item is a failure, outcome `unknown` whatever its code: read the interaction by id, or call again with the
   same key and `{ lastEventId }` set to the last `id` you saw. If the resumed stream names another interaction, or
   sends text or a step before `accepted`, it stops there and the last item is `unreadable_answer`, outcome `unknown`.
-- **An event has a longest length**, 16 Mi characters. At a longer one the stream stops there, and the last item is
+- **An event has a longest length**, 16 Mi characters (16,777,216), as each language counts a string's length: UTF-16
+  units in TypeScript, code points in Python. At a longer one the stream stops there, and the last item is
   `unreadable_answer`, outcome `unknown`: read the interaction by its id.
 - **Stopping the stream** with your `signal` stops reading, not the interaction: cancel it with
   `agent.interactions.cancel`.

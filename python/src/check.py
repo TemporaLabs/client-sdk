@@ -32,6 +32,7 @@ intent is a mapping with the names below.
 from __future__ import annotations
 
 import functools
+import inspect
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -103,13 +104,17 @@ class _Answer(Protocol):
 
 def refusing[**P, R: _Answer](result: Callable[..., R]) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """The check, answering with a refusal when reading what it was given raises, or when its reason would be
-    too long: a check never raises."""
+    too long: a check never raises for its input. A call with the wrong arguments still raises `TypeError`."""
 
     def of(check: Callable[P, R]) -> Callable[P, R]:
+        signature = inspect.signature(check)
+
         @functools.wraps(check)
         def checked(*args: P.args, **kwargs: P.kwargs) -> R:
+            signature.bind(*args, **kwargs)
             try:
                 answer = check(*args, **kwargs)
+            # Not `BaseException`, on purpose: an interrupt or an exit passes through.
             except Exception:
                 return result(ok=False, reason=UNREADABLE)
             too_long = not answer.ok and len(answer.reason or "") > _MAX_REASON

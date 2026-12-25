@@ -359,6 +359,22 @@ describe('the longest event a stream may carry', () => {
     expect((await collect(many.client.agent.interactions.stream({ body: BODY }))).filter((e) => e.ok && e.event === 'delta')).toHaveLength(40)
   })
 
+  it('is the length the docs give', () => expect(MAX_EVENT_CHARS).toBe(16_777_216))
+
+  // An event's length is its lines', without their line breaks.
+  it.each([['in one piece', 1], ['in two', 2]])('reads an event of exactly it, and stops at one character more: %s', async (_, parts) => {
+    const start = 'data: {"message": 0, "text": "'
+    const name = 'event: delta'
+    const left = MAX_EVENT_CHARS - name.length - start.length - 2
+    for (const [more, second] of [[0, { ok: true, event: 'delta' }], [1, tooLong]] as const) {
+      const whole = `${name}\n${start}${'x'.repeat(left + more)}"}\n\n`
+      // In two, the first piece holds the whole line and not its line break.
+      const at = parts === 1 ? whole.length : whole.length - 2
+      const s = long(200, ACCEPTED, whole.slice(0, at), 1, whole.slice(at))
+      expect((await collect(s.client.agent.interactions.stream({ body: BODY })))[1]).toMatchObject(second)
+    }
+  })
+
   it('stops reading an error answer longer than it', async () => {
     const s = long(503, '{"error": {"code": "agent_busy", "outcome": "refused", "message": "', 'x'.repeat(MIB), 20, '"}}')
     expect(await collect(s.client.agent.interactions.stream({ body: BODY }))).toMatchObject([{ ok: false, status: 503, error: { code: 'unreadable_answer', outcome: 'unknown' } }])
