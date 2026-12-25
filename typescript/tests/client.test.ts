@@ -169,6 +169,33 @@ describe('the client', () => {
     expect(leaves(client as unknown as Record<string, unknown>)).toHaveLength(24)
   })
 
+  it('refuses, in its types, call options given in place of a no-input call\'s input', () => {
+    // Never run: only the compiler reads it.
+    const typed = (client: ReturnType<typeof createClient>, mcp: ReturnType<typeof createMcpClient>, signal: AbortSignal) => {
+      const options = { ownerToken: 't', signal }
+      // @ts-expect-error the options go second
+      client.signIn.revoke({ ownerToken: 't' })
+      // @ts-expect-error the options go second
+      client.signIn.revoke({ signal })
+      // @ts-expect-error the options go second, given as a variable too
+      client.signIn.revoke(options)
+      // @ts-expect-error the options go second
+      client.positions.list({ ownerToken: 't' })
+      // @ts-expect-error the options go second
+      client.products.list({ ownerToken: 't' })
+      // @ts-expect-error the options go second
+      client.chains.list({ ownerToken: 't' })
+      // @ts-expect-error the options go second
+      client.agent.skills.list({ ownerToken: 't' })
+      // @ts-expect-error the options go second
+      mcp.positions.list({ ownerToken: 't' })
+      // @ts-expect-error a query is not an input it takes
+      client.positions.list({ query: { chain: 'x' } })
+      return [client.signIn.revoke({}, options), client.positions.list({}, options), mcp.positions.list({}, options), client.catalog.get({ query: {} }, options)]
+    }
+    expect(typeof typed).toBe('function')
+  })
+
   it('takes exactly one lookup key', () => {
     const { client } = make(() => answer(200, REQUEST))
     // @ts-expect-error two keys at once is not a lookup

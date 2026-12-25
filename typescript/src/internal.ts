@@ -9,10 +9,13 @@ type Part<K extends string, T> = [T] extends [never] ? unknown : { [P in K]: T }
 type BodyPart<O extends { body: unknown; bodyRequired: boolean }> = [O['body']] extends [never] ? unknown : O['bodyRequired'] extends true ? { body: O['body'] } : { body?: O['body'] }
 // Exactly one lookup key per call.
 type OneOf<T> = { [K in keyof T]-?: { [P in K]-?: NonNullable<T[K]> } & { [P in Exclude<keyof T, K>]?: never } }[keyof T]
-/** A call's input: its path, query and body, each present only when the call takes it. requests.lookup takes one key. */
+/** The input of a call that takes none: `{}`. Without it the type would be `unknown`, which accepts anything, the call's options included. */
+type NoInput = { path?: never; query?: never; body?: never }
+type OrNoInput<T> = unknown extends T ? NoInput : T
+/** A call's input: its path, query and body, each present only when the call takes it; `{}` for a call that takes none. requests.lookup takes one key. */
 export type InputOf<N extends Name> = N extends 'requests.lookup'
   ? { query: OneOf<Operations[N]['query']> }
-  : Part<'path', Operations[N]['path']> & Part<'query', Operations[N]['query']> & BodyPart<Operations[N]>
+  : OrNoInput<Part<'path', Operations[N]['path']> & Part<'query', Operations[N]['query']> & BodyPart<Operations[N]>>
 export type OutputOf<N extends Name> = Operations[N]['output']
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never
