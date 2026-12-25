@@ -267,6 +267,8 @@ def _expiry_of(raw: Any) -> int | None:
     return n if 0 < n <= MAX_SAFE_INTEGER else None
 
 
+# The last second of the year 9999: the latest time a date shows in both languages.
+_LAST_SECOND: Final = 253_402_300_799
 _NONCE_REUSED: Final = "it has the nonce of another authorization that says something else"
 # True whatever took the total past the bound: a signature already given may still move something, or have
 # moved it.
@@ -626,7 +628,8 @@ def check_portfolio_withdrawal(
     out = _check_bound(totals, intent, terms)
     if isinstance(out, str):
         return whole(f"{out}. {_SIGNED_COUNTS}" if signed else out)
-    expires = datetime.fromtimestamp(earliest_signed if earliest == math.inf else earliest, tz=UTC)
+    soonest = earliest_signed if earliest == math.inf else earliest
+    expires = datetime.fromtimestamp(min(soonest, _LAST_SECOND), tz=UTC)
     return PortfolioWithdrawalCheck(
         ok=True, kinds=tuple(kinds), totals=tuple(out), expires_at=expires, pending=tuple(pending)
     )

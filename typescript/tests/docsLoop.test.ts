@@ -69,6 +69,13 @@ describe('the loop in docs/requests-and-steps.md', () => {
     expect((await run(request([transaction()], send), [answer])).did).toEqual(['send'])
   })
 
+  it('signs one enrolment, whatever step or generation asks for another', async () => {
+    const enrol = (over: object, generation: number) => ({ stepId: 's1', kind: 'sign_message', purpose: 'enrol', state: 'ready', chainId: 'eip155:8453', checks: [], payload: { generation, expiresAt: LATER, encoding: 'raw', bytes: `0x${'cd'.repeat(32)}` }, ...over })
+    const again = request([enrol({}, 2)], { kind: 'sign_again', stepId: 's1', generation: 2, reason: 'It ran out.' })
+    const other = request([enrol({ stepId: 's2' }, 1)], { kind: 'sign', stepIds: ['s2'] })
+    for (const answer of [again, other]) expect((await run(request([enrol({}, 1)], { kind: 'sign', stepIds: ['s1'] }), [answer])).did).toEqual(['sign'])
+  })
+
   // A portfolio withdrawal, with the check the page names and the intent it describes.
   const fx = JSON.parse(readFileSync(join(__dirname, '..', '..', 'cases', 'withdrawal-in-turns.json'), 'utf8')) as { intent: any; cases: { case: string; steps: any[] }[] }
   const soon = Math.floor(Date.now() / 1000) + 600

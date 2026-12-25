@@ -345,10 +345,11 @@ for (let step = stepToDo(request); step; step = stepToDo(request)) {
   if (!('payload' in step) || !step.payload || typeof step.chainId !== 'string') break
   const { generation, expiresAt } = step.payload as { generation: number; expiresAt: string }
   // Each goes to the wallet once. A transaction is known by its chain, contract and function, whatever its step is called
-  // and whatever its amount. A signature is asked for again only with a new `generation`.
+  // and whatever its amount. A withdrawal's signature is asked for again only with a new
+  // `generation`, and the enrolment is signed once.
   const once = is(step, 'send_transaction') && step.payload
     ? `${step.chainId} ${step.payload.to} ${step.payload.data.slice(0, 10)}`.toLowerCase()
-    : `${step.stepId}.${generation}`
+    : is(step, 'sign_message') ? 'enrolment' : `${step.stepId}.${generation}`
   if (done.has(once) || Date.parse(expiresAt) <= Date.now()) break
   // `request` is replaced by each answer: check its current copy before every signature.
   const verdict = checkBeforeSigning(request.steps, signed)
@@ -399,7 +400,8 @@ an `attempt` with `broadcast: 'unknown'`, and do not send it again. Only when th
 sent: submit the `attempt` with `broadcast: 'declined'`, and take that transaction out of `done`.
 
 The loop also stops at a second step that calls the same function of the same contract, such as a token approval set to 0
-and then to an amount. It leaves such a step for you to read and decide on.
+and then to an amount, and at a second enrolment signature. It leaves such a step for you to read and decide on. Before
+you sign an enrolment again, ask the owner.
 
 `requests.steps.submit` is a write. If its outcome is `unknown`, the API may have taken the step: never submit it again
 blind. Read the request with `requests.get` first ([Errors](errors.md)). If the step does not show a transaction the

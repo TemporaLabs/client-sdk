@@ -134,6 +134,8 @@ const DOMAIN_FIELDS = [
 ] as const
 const DEFAULT_LIFETIME_S = 3_600
 const MS_PER_S = 1_000
+/** The last second of the year 9999: the latest time a date shows in both languages. */
+const LAST_SECOND = 253_402_300_799
 const FRACTION_PLACES = 18
 
 // A raw amount is a uint256: at most 78 digits. Anything longer can never match a chain value, so it is refused
@@ -411,7 +413,7 @@ export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[],
 
   const out = checkBound(totals, intent, terms)
   if (typeof out === 'string') return whole(signed.size > 0 ? `${out}. ${SIGNED_COUNTS}` : out)
-  return { ok: true, kinds, totals: out, expiresAt: new Date((earliest === Infinity ? earliestSigned : earliest) * MS_PER_S), pending }
+  return { ok: true, kinds, totals: out, expiresAt: new Date(Math.min(earliest === Infinity ? earliestSigned : earliest, LAST_SECOND) * MS_PER_S), pending }
 }
 
 // True whatever took the total past the bound: a signature already given may still move something, or have moved it.
