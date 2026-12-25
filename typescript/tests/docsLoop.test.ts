@@ -114,10 +114,11 @@ describe('the loop in docs/requests-and-steps.md', () => {
     ['is refused', () => error(400, 'refused', 'invalid_input'), ['unknown']],
     ['fails twice', () => error(503, 'failed', 'unavailable'), ['unknown', 'unknown']],
     ['gets no answer twice', () => 'lost' as const, ['unknown', 'unknown']],
-    ['is answered without it on the step', () => ({ status: 200, body: request([transaction()], send) }), ['unknown']],
-    ['is answered with another attempt on the step', () => ({ status: 200, body: request([transaction({ attemptId: 'other', broadcast: 'unknown' })], handBack('s1')) }), ['unknown']],
+    ['is answered without it on the step', () => ({ status: 200, body: request([transaction()], send) }), ['unknown', 'declined']],
+    ['is answered with the request no longer asking for action', (shown: any) => ({ status: 200, body: { ...shown, state: 'processing' } }), ['unknown', 'declined']],
+    ['is answered with another attempt on the step', () => ({ status: 200, body: request([transaction({ attemptId: 'other', broadcast: 'unknown' })], handBack('s1')) }), ['unknown', 'declined']],
   ])('never opens the wallet when the report %s', async (_n, report, all) => {
-    const r = await run(request([transaction()], send), [confirming], { report })
+    const r = await run(request([transaction()], send), [confirming], { report: (_r, shown) => report(shown) })
     expect(r.all).toEqual(all)
     expect(new Set(r.attemptIds).size).toBe(1)
   })

@@ -194,7 +194,11 @@ if (verdict.ok && request.bundle) {
   // Report the attempt on the first step before the wallet is asked (Submit a step, below).
   const attemptId = crypto.randomUUID()
   const told = await client.requests.steps.submit({ path, body: { kind: 'attempt', attemptId, broadcast: 'unknown' } })
-  if (told.ok) {
+  const first = told.ok ? (told.body.steps.find((s) => s.stepId === path.stepId) as { attemptId?: string } | undefined) : undefined
+  if (told.ok && (told.body.state !== 'requires_action' || first?.attemptId !== attemptId)) {
+    // Taken elsewhere: the wallet is not asked.
+    await client.requests.steps.submit({ path, body: { kind: 'attempt', attemptId, broadcast: 'declined' } })
+  } else if (told.ok) {
     const { id } = await provider.request({ method: 'wallet_sendCalls', params: [request.bundle.sendCalls] })
     const status = await provider.request({ method: 'wallet_getCallsStatus', params: [id] })
     const handed = await client.requests.steps.submit({ path, body: { kind: 'bundle', id, status } })
@@ -397,7 +401,12 @@ for (let step = stepToDo(request); step; step = stepToDo(request)) {
     }
     request = told.body
     const shown = request.steps.find((s) => s.stepId === step.stepId) as { attemptId?: string; broadcast?: string } | undefined
-    if (shown?.attemptId !== attemptId || shown.broadcast !== 'unknown') break
+    if (request.state !== 'requires_action' || shown?.attemptId !== attemptId || shown.broadcast !== 'unknown') {
+      // The step was taken elsewhere, so the wallet is not asked: take this attempt back.
+      const ended = await report('declined')
+      if (!ended.ok) console.error(ended.error.outcome, ended.error.code, ended.error.message, attemptId)
+      break
+    }
     done.add(once)
     // Hand the wallet only the checked fields, never the whole payload.
     const { to, data, value } = step.payload
@@ -439,12 +448,13 @@ loop ends, `next` says why:
 Keep `signed` and `done` with the request for as long as it is open: a loop that starts again without them has forgotten
 what the wallet already did.
 
-**Report an attempt before the wallet is asked.** Submit an `attempt` with a new `attemptId` and `broadcast: 'unknown'`,
-and open the wallet only once the API's answer shows it on the step. If the report gets no clear answer, repeat it with the
-same `attemptId`. Until it is accepted, do not hand the step to the wallet and do not report it `declined`: of two reports,
-the one that arrives last counts. If the answer does not show your `attemptId` on the step, keep the wallet closed, read
-the request again and follow its `next`: a hash or another attempt got there first. If your code then stops at any
-point, the API still knows that the transaction may have gone out. Afterwards:
+**Report an attempt before the wallet is asked.** Submit an `attempt` with a new `attemptId` and `broadcast:
+'unknown'`, and open the wallet only once the API accepts it and its answer has the request still `requires_action`,
+with your `attemptId` on the step. If the report gets no clear answer, repeat it with the same `attemptId`. Until it
+is accepted, do not hand the step to the wallet and do not report it `declined`: of two reports, the one that arrives
+last counts. If an accepted report's answer does not show that, a hash or another attempt got there first: keep the
+wallet closed, report your `attemptId` as `declined`, read the request again and follow its `next`. If your code then
+stops at any point, the API still knows that the transaction may have gone out. Afterwards:
 
 - **The wallet gave a hash:** submit it as a `transaction`.
 - **You know nothing was signed:** submit the same `attemptId` with `broadcast: 'declined'`. You know it only when you never
