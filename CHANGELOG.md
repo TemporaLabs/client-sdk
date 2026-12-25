@@ -16,10 +16,11 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 - **In TypeScript, a null `lastEventId` counts as left out,** as `None` does in Python.
 - **In TypeScript, a call that takes no input accepts only `{}` as its first argument.** `ownerToken` and `signal` go in the
   second one: `client.signIn.revoke({}, { ownerToken })`. Code that gives them first no longer compiles. They were not read
-  there, so such a call did not carry the token.
+  there, so such a call did not carry that token.
 - **In TypeScript, a call given `ownerToken` in its first argument is not sent.** It answers with the new client code
-  `options_in_input`: the token goes in the second argument. See [Errors](docs/errors.md#the-clients-own-codes). `signal`
-  goes there too: in the first argument it is ignored.
+  `options_in_input`: the token goes in the second argument. A call that reports what the wallet already did
+  (`requests.steps.submit`, or `deposits.prepare` with `sent`) is still sent, and the token in the first argument is ignored.
+  See [Errors](docs/errors.md#the-clients-own-codes). `signal` goes in the second argument too: in the first it is ignored.
 
 ## [v0.2.7] - 2026-12-25
 
