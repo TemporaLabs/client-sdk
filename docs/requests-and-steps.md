@@ -325,7 +325,7 @@ for (let step = stepToDo(request); step; step = stepToDo(request)) {
   if (!('payload' in step) || !step.payload || typeof step.chainId !== 'string') break
   const { generation, expiresAt } = step.payload as { generation: number; expiresAt: string }
   // Each goes to the wallet once. A transaction is known by its chain, contract and function, whatever its step is called
-  // and whatever its amount: no request needs two of one. A signature is asked for again only with a new `generation`.
+  // and whatever its amount. A signature is asked for again only with a new `generation`.
   const once = is(step, 'send_transaction') && step.payload
     ? `${step.chainId} ${step.payload.to} ${step.payload.data.slice(0, 10)}`.toLowerCase()
     : `${step.stepId}.${generation}`
@@ -376,6 +376,9 @@ Keep `done` with the request for as long as it is open: a loop that starts again
 wallet already did. If the wallet fails and does not say whether it sent the transaction, treat it as sent: submit
 an `attempt` with `broadcast: 'unknown'`, and do not send it again. Only when the wallet says the owner declined was nothing
 sent: submit the `attempt` with `broadcast: 'declined'`, and take that transaction out of `done`.
+
+The loop also stops at a second step that calls the same function of the same contract, such as a token approval set to 0
+and then to an amount. It leaves such a step for you to read and decide on.
 
 `requests.steps.submit` is a write. If its outcome is `unknown`, the API may have taken the step: never submit it again
 blind. Read the request with `requests.get` first ([Errors](errors.md)).
