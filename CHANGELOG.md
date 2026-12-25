@@ -8,6 +8,7 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 ### Changed
 
 - **The TypeScript package's `llms.txt` says which key the agent calls need:** a client key that may use the agent.
+- **The error guide says what to do after `account_updating`:** send the same call again after a short wait.
 - **The checks before signing always answer** (both languages). A value they cannot read, such as one nested very deeply, is
   refused with the reason `what was given cannot be read`. A reason has at most 1,000 characters.
 - **A stream's event has a longest length** (both languages): 16 Mi characters, as each language counts a string's
