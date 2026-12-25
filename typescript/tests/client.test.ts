@@ -245,7 +245,7 @@ describe('the client', () => {
       }
     })
 
-    it.each([['undefined', { value: undefined }], ['null', { value: null }], ['false', { value: false }], ['text', { value: 'yes' }], ['a list', { value: [{}] }], ['one that throws', { get: () => { throw new Error('no') } }]])('is not one for a deposit whose sent is %s', async (_n, value: PropertyDescriptor) => {
+    it.each([['undefined', { value: undefined }], ['null', { value: null }], ['false', { value: false }], ['text', { value: 'yes' }], ['a list', { value: [{}] }], ['an empty object', { value: {} }], ['one with a null hash', { value: { txHash: null } }], ['one that throws', { get: () => { throw new Error('no') } }]])('is not one for a deposit whose sent is %s', async (_n, value: PropertyDescriptor) => {
       const { seen, clients, input } = calls({ ownerToken: 'token-b' }, { body: Object.defineProperty({ product: 'p' }, 'sent', { enumerable: true, ...value }) }, 'token-a')
       for (const c of clients) expect(await c.deposits.prepare(input)).toMatchObject({ ok: false, status: 0, error: { code: 'options_in_input' } })
       expect(seen).toEqual([])

@@ -175,7 +175,7 @@ export const offOrigin = (name: string): ApiError => ({ code: 'wrong_origin', me
 const isReport = (name: string, input: unknown): boolean => {
   if (name === 'requests.steps.submit') return true
   try {
-    return name === 'deposits.prepare' && isNode((input as { body?: { sent?: unknown } }).body?.sent)
+    return name === 'deposits.prepare' && typeof (input as { body?: { sent?: { txHash?: unknown } } }).body?.sent?.txHash === 'string'
   } catch {
     return false
   }
