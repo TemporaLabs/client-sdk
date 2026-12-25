@@ -22,6 +22,8 @@ export type StreamClient = { [N in StreamName as StreamNameOf<N>]: (input: Input
 const LAST_EVENTS = ['done', 'error']
 /** The event a stream opens with, sent again when a stream is resumed. */
 const FIRST_EVENT = 'accepted'
+// Said before the error of a resume that failed.
+const HAD_STARTED = 'The interaction had already started: read it by its id before you start another. Resuming its stream failed: '
 /** How many times a dropped stream is resumed, with the id of the last event it carried. */
 const RESUMES = 1
 const DEFAULT_IDLE_MS = 30_000
@@ -78,7 +80,8 @@ async function errorBodyOf(res: Response, stop: AbortSignal): Promise<unknown> {
 export async function* readEvents(body: ReadableStream<Uint8Array>, idleMs: number, stop: AbortSignal | undefined): AsyncGenerator<Raw> {
   const reader = body.getReader()
   const decoder = new TextDecoder()
-  let buffer = ''
+  let partial = ''
+  let held = ''
   let event = ''
   let id: string | undefined
   let data: string[] = []
@@ -94,14 +97,20 @@ export async function* readEvents(body: ReadableStream<Uint8Array>, idleMs: numb
       } finally {
         clearTimeout(timer)
       }
-      buffer += chunk.done ? decoder.decode() : decoder.decode(chunk.value, { stream: true })
+      // `partial` holds a line's start, and only new text is searched: a long line costs its length, not its square.
+      let text = held + (chunk.done ? decoder.decode() : decoder.decode(chunk.value, { stream: true }))
+      held = ''
       // A line ends at CRLF, LF or CR. A CR at the very end may be the first half of a CRLF still to come, so it waits,
       // unless the body has ended.
-      for (;;) {
-        const m = (chunk.done ? /\r\n|\n|\r/ : /\r\n|\n|\r(?!$)/).exec(buffer)
-        if (!m) break
-        const line = buffer.slice(0, m.index)
-        buffer = buffer.slice(m.index + m[0].length)
+      if (!chunk.done && text.endsWith('\r')) {
+        held = '\r'
+        text = text.slice(0, -1)
+      }
+      let at = 0
+      for (const m of text.matchAll(/\r\n|\n|\r/g)) {
+        const line = partial + text.slice(at, m.index)
+        partial = ''
+        at = m.index + m[0].length
         if (line === '') {
           if (data.length > 0) yield { event: event === '' ? 'message' : event, ...(id !== undefined ? { id } : {}), data: data.join('\n') }
           event = ''
@@ -117,6 +126,7 @@ export async function* readEvents(body: ReadableStream<Uint8Array>, idleMs: numb
         else if (field === 'data') data.push(value)
         else if (field === 'id' && !value.includes('\0')) id = value
       }
+      partial += text.slice(at)
       if (chunk.done) return
     }
   } finally {
@@ -145,10 +155,13 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
     // The interaction the first `accepted` named: a resumed stream has to be of the same one.
     let interactionId: string | undefined
     for (let attempt = 0; ; attempt++) {
+      // A resume that fails, one the caller starts with `lastEventId` too, says nothing about the interaction, which had started: whatever the error says of this
+      // request, how the interaction ends is unknown.
+      const ended = (error: ApiError): ApiError => (attempt === 0 && o.lastEventId === undefined ? error : { ...error, outcome: 'unknown', message: `${HAD_STARTED}${error.message}` })
       const headers: Record<string, string> = { accept: STREAM_MEDIA, 'content-type': 'application/json' }
       if (opts.clientKey !== undefined) headers[CLIENT_KEY_HEADER] = opts.clientKey
       if (lastId !== undefined) headers['last-event-id'] = lastId
-      if (!headersSafe(headers)) return yield { ok: false, status: 0, error: unsentHeader(name) }
+      if (!headersSafe(headers)) return yield { ok: false, status: 0, error: ended(unsentHeader(name)) }
       let res: Response
       // The timeout bounds the wait for the answer's headers, and an error answer's body. For a stream it is cleared once
       // the headers arrive, and the wait between events is bounded by `readEvents`, so one that keeps sending is never cut.
@@ -161,7 +174,7 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
         if (!res.ok) errorBody = await errorBodyOf(res, signal)
       } catch (e) {
         // The interaction may have started: the key repeats it, and `lastEventId` resumes it.
-        return yield { ok: false, status: 0, error: noAnswer(op.method, name, e, o.signal) }
+        return yield { ok: false, status: 0, error: ended(noAnswer(op.method, name, e, o.signal)) }
       } finally {
         clearTimeout(connectTimer)
       }
@@ -169,12 +182,14 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
       if (!res.ok) {
         const retryAfter = retryAfterSeconds(res.headers.get(RETRY_AFTER_HEADER))
         const error = apiErrorIn(errorBody) ?? { code: 'unreadable_answer', message: `The ${name} error answer was not readable.${MAY_HAVE_GONE_THROUGH}`, outcome: 'unknown' as const }
-        return yield { ok: false, status: res.status, error, ...(traceId !== undefined ? { traceId } : {}), ...(retryAfter !== undefined ? { retryAfter } : {}) }
+        return yield { ok: false, status: res.status, error: ended(error), ...(traceId !== undefined ? { traceId } : {}), ...(retryAfter !== undefined ? { retryAfter } : {}) }
       }
       if (!(res.headers.get('content-type') ?? '').toLowerCase().startsWith(STREAM_MEDIA) || res.body === null) {
         res.body?.cancel().catch(() => {})
         return yield failure(res.status, 'unreadable_answer', `The ${name} answer was not an event stream.${MAY_HAVE_GONE_THROUGH}`, traceId)
       }
+      // Every stream opens with `accepted`, a resumed one too: until it does, nothing says whose text or step an event carries.
+      let opened = false
       try {
         for await (const raw of readEvents(res.body, opts.timeoutMs ?? DEFAULT_IDLE_MS, o.signal)) {
           // An event this client does not know is a later API's: skipped, as an answer's unknown field is kept.
@@ -191,6 +206,10 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
           const named = interactionOf(raw.event, parsed.data)
           if (named !== undefined && interactionId !== undefined && named !== interactionId) {
             return yield failure(res.status, 'unreadable_answer', `The ${name} stream went on with another interaction, so it was stopped there. Read the interaction you started by its id.`, traceId)
+          }
+          if (raw.event === FIRST_EVENT) opened = true
+          else if (!opened && !LAST_EVENTS.includes(raw.event)) {
+            return yield failure(res.status, 'unreadable_answer', `The ${name} stream did not open with accepted, so it was stopped there.${MAY_HAVE_GONE_THROUGH}`, traceId)
           }
           if (raw.event === FIRST_EVENT) {
             // A resumed stream opens with `accepted` again; the caller has it already.

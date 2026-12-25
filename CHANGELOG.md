@@ -5,14 +5,16 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
-## [v0.2.7] - 2026-12-24
+## [v0.2.7] - 2026-12-25
 
 ### Changed
 
 - **The docs say what to do when reporting a sent transaction does not succeed.** They said of the outcome `failed` that
   nothing happened. That is about the call, not about a transaction the owner's wallet already sent. Report that same
-  transaction again, and do not start a new request. The example that submits a request's steps now stops at the first
-  error and keeps the transaction's hash. See [Errors](docs/errors.md#what-is-safe-to-try-again).
+  transaction again, and do not start a new request. See [Errors](docs/errors.md#what-is-safe-to-try-again).
+- **The example that submits a request's steps follows `next`.** It sends a transaction only when `next` is `send`, and each
+  one once. It stops at the first error and keeps the transaction's hash. If your code is based on the earlier example,
+  update it. See [Submit a step](docs/requests-and-steps.md#submit-a-step).
 - **The docs on requests are corrected.** The withdrawal example uses the kind `all`; read a product's `amountForms` for
   the kinds it takes. A new request is refused, not answered with the earlier one, while a submitted one is unsettled.
   `insufficient_gas_funds` is the code of the gate in `error.gates`; `error.code` is `gate_failed`.
@@ -28,6 +30,10 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   minutes before the owner is asked to sign. In the plain message, the `Client:` line must be one short label of letters,
   digits and dashes. See [Sign-in](docs/sign-in.md#the-ready-made-check). We recommend passing
   one: the client runs a check only when you do.
+- **`checkPortfolioWithdrawal` can count what the owner has already signed** (both languages). Pass `signed`, the typed data
+  signed so far for the request, in the intent, and keep the holdings you read before the first signature. Always pass it
+  when you sign a withdrawal's batches in turns. A nonce now stands for one authorization: two that share one and differ are
+  refused. See [Check a portfolio's steps](docs/requests-and-steps.md#check-a-portfolios-steps-before-the-owner-signs).
 - **The product reads take the owner's token** (both languages, over HTTP and MCP). `products.list`, `products.get` and
   `products.figures.get` send the owner token when the client has one, and still need none. A portfolio's answer can hold
   a short list of its holdings; `membersComplete` is then `false`. Sign in to read the full list. A token that has expired
@@ -59,6 +65,16 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 - **A resumed stream has to be of the interaction you started** (both languages). When `agent.interactions.stream` resumes
   a dropped stream, it now checks that the answer names the same interaction. If an event names another, the
   stream stops there: the last item is `unreadable_answer`, outcome `unknown`, and you read your interaction by its id.
+- **`agent.interactions.stream` hands over text and steps only after `accepted`** (both languages). Every stream opens
+  with `accepted`, a resumed one too. If text or a step comes first, the stream stops there: the last item is
+  `unreadable_answer`, outcome `unknown`. The closing event, `done` or `error`, may still come first.
+- **A resume that fails ends with outcome `unknown`** (both languages), whatever the error says of that one request, and
+  also when you start the resume yourself with `lastEventId`: the interaction had already started. Read it by its id before you start another.
+- **Python's `timeout_s` bounds a stream's error answer as a whole**, as `timeoutMs` does in TypeScript, and an answer that
+  is not a stream is no longer read after the call returns.
+- **A very long line in a stream is read quickly** (both languages).
+- **A `null` `clientKey` or `ownerToken` counts as left out** when you make a client (TypeScript), as `None` does in
+  Python.
 - **A long stream no longer adds to your signal** (TypeScript). `agent.interactions.stream` added an `abort` listener to
   the `signal` you pass for every piece of the answer it read, and left them there. It now keeps at most one, and none
   once the stream ends. With a `fetch` of your own that ignores its `signal`, an error answer that stops partway is now

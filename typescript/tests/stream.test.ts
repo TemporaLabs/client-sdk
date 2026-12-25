@@ -71,6 +71,17 @@ describe('agent_interaction_stream', () => {
   })
 
   it.each([
+    ['an id that cannot be a header', 'i-1\n7', 0],
+    ['no answer', 'i-1.7', 1],
+  ])('a resume the caller starts that fails before any answer is unknown: %s', async (_, lastEventId, sent) => {
+    const s = stub([])
+    const client = createClient({ baseUrl: 'https://api.example.com', fetch: s.fetch })
+    const items = await collect(client.agent.interactions.stream({ body: BODY }, { lastEventId }))
+    expect(items).toMatchObject([{ ok: false, status: 0, error: { outcome: 'unknown', message: expect.stringMatching(/^The interaction had already started: read it by its id/) } }])
+    expect(s.seen).toHaveLength(sent)
+  })
+
+  it.each([
     [502, 'text/html', '<html>bad gateway</html>', 'The agent.interactions.create error answer was not readable.'],
     [200, 'application/json', '{}', 'The agent.interactions.create answer was not an event stream.'],
     [200, 'text/event-stream', 'event: accepted\ndata: {}\n\n', 'A agent.interactions.create accepted event did not match its schema.'],

@@ -455,6 +455,16 @@ describe('inputs that cannot be sent as given', () => {
     expect(() => createClient({ baseUrl: 'https://user@api.example' })).toThrow(/^baseUrl must not carry/)
   })
 
+  it('a null client key or owner token counts as left out, over HTTP and MCP', async () => {
+    const sent: RequestInit[] = []
+    const fetch = (async (_url: URL, init: RequestInit) => (sent.push(init), answer(503, {}))) as unknown as typeof globalThis.fetch
+    const none = { clientKey: null, ownerToken: null, fetch } as never as object
+    await createClient({ baseUrl: 'https://api.example', ...none }).products.list({})
+    await createMcpClient({ url: 'https://mcp.example.com/mcp', ...none }).products.list({})
+    expect(sent.length).toBeGreaterThanOrEqual(2)
+    for (const { headers } of sent) expect(Object.keys(headers as object).map((h) => h.toLowerCase()).filter((h) => h === 'authorization' || h === 'tempora-client-key')).toEqual([])
+  })
+
   it('a Retry-After above one day is left out', async () => {
     const error = { code: 'rate_limited', message: 'Slow down.', outcome: 'refused' }
     const at = (wait: string) => make(() => new Response(JSON.stringify({ error }), { status: 429, headers: { 'retry-after': wait } })).client.products.list({})
