@@ -5,6 +5,10 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+### Changed
+
+- **The TypeScript package's `llms.txt` says which key the agent calls need:** a client key that may use the agent.
+
 ## [v0.2.7] - 2026-12-25
 
 ### Changed
@@ -49,7 +53,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   hold, so an unclear value there is refused rather than interpreted:
   - `checkPortfolioWithdrawal` refuses `holdings` that name one asset twice, in whatever letter case (both languages).
   - In TypeScript, `checkStep`, `checkSteps`, `checkBundle`, `checkPortfolioDeposit` and `checkPortfolioWithdrawal`
-    refuse an amount, a fraction or a holding given as a number, as Python does. The types already asked for a string.
+    refuse an amount or a fraction given as a number, as Python does. A holding given as a number counts as nothing
+    held, so a withdrawal that moves that asset is refused. The types already asked for a string.
   - Every check returns a refusal for a missing intent, for steps that are not a list and for a missing step, and
     `checkPortfolioWithdrawal` for missing or null `holdings`, instead of raising (both languages).
   - In TypeScript, a payload, a bundle or typed data with an inherited field is refused, as an own `__proto__` key was,

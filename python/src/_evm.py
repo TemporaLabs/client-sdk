@@ -10,10 +10,9 @@ from __future__ import annotations
 import re
 from typing import Any, Final
 
-# The EVM chains the API serves (`GET /v1/chains` at API 0.2.2, the version in
-# `spec/SOURCE`), by chain id. A step or a vault on any other
-# chain is refused. A chain the API adds later is refused until a client release adds it here: stricter, never
-# looser.
+# The EVM chains the API serves (`GET /v1/chains` read at API 0.2.7), by chain id. A step or a vault on any
+# other chain is refused. A chain the API adds later is refused until a client release adds it here:
+# stricter, never looser.
 SERVED_CHAINS: Final[tuple[str, ...]] = ("1", "56", "143", "4663", "8453", "42161")
 
 # A uint256 written in decimal has at most this many digits.

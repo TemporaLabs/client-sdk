@@ -70,7 +70,7 @@ describe('the loop in docs/requests-and-steps.md', () => {
   })
 
   it('signs one enrolment, whatever step or generation asks for another', async () => {
-    const enrol = (over: object, generation: number) => ({ stepId: 's1', kind: 'sign_message', purpose: 'enrol', state: 'ready', chainId: 'eip155:8453', checks: [], payload: { generation, expiresAt: LATER, encoding: 'raw', bytes: `0x${'cd'.repeat(32)}` }, ...over })
+    const enrol = (over: object, generation: number) => ({ stepId: 's1', kind: 'sign_message', purpose: 'enrol', state: 'ready', chainId: 'eip155:8453', checks: [], payload: { generation, expiresAt: LATER, bytes: `0x${'cd'.repeat(32)}` }, ...over })
     const again = request([enrol({}, 2)], { kind: 'sign_again', stepId: 's1', generation: 2, reason: 'It ran out.' })
     const other = request([enrol({ stepId: 's2' }, 1)], { kind: 'sign', stepIds: ['s2'] })
     for (const answer of [again, other]) expect((await run(request([enrol({}, 1)], { kind: 'sign', stepIds: ['s1'] }), [answer])).did).toEqual(['sign'])

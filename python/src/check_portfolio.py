@@ -18,7 +18,11 @@ nothing else:
   - each batch exactly the plan the API attached to its step (same kind, every asset at exactly its amount,
     every signed asset planned, none planned twice);
   - each asset's total over every batch at most the asked fraction (or all) of what the caller says the smart
-    account holds, which the caller reads from the API's `positions`. An asset not held is refused.
+    account holds, which the caller reads from the API's `positions`. An asset not held is refused, and so are
+    holdings that name one asset twice, in whatever letter case;
+  - `signed`, what the owner has already signed for this request, counts toward those totals, expired or not.
+    Each entry passes the same checks as a step, its expiry aside, and a nonce stands for one authorization
+    only.
 Every chain, account and asset id is read with one strict parser: `eip155:<reference>` with no leading zero,
 and a 20-byte address compared in any letter case, refused when mixed case with a wrong EIP-55 checksum. The
 portfolio's chain must be an EVM chain the API serves (`SERVED_CHAINS`).
