@@ -16,7 +16,7 @@ const loop = new AsyncFunction('createClient', 'requireEnv', 'token', 'wallet', 
 const LATER = new Date(Date.now() + 600_000).toISOString()
 const PAST = '2020-01-01T00:00:00.000Z'
 const HASH = `0x${'ab'.repeat(32)}`
-const transaction = (over: object = {}) => ({ stepId: 's1', kind: 'send_transaction', state: 'ready', chainId: 'eip155:8453', checks: [], payload: { generation: 1, expiresAt: LATER, to: `0x${'22'.repeat(20)}`, data: '0x', value: '0' }, ...over })
+const transaction = (over: object = {}) => ({ stepId: 's1', kind: 'send_transaction', state: 'ready', chainId: 'eip155:8453', checks: [], payload: { generation: 1, expiresAt: LATER, to: `0x${'ab'.repeat(20)}`, data: '0x6e553f6501', value: '0' }, ...over })
 const request = (steps: object[], next: object) => ({ requestId: 'req_0123456789abcdef', action: 'deposit', state: 'requires_action', chose: { product: 'p-x' }, expiresAt: LATER, steps, next })
 const wait = { kind: 'wait', retryAfterMs: 1000, until: LATER }
 const send = { kind: 'send', stepId: 's1', generation: 1 }
@@ -40,6 +40,13 @@ describe('the loop in docs/requests-and-steps.md', () => {
     expect((await run(request([transaction()], send), [request([transaction({ state: 'confirming' })], wait)])).did).toEqual(['send'])
   })
 
+  it('sends an approval, then the deposit', async () => {
+    const approve = transaction({ payload: { ...transaction().payload, to: `0x${'33'.repeat(20)}`, data: '0x095ea7b301' } })
+    const landed = { ...approve, state: 'landed' }
+    const second = request([landed, transaction({ stepId: 's2' })], { ...send, stepId: 's2' })
+    expect((await run(request([approve, transaction({ stepId: 's2', state: 'waiting' })], send), [second, request([landed, transaction({ stepId: 's2', state: 'confirming' })], wait)])).did).toEqual(['send', 'send'])
+  })
+
   it.each([
     ['the wallet may have sent it: ready, and next is hand_back', request([transaction({ broadcast: 'unknown' })], { kind: 'hand_back', stepId: 's1', reason: 'It may have gone out.' })],
     ['its hash is held and not read yet: ready, and next is wait', request([transaction({ verification: { lastLook: 'unreadable' } })], wait)],
@@ -55,6 +62,9 @@ describe('the loop in docs/requests-and-steps.md', () => {
     ['wait, its hash not read yet', request([transaction({ verification: { lastLook: 'unreadable' } })], wait)],
     ['send again', request([transaction()], send)],
     ['send again, with a new generation', request([transaction({ payload: { ...transaction().payload, generation: 2 } })], { ...send, generation: 2 })],
+    ['send, the same transaction as another step', request([transaction({ stepId: 's2' })], { ...send, stepId: 's2' })],
+    ['send, another amount to the same function as another step', request([transaction({ stepId: 's2', payload: { ...transaction().payload, data: '0x6e553f6502' } })], { ...send, stepId: 's2' })],
+    ['send, its address in another letter case', request([transaction({ stepId: 's2', payload: { ...transaction().payload, to: `0x${'AB'.repeat(20)}` } })], { ...send, stepId: 's2' })],
   ])('never sends a second time when the answer to a send is ready with next: %s', async (_n, answer) => {
     expect((await run(request([transaction()], send), [answer])).did).toEqual(['send'])
   })

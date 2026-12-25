@@ -26,8 +26,11 @@ __all__ = ["StreamEvent", "StreamItem"]
 _LAST_EVENTS = ("done", "error")
 # The event a stream opens with, sent again when a stream is resumed.
 _FIRST_EVENT = "accepted"
-# Said after the error of a resume that failed.
-_HAD_STARTED = " The interaction had already started: read it by its id before you start another."
+# Said before the error of a resume that failed.
+_HAD_STARTED = (
+    "The interaction had already started: read it by its id before you start another. "
+    "Resuming its stream failed: "
+)
 # How many times a dropped stream is resumed, with the id of the last event it carried.
 _RESUMES = 1
 _STREAM_MEDIA = "text/event-stream"
@@ -190,7 +193,7 @@ def _ended(error: ApiError, attempt: int) -> ApiError:
     started: whatever the error says of this request, how the interaction ends is unknown."""
     if attempt == 0:
         return error
-    return error.model_copy(update={"outcome": "unknown", "message": f"{error.message}{_HAD_STARTED}"})
+    return error.model_copy(update={"outcome": "unknown", "message": f"{_HAD_STARTED}{error.message}"})
 
 
 def _interaction_of(event: str, data: Any) -> str | None:

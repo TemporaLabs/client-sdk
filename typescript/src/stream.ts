@@ -22,8 +22,8 @@ export type StreamClient = { [N in StreamName as StreamNameOf<N>]: (input: Input
 const LAST_EVENTS = ['done', 'error']
 /** The event a stream opens with, sent again when a stream is resumed. */
 const FIRST_EVENT = 'accepted'
-// Said after the error of a resume that failed.
-const HAD_STARTED = ' The interaction had already started: read it by its id before you start another.'
+// Said before the error of a resume that failed.
+const HAD_STARTED = 'The interaction had already started: read it by its id before you start another. Resuming its stream failed: '
 /** How many times a dropped stream is resumed, with the id of the last event it carried. */
 const RESUMES = 1
 const DEFAULT_IDLE_MS = 30_000
@@ -157,7 +157,7 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
     for (let attempt = 0; ; attempt++) {
       // A resume that fails says nothing about the interaction, which had started: whatever the error says of this
       // request, how the interaction ends is unknown.
-      const ended = (error: ApiError): ApiError => (attempt === 0 ? error : { ...error, outcome: 'unknown', message: `${error.message}${HAD_STARTED}` })
+      const ended = (error: ApiError): ApiError => (attempt === 0 ? error : { ...error, outcome: 'unknown', message: `${HAD_STARTED}${error.message}` })
       const headers: Record<string, string> = { accept: STREAM_MEDIA, 'content-type': 'application/json' }
       if (opts.clientKey !== undefined) headers[CLIENT_KEY_HEADER] = opts.clientKey
       if (lastId !== undefined) headers['last-event-id'] = lastId
