@@ -11,7 +11,7 @@ const plain = block.replace(/^import .*$/gm, '').replace('https://<api origin>',
 // Wrapped in a function, since the loop awaits.
 const js = transformSync(`async function page() {\n${plain}\n}`, { jsc: { parser: { syntax: 'typescript' }, target: 'es2022' } }).code
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...a: string[]) => (...a: unknown[]) => Promise<void>
-const loop = new AsyncFunction('createClient', 'requireEnv', 'token', 'wallet', 'checkBeforeSigning', 'request', 'console', `${js}\nreturn page()`)
+const loop = new AsyncFunction('createClient', 'requireEnv', 'token', 'wallet', 'ownerRefused', 'checkBeforeSigning', 'request', 'console', `${js}\nreturn page()`)
 
 const LATER = new Date(Date.now() + 600_000).toISOString()
 const PAST = '2020-01-01T00:00:00.000Z'
@@ -20,19 +20,52 @@ const transaction = (over: object = {}) => ({ stepId: 's1', kind: 'send_transact
 const request = (steps: object[], next: object) => ({ requestId: 'req_0123456789abcdef', action: 'deposit', state: 'requires_action', chose: { product: 'p-x' }, expiresAt: LATER, steps, next })
 const wait = { kind: 'wait', retryAfterMs: 1000, until: LATER }
 const send = { kind: 'send', stepId: 's1', generation: 1 }
+const handBack = (stepId: string) => ({ kind: 'hand_back', stepId, reason: 'It may have gone out.' })
 
-async function run(first: any, answers: unknown[], check: (steps: any, signed: readonly unknown[]) => unknown = () => ({ ok: true })) {
+type Report = { stepId: string; attemptId: string; broadcast: string }
+type Options = {
+  check?: (steps: any, signed: readonly unknown[]) => unknown
+  /** What the API answers to a report; by default the request with the report on its step. */
+  report?: (r: Report, shown: any) => { status: number; body: unknown } | 'lost'
+  /** What the wallet fails with when asked to send. */
+  fails?: unknown
+}
+
+/** `did` is what the wallet did; `all` has the reports to the API too, in order. */
+async function run(first: any, answers: unknown[], { check = () => ({ ok: true }), report, fails }: Options = {}) {
   const did: string[] = []
-  const fetch = (async () => new Response(JSON.stringify(answers.length > 1 ? answers.shift() : answers[0]), { status: 200 })) as unknown as typeof globalThis.fetch
+  const all: string[] = []
+  const wallets = (what: string) => (did.push(what), all.push(what))
+  const attemptIds: string[] = []
+  let now = first
+  const fetch = (async (url: string, init: { body: string }) => {
+    const body = JSON.parse(init.body)
+    if (body.kind !== 'attempt') {
+      if (body.kind === 'transaction') all.push('hash')
+      now = answers.length > 1 ? answers.shift() : answers[0]
+      return new Response(JSON.stringify(now), { status: 200 })
+    }
+    const stepId = String(url).split('/').pop()!
+    all.push(body.broadcast)
+    attemptIds.push(body.attemptId)
+    const shown = { ...now, steps: now.steps.map((s: any) => (s.stepId === stepId ? { ...s, attemptId: body.attemptId, broadcast: body.broadcast } : s)), next: body.broadcast === 'unknown' ? handBack(stepId) : now.next }
+    const answer = report?.({ stepId, ...body }, shown) ?? { status: 200, body: shown }
+    if (answer === 'lost') throw new TypeError('fetch failed')
+    return new Response(JSON.stringify(answer.body), { status: answer.status })
+  }) as unknown as typeof globalThis.fetch
   const wallet = {
     switchChain: async () => {},
-    personalSignRaw: async () => (did.push('sign'), '0x00'),
-    signTypedData: async (t: any) => (did.push(`sign ${t.message.assets[0].amountRaw}`), `0x${'00'.repeat(65)}`),
-    sendTransaction: async () => (did.push('send'), HASH),
+    personalSignRaw: async () => (wallets('sign'), '0x00'),
+    signTypedData: async (t: any) => (wallets(`sign ${t.message.assets[0].amountRaw}`), `0x${'00'.repeat(65)}`),
+    sendTransaction: async () => {
+      wallets('send')
+      if (fails !== undefined) throw fails
+      return HASH
+    },
   }
   let refused: string | undefined
-  await loop((o: object) => createClient({ ...o, fetch } as never), () => 'ck', 't', wallet, check, first, { error: () => {} }).catch((e: Error) => (refused = e.message))
-  return { did, refused }
+  await loop((o: object) => createClient({ ...o, fetch } as never), () => 'ck', 't', wallet, (e: any) => e?.code === 4001, check, first, { error: () => {} }).catch((e: Error) => (refused = e.message))
+  return { did, all, attemptIds, refused }
 }
 
 describe('the loop in docs/requests-and-steps.md', () => {
@@ -69,6 +102,51 @@ describe('the loop in docs/requests-and-steps.md', () => {
     expect((await run(request([transaction()], send), [answer])).did).toEqual(['send'])
   })
 
+  const confirming = request([transaction({ state: 'confirming' })], wait)
+  const error = (status: number, outcome: string, code: string) => ({ status, body: { error: { code, message: 'No.', outcome } } })
+
+  it('reports the attempt, then sends, then hands back the hash', async () => {
+    const r = await run(request([transaction()], send), [confirming])
+    expect(r.all).toEqual(['unknown', 'send', 'hash'])
+  })
+
+  it.each([
+    ['is refused', () => error(400, 'refused', 'invalid_input'), ['unknown']],
+    ['fails twice', () => error(503, 'failed', 'unavailable'), ['unknown', 'unknown']],
+    ['gets no answer twice', () => 'lost' as const, ['unknown', 'unknown']],
+    ['is answered without it on the step', () => ({ status: 200, body: request([transaction()], send) }), ['unknown']],
+    ['is answered with another attempt on the step', () => ({ status: 200, body: request([transaction({ attemptId: 'other', broadcast: 'unknown' })], handBack('s1')) }), ['unknown']],
+  ])('never opens the wallet when the report %s', async (_n, report, all) => {
+    const r = await run(request([transaction()], send), [confirming], { report })
+    expect(r.all).toEqual(all)
+    expect(new Set(r.attemptIds).size).toBe(1)
+  })
+
+  it('repeats a report that got no answer, under the same attemptId, then sends', async () => {
+    let lost = 0
+    const r = await run(request([transaction()], send), [confirming], { report: (_r, shown) => (lost++ === 0 ? 'lost' : { status: 200, body: shown }) })
+    expect(r.all).toEqual(['unknown', 'unknown', 'send', 'hash'])
+    expect(new Set(r.attemptIds).size).toBe(1)
+  })
+
+  it("takes its own attempt back when the owner refuses, and doesn't ask again by itself", async () => {
+    const r = await run(request([transaction()], send), [confirming], { fails: { code: 4001 } })
+    expect(r.all).toEqual(['unknown', 'send', 'declined'])
+    expect(new Set(r.attemptIds).size).toBe(1)
+  })
+
+  it.each([['a timeout', new Error('timed out')], ['another code', { code: -32000 }], ['nothing', null]])('leaves the attempt unknown when the wallet fails with %s', async (_n, fails) => {
+    expect((await run(request([transaction()], send), [confirming], { fails })).all).toEqual(['unknown', 'send'])
+  })
+
+  it('names each attempt anew', async () => {
+    const approve = transaction({ payload: { ...transaction().payload, to: `0x${'33'.repeat(20)}`, data: '0x095ea7b301' } })
+    const second = request([{ ...approve, state: 'landed' }, transaction({ stepId: 's2' })], { ...send, stepId: 's2' })
+    const r = await run(request([approve], send), [second, confirming])
+    expect(r.all).toEqual(['unknown', 'send', 'hash', 'unknown', 'send', 'hash'])
+    expect(new Set(r.attemptIds).size).toBe(2)
+  })
+
   it('signs one enrolment, whatever step or generation asks for another', async () => {
     const enrol = (over: object, generation: number) => ({ stepId: 's1', kind: 'sign_message', purpose: 'enrol', state: 'ready', chainId: 'eip155:8453', checks: [], payload: { generation, expiresAt: LATER, bytes: `0x${'cd'.repeat(32)}` }, ...over })
     const again = request([enrol({}, 2)], { kind: 'sign_again', stepId: 's1', generation: 2, reason: 'It ran out.' })
@@ -93,14 +171,14 @@ describe('the loop in docs/requests-and-steps.md', () => {
     const first = withdrawal('before the first signature', ['ready', 'waiting', 'waiting'], sign('s1'))
     const second = withdrawal('before the second', ['running', 'ready', 'waiting'], sign('s2'))
     const third = withdrawal('before the last', ['completed', 'completed', 'ready'], sign('s3'))
-    expect(await run(first, [second, third, { ...third, next: wait }], check)).toEqual({ did: ['sign 40', 'sign 30', 'sign 30'], refused: undefined })
+    expect(await run(first, [second, third, { ...third, next: wait }], { check })).toMatchObject({ did: ['sign 40', 'sign 30', 'sign 30'], refused: undefined })
   })
 
   it('refuses, before a second signature, a new batch in place of the signed one', async () => {
     const whole = shown('one authorization in two steps', ['ready', 'ready']).slice(0, 1)
     const first = { ...withdrawal('in place of a signed one', ['ready'], sign('s1')), steps: whole }
     const other = withdrawal('shown smaller with no payload', ['completed', 'ready'], sign('s2'))
-    const r = await run(first, [other], check)
+    const r = await run(first, [other], { check })
     expect(r.did).toEqual(['sign 100'])
     expect(r.refused).toMatch(/already signed for this request counts/)
   })
