@@ -196,6 +196,75 @@ describe('the client', () => {
     expect(typeof typed).toBe('function')
   })
 
+  it('sends no call but a report whose input holds the owner token, over HTTP, MCP and as a stream', async () => {
+    const { client, seen } = make(() => answer(200, {}), 'the-clients-own')
+    const mcp = createMcpClient({ url: 'https://api.example/mcp', fetch: (async (url: URL, init: RequestInit) => (seen.push({ url: String(url), init }), answer(200, {}))) as unknown as typeof globalThis.fetch })
+    const at = (c: unknown, name: string) => name.split('.').reduce((o, k) => (o as Record<string, unknown>)[k], c) as (input: unknown) => Promise<unknown>
+    const throws = Object.defineProperty({}, 'ownerToken', { get: () => { throw new Error('no') } })
+    const refusal = (name: string) => ({ ok: false, status: 0, error: { code: 'options_in_input', outcome: 'failed', message: `The ${name} call was not sent: ownerToken goes in the second argument, the call's options, not in its input.` } })
+    for (const input of [{ ownerToken: 'secret-token' }, { ownerToken: '' }, { ownerToken: null }, { path: undefined, ownerToken: 'secret-token' }, throws]) {
+      for (const name of Object.keys(OPERATIONS).filter((n) => n !== 'requests.steps.submit')) expect(await at(client, name)(input)).toEqual(refusal(name))
+      for (const name of ['products.list', 'positions.list', 'requests.get', 'deposits.prepare']) expect(await at(mcp, name)(input)).toEqual(refusal(name))
+      const items: unknown[] = []
+      for await (const item of (at(client, 'agent.interactions.stream') as unknown as (i: unknown) => AsyncIterable<unknown>)(input)) items.push(item)
+      expect(items).toEqual([refusal('agent.interactions.create')])
+    }
+    expect(seen).toEqual([])
+    // Left out, or given as undefined, it is no reason to hold the call back.
+    await at(client, 'positions.list')({ ownerToken: undefined })
+    await client.positions.list({}, { ownerToken: 'given' })
+    expect(seen.map((s) => header(s, 'authorization'))).toEqual(['Bearer the-clients-own', 'Bearer given'])
+  })
+
+  it("makes no request when a client with one owner's token is given another's in a call's input", async () => {
+    const { client, seen } = make(() => answer(200, {}), 'token-a')
+    const input = { ownerToken: 'token-b' } as Record<string, unknown>
+    const r = await client.positions.list(input)
+    expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'options_in_input', outcome: 'failed' } })
+    expect(JSON.stringify(r)).not.toMatch(/token-[ab]/)
+    expect(seen).toEqual([])
+  })
+
+  describe('a report whose input holds an owner token', () => {
+    const step = { path: { requestId: 'req_0123456789', stepId: 's1' }, body: { kind: 'transaction', txHash: `0x${'a'.repeat(64)}`, wallet: null } }
+    const sent = { body: { product: 'p', amount: { assets: '1' }, sent: { txHash: `0x${'a'.repeat(64)}` } } }
+    const calls = (over: object, input: object, own?: string) => {
+      const seen: Seen[] = []
+      const fetch = (async (url: URL, init: RequestInit) => (seen.push({ url: String(url), init }), answer(200, {}))) as unknown as typeof globalThis.fetch
+      const own_ = own ? { ownerToken: own } : {}
+      return { seen, clients: [createClient({ baseUrl: 'https://api.example', ...own_, fetch }), createMcpClient({ url: 'https://api.example/mcp', ...own_, fetch })], input: { ...input, ...over } as never }
+    }
+
+    it.each([['a step', 'submit', step], ['a deposit already sent', 'prepare', sent]] as const)('goes out for %s, with the client\'s own token or none', async (_n, kind, given) => {
+      for (const own of ['token-a', undefined]) {
+        const { seen, clients, input } = calls({ ownerToken: 'token-b' }, given, own)
+        for (const c of clients) await (kind === 'submit' ? c.requests.steps.submit(input) : c.deposits.prepare(input))
+        expect(seen.map((s) => header(s, 'authorization'))).toEqual(Array(2).fill(own && 'Bearer token-a'))
+        expect(JSON.stringify(seen)).not.toContain('token-b')
+        for (const s of seen) expect(String(s.init.body)).toContain('a'.repeat(64))
+      }
+    })
+
+    it.each([['undefined', { value: undefined }], ['null', { value: null }], ['false', { value: false }], ['text', { value: 'yes' }], ['a list', { value: [{}] }], ['an empty object', { value: {} }], ['one with a null hash', { value: { txHash: null } }], ['one that throws', { get: () => { throw new Error('no') } }]])('is not one for a deposit whose sent is %s', async (_n, value: PropertyDescriptor) => {
+      const { seen, clients, input } = calls({ ownerToken: 'token-b' }, { body: Object.defineProperty({ product: 'p' }, 'sent', { enumerable: true, ...value }) }, 'token-a')
+      for (const c of clients) expect(await c.deposits.prepare(input)).toMatchObject({ ok: false, status: 0, error: { code: 'options_in_input' } })
+      expect(seen).toEqual([])
+    })
+
+    it('is not one for another call whose body has a sent', async () => {
+      const { seen, clients, input } = calls({ ownerToken: 'token-b' }, sent, 'token-a')
+      for (const c of clients) expect(await c.withdrawals.prepare(input)).toMatchObject({ ok: false, status: 0, error: { code: 'options_in_input' } })
+      expect(seen).toEqual([])
+    })
+  })
+
+  it("sends a call whose input holds a signal, which is not read there", async () => {
+    const { client, seen } = make(() => answer(200, {}))
+    const input = { signal: AbortSignal.abort() } as Record<string, unknown>
+    await client.positions.list(input)
+    expect(seen).toHaveLength(1)
+  })
+
   it('takes exactly one lookup key', () => {
     const { client } = make(() => answer(200, REQUEST))
     // @ts-expect-error two keys at once is not a lookup

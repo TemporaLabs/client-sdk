@@ -1,7 +1,7 @@
 /** A call's answer as server-sent events: the `_stream` method of every call whose document names events. */
 import { CLIENT_KEY_HEADER } from './generated/spec.js'
 import type { ApiError, Operations } from './generated/types.js'
-import { RETRY_AFTER_HEADER, TRACE_HEADER, apiErrorIn, check, headersSafe, noAnswer, offOrigin, retryAfterSeconds, type CallOptions, type InputOf, type Name, type SharedOptions, unsentHeader, unwritableBody, MAY_HAVE_GONE_THROUGH } from './internal.js'
+import { RETRY_AFTER_HEADER, TRACE_HEADER, apiErrorIn, check, headersSafe, noAnswer, offOrigin, retryAfterSeconds, type CallOptions, type InputOf, type Name, type SharedOptions, tokenInInput, unsentHeader, unwritableBody, MAY_HAVE_GONE_THROUGH } from './internal.js'
 
 /** The calls that can stream: those whose document names events. */
 export type StreamName = { [N in Name]: [Operations[N]['events']] extends [never] ? never : N }[Name]
@@ -154,6 +154,8 @@ function interactionOf(event: string, data: unknown): string | undefined {
 /** The streaming method for one call. It never throws: a failure is its last item. */
 export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl: string }, name: N, op: StreamOp) {
   return async function* (input: InputOf<N>, o: StreamOptions = {}): AsyncGenerator<StreamItem<N>> {
+    const misplaced = tokenInInput(name, input)
+    if (misplaced) return yield { ok: false, status: 0, error: misplaced }
     const url = new URL(op.path, opts.baseUrl)
     if (url.origin !== new URL(opts.baseUrl).origin) return yield { ok: false, status: 0, error: offOrigin(name) }
     let body: string

@@ -168,6 +168,32 @@ const MOVES_NOTHING = ['quotes.create', 'signIn.challenge', 'signIn.verify', 'si
 export const lost = (method: string, name: string, code: 'network_error' | 'unreadable_answer', message: string): ApiError =>
   local(method, code, method === 'POST' && !MOVES_NOTHING.includes(name) ? message + MAY_HAVE_GONE_THROUGH : message)
 export const offOrigin = (name: string): ApiError => ({ code: 'wrong_origin', message: `The ${name} call would leave the configured origin; nothing was sent.`, outcome: 'failed' })
+/**
+ * Whether a call reports what a wallet has already done. The client never refuses such a report on its own account: losing it
+ * is the worse fault, and the API judges whose report it is. Only a call that makes such a report belongs here.
+ */
+const isReport = (name: string, input: unknown): boolean => {
+  if (name === 'requests.steps.submit') return true
+  try {
+    return name === 'deposits.prepare' && typeof (input as { body?: { sent?: { txHash?: unknown } } }).body?.sent?.txHash === 'string'
+  } catch {
+    return false
+  }
+}
+/**
+ * The refusal of an input that holds `ownerToken`, or undefined: the call would go out with no token, or with the client's own.
+ * A report (`isReport`) is not refused for it: it goes out as if the token were not there.
+ * The message never holds the token.
+ */
+export const tokenInInput = (name: string, input: unknown): ApiError | undefined => {
+  try {
+    if ((input as { ownerToken?: unknown } | null | undefined)?.ownerToken === undefined) return undefined
+  } catch {
+    // An `ownerToken` that cannot be read is still one.
+  }
+  if (isReport(name, input)) return undefined
+  return { code: 'options_in_input', message: `The ${name} call was not sent: ownerToken goes in the second argument, the call's options, not in its input.`, outcome: 'failed' }
+}
 export const headersSafe = (headers: Record<string, string>) => Object.values(headers).every(headerSafe)
 export const unwritableBody = (name: string): ApiError => ({ code: 'network_error', message: `The ${name} call was not sent: its body cannot be written as JSON.`, outcome: 'failed' })
 /** The longest wait the client passes on as `retryAfter`, in seconds: one day. A longer one is left out. */
