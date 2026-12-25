@@ -254,7 +254,8 @@ each asset's total holds only across the whole set.
 
 A nonce stands for one authorization. Two that share a nonce and say the same count once; if they differ, the withdrawal is
 refused. A batch the API issues again after the owner signed it counts as well as the signed one, so it is usually
-refused, and the reason says so: start a new withdrawal, with holdings read again.
+refused, and the reason says so: once every one of those signatures has expired, start a new withdrawal, with holdings
+read again.
 
 Every chain, account and asset id is read by one strict parser, with the chain and address rules above. Asset ids are ERC-20 (`eip155:<reference>/erc20:<address>`),
 so a withdrawal that names a holding in any other form is refused as a whole. A batch with no `plan` is refused too: the

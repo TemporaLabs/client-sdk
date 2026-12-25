@@ -360,7 +360,7 @@ export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[],
   let earliest = Infinity
   // Each authorization once, by its nonce: those already signed, then those the steps bring.
   const seen = new Map(signed)
-  // The steps on their own, to say whether it is what was already signed that takes a total past the bound.
+  // Every step shown, signed already or not: the refusal names what was signed only when these alone are within the bound.
   const fromSteps: Amounts = new Map()
   const plans: Amounts[] = []
   // Signed batches no step has shown yet: a step that no longer carries its payload may be one of them.
@@ -393,22 +393,20 @@ export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[],
     const reason = (signed.has(batch.nonce) ? null : validNow(batch.expiry, terms)) ?? notThePlan(s, batch)
     if (reason !== null) return refuse(reason)
     kinds.push(batch.shape)
-    unmatched.delete(batch.nonce)
+    // Counted once, however many steps show it.
+    if (unmatched.delete(batch.nonce) || !had) addTo(fromSteps, batch.signed)
     if (!signed.has(batch.nonce)) earliest = Math.min(earliest, batch.expiry)
     if (had) continue
     seen.set(batch.nonce, batch)
     addTo(totals, batch.signed)
-    addTo(fromSteps, batch.signed)
   }
   for (const plan of plans) {
     // A signed step whose payload is gone is counted already. A plan authorizes nothing: once a step brings a payload with
     // a nonce of its own, that counts.
     const match = [...unmatched].find(([, b]) => sameAmounts(b.signed, plan))
     if (match) unmatched.delete(match[0])
-    else {
-      addTo(totals, plan)
-      addTo(fromSteps, plan)
-    }
+    else addTo(totals, plan)
+    addTo(fromSteps, plan)
   }
   if (pending.length === steps.length) return whole('none of the withdrawal steps has anything to sign yet')
 
@@ -417,7 +415,7 @@ export function checkPortfolioWithdrawal(steps: readonly PortfolioStepToCheck[],
   return { ok: true, kinds, totals: out, expiresAt: new Date((earliest === Infinity ? 0 : earliest) * MS_PER_S), pending }
 }
 
-const SIGNED_COUNTS = 'What the owner has already signed for this request counts, expired or not: start a new withdrawal, with holdings read again'
+const SIGNED_COUNTS = 'What the owner has already signed for this request counts, expired or not: once every one of those signatures has expired, start a new withdrawal, with holdings read again'
 const TRANSFER_SELECTOR = '0xa9059cbb' // transfer(address,uint256)
 const TRANSFER = { [TRANSFER_SELECTOR]: ['address', 'uint'] } as const
 const ENROL_PURPOSE = 'enrol'

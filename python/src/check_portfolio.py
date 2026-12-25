@@ -269,7 +269,7 @@ def _expiry_of(raw: Any) -> int | None:
 _NONCE_REUSED: Final = "it has the nonce of another authorization that says something else"
 _SIGNED_COUNTS: Final = (
     "What the owner has already signed for this request counts, expired or not: "
-    "start a new withdrawal, with holdings read again"
+    "once every one of those signatures has expired, start a new withdrawal, with holdings read again"
 )
 _NOT_THE_FORM: Final = "it is not in the form the provider's withdrawal authorization takes"
 
@@ -554,7 +554,8 @@ def check_portfolio_withdrawal(
     earliest: float = math.inf
     # Each authorization once, by its nonce: those already signed, then those the steps bring.
     seen = dict(signed)
-    # The steps on their own, to say whether it is what was already signed that takes a total past the bound.
+    # Every step shown, signed already or not: the refusal names what was signed only when these alone are
+    # within the bound.
     from_steps: Amounts = {}
     plans: list[Amounts] = []
     # Signed batches no step has shown yet: a step that no longer carries its payload may be one of them.
@@ -599,14 +600,15 @@ def check_portfolio_withdrawal(
         if reason is not None:
             return refuse(reason)
         kinds.append(batch.shape)
-        unmatched.pop(batch.nonce, None)
+        # Counted once, however many steps show it.
+        if unmatched.pop(batch.nonce, None) or not had:
+            _add_to(from_steps, batch.signed)
         if not already:
             earliest = min(earliest, batch.expiry)
         if had:
             continue
         seen[batch.nonce] = batch
         _add_to(totals, batch.signed)
-        _add_to(from_steps, batch.signed)
     for plan in plans:
         # A signed step whose payload is gone is counted already. A plan authorizes nothing: once a step
         # brings a payload with a nonce of its own, that counts.
@@ -616,7 +618,7 @@ def check_portfolio_withdrawal(
             del unmatched[match]
         else:
             _add_to(totals, plan)
-            _add_to(from_steps, plan)
+        _add_to(from_steps, plan)
     if len(pending) == len(steps):
         return whole("none of the withdrawal steps has anything to sign yet")
 

@@ -20,6 +20,8 @@ def test_the_shared_cases(c: dict[str, Any]) -> None:
         assert list(r.pending) == c["pending"]
     else:
         assert c["reason"] in (r.reason or "")
+        if "without" in c:
+            assert c["without"] not in (r.reason or "")
 
 
 def test_without_signed_a_withdrawal_checked_whole_is_read_as_before() -> None:
