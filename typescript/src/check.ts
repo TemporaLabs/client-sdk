@@ -87,11 +87,11 @@ export type VaultCall = 'approve' | 'deposit' | 'withdraw' | 'redeem'
 export const UNREADABLE = 'what was given cannot be read'
 // The longest reason a check gives, in characters: a reason may name a value from the input, however long that is.
 const MAX_REASON = 1000
-/** A check's answer, or `refusal` when reading what it was given throws, or when its reason would be too long: a check never throws. */
+/** A check's answer, or `refusal` when reading what it was given throws: a check never throws. A reason that would be too long is replaced. */
 export function refusing<R extends { ok: true } | { ok: false; reason: string }>(check: () => R, refusal: R): R {
   try {
     const answer = check()
-    return !answer.ok && answer.reason.length > MAX_REASON ? refusal : answer
+    return !answer.ok && answer.reason.length > MAX_REASON ? { ...answer, reason: UNREADABLE } : answer
   } catch {
     return refusal
   }

@@ -36,10 +36,10 @@ import inspect
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Any, Final, Literal, NotRequired, Protocol, TypedDict
+from typing import Any, ClassVar, Final, Literal, NotRequired, Protocol, TypedDict
 
 from pydantic import BaseModel
 
@@ -96,6 +96,8 @@ _MAX_REASON: Final = 1000
 
 
 class _Answer(Protocol):
+    __dataclass_fields__: ClassVar[dict[str, Any]]
+
     @property
     def ok(self) -> bool: ...
     @property
@@ -103,8 +105,9 @@ class _Answer(Protocol):
 
 
 def refusing[**P, R: _Answer](result: Callable[..., R]) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    """The check, answering with a refusal when reading what it was given raises, or when its reason would be
-    too long: a check never raises for its input. A call with the wrong arguments still raises `TypeError`."""
+    """The check, answering with a refusal when reading what it was given raises: a check never raises
+    for its input. A reason that would be too long is replaced. A call with the wrong arguments still raises
+    `TypeError`."""
 
     def of(check: Callable[P, R]) -> Callable[P, R]:
         signature = inspect.signature(check)
@@ -118,7 +121,7 @@ def refusing[**P, R: _Answer](result: Callable[..., R]) -> Callable[[Callable[P,
             except Exception:
                 return result(ok=False, reason=UNREADABLE)
             too_long = not answer.ok and len(answer.reason or "") > _MAX_REASON
-            return result(ok=False, reason=UNREADABLE) if too_long else answer
+            return replace(answer, reason=UNREADABLE) if too_long else answer
 
         return checked
 

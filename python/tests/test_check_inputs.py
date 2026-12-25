@@ -42,6 +42,23 @@ def test_check_bundle_refuses_a_null_request() -> None:
     assert (r.ok, r.reason) == (False, "the request has no steps")
 
 
+@pytest.mark.parametrize(
+    ("check", "base"),
+    [
+        ("checkSteps", "vaultDeposit"),
+        ("checkPortfolioWithdrawal", "portfolioWithdrawal"),
+        ("checkPortfolioDeposit", "portfolioDeposit"),
+    ],
+)
+def test_names_the_step_it_refuses_for_a_chain_too_long_to_name(check: str, base: str) -> None:
+    b = FX["bases"][base]
+    first, *rest = b["steps"]
+    # A step with nothing to sign yet: each check names its chain itself.
+    first = {k: v for k, v in first.items() if k != "payload"}
+    r = CHECKS[check](b, [{**first, "chainId": "x" * 1200}, *rest], b["intent"])
+    assert (r.ok, r.step, r.reason) == (False, 0, "what was given cannot be read")
+
+
 class _Raises:
     def __getattribute__(self, name: str) -> Any:
         raise RuntimeError("read")
