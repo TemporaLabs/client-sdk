@@ -171,7 +171,7 @@ function listTools(opts: McpClientOptions) {
 /** The client over a given tool list: each tool a method in its group, plus `requests.lookup` when `requests.get` is a tool, and `listTools`. */
 export function mcpClientFor(options: McpClientOptions, tools: readonly Tool[]): Record<string, unknown> {
   // Each option is read once, here: the copy is what was checked and what every call uses.
-  const opts: McpClientOptions = Object.freeze({ url: options.url, clientKey: options.clientKey, ownerToken: options.ownerToken, timeoutMs: options.timeoutMs, fetch: options.fetch })
+  const opts: McpClientOptions = Object.freeze({ url: options.url, clientKey: options.clientKey ?? undefined, ownerToken: options.ownerToken ?? undefined, timeoutMs: options.timeoutMs, fetch: options.fetch })
   checkOptions('url', opts.url, opts)
   const ops = OPERATIONS as unknown as Record<string, Op>
   // A tool is named by its operation id; the client names it by its dotted client name, in groups, as the HTTP client does.

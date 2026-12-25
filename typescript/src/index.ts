@@ -103,7 +103,7 @@ function call(opts: ClientOptions, name: string, op: Op) {
 
 export function createClient(options: ClientOptions): Client {
   // Each option is read once, here: the copy is what was checked and what every call uses.
-  const opts: ClientOptions = Object.freeze({ baseUrl: options.baseUrl, clientKey: options.clientKey, ownerToken: options.ownerToken, timeoutMs: options.timeoutMs, fetch: options.fetch })
+  const opts: ClientOptions = Object.freeze({ baseUrl: options.baseUrl, clientKey: options.clientKey ?? undefined, ownerToken: options.ownerToken ?? undefined, timeoutMs: options.timeoutMs, fetch: options.fetch })
   checkOptions('baseUrl', opts.baseUrl, opts)
   const client: Record<string, unknown> = {}
   // `a.b.c` becomes client.a.b.c: each dotted name opens the groups it passes through.

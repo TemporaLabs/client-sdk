@@ -5,6 +5,14 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+### Fixed
+
+- **`agent.interactions.stream` hands over text and steps only after `accepted`** (both languages). Every stream opens
+  with `accepted`, a resumed one too. If text or a step comes first, the stream stops there: the last item is
+  `unreadable_answer`, outcome `unknown`. An `error` event may still come first.
+- **A `null` `clientKey` or `ownerToken` counts as left out** when you make a client (TypeScript), as `None` does in
+  Python.
+
 ## [v0.2.7] - 2026-12-24
 
 ### Changed

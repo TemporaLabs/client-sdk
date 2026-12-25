@@ -251,6 +251,9 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                     trace_id,
                 )
                 return
+            # Every stream opens with `accepted`, a resumed one too: until it does, nothing says
+            # whose text or step an event carries.
+            opened = False
             try:
                 for raw in read_events(chunks):
                     # An event this client does not know is a later API's: skipped, as an
@@ -276,6 +279,17 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                             "unreadable_answer",
                             f"The {name} stream went on with another interaction, so it was stopped there. "
                             "Read the interaction you started by its id.",
+                            trace_id,
+                        )
+                        return
+                    if raw.event == _FIRST_EVENT:
+                        opened = True
+                    elif not opened and raw.event not in _LAST_EVENTS:
+                        yield _unknown(
+                            response.status_code,
+                            "unreadable_answer",
+                            f"The {name} stream did not open with accepted, so it was stopped there."
+                            + internal.MAY_HAVE_GONE_THROUGH,
                             trace_id,
                         )
                         return

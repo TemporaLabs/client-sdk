@@ -175,6 +175,8 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
         res.body?.cancel().catch(() => {})
         return yield failure(res.status, 'unreadable_answer', `The ${name} answer was not an event stream.${MAY_HAVE_GONE_THROUGH}`, traceId)
       }
+      // Every stream opens with `accepted`, a resumed one too: until it does, nothing says whose text or step an event carries.
+      let opened = false
       try {
         for await (const raw of readEvents(res.body, opts.timeoutMs ?? DEFAULT_IDLE_MS, o.signal)) {
           // An event this client does not know is a later API's: skipped, as an answer's unknown field is kept.
@@ -191,6 +193,10 @@ export function streamCall<N extends StreamName>(opts: SharedOptions & { baseUrl
           const named = interactionOf(raw.event, parsed.data)
           if (named !== undefined && interactionId !== undefined && named !== interactionId) {
             return yield failure(res.status, 'unreadable_answer', `The ${name} stream went on with another interaction, so it was stopped there. Read the interaction you started by its id.`, traceId)
+          }
+          if (raw.event === FIRST_EVENT) opened = true
+          else if (!opened && !LAST_EVENTS.includes(raw.event)) {
+            return yield failure(res.status, 'unreadable_answer', `The ${name} stream did not open with accepted, so it was stopped there.${MAY_HAVE_GONE_THROUGH}`, traceId)
           }
           if (raw.event === FIRST_EVENT) {
             // A resumed stream opens with `accepted` again; the caller has it already.
