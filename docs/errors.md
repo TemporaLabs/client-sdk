@@ -71,6 +71,7 @@ Some errors come from the client, not the API:
 | `unreadable_answer` | An answer arrived but did not match the API document's schema, or an error body could not be read. Either client keeps the answer's `traceId`, and, on an error status, its `retryAfter`, so the wait in a gateway's raw 429 or 503 is kept too. | `unknown` on a write, `failed` on a read | the answer's status |
 | `wrong_origin` | The call's URL would have left `baseUrl`'s origin. Nothing was sent. | `failed` | `0` |
 | `invalid_path_value` | A path value was missing, empty, not a string, `.` or `..`, or could not be written into a URL. Nothing was sent. | `failed` | `0` |
+| `options_in_input` | TypeScript only: `ownerToken` was given in a call's first argument, its input. It goes in the second one, the call's options. Nothing was sent. A call that reports what the wallet already did (`requests.steps.submit`, or `deposits.prepare` with `sent`) is not refused for it: it is sent, and the token in the first argument is ignored. | `failed` | `0` |
 | `stream_needs_stream_call` | `agent.interactions.create` was given `stream: true`. That call reads a whole JSON answer; to stream, call `agent.interactions.stream` with the same input. Nothing was sent. | `failed` | `0` |
 | `challenge_refused` | `signIn`'s `check` refused the challenge. Nothing was signed. | `failed` | `0` |
 | `signing_failed` | The owner did not sign the challenge. Nothing was verified. | `failed` | `0` |
@@ -78,8 +79,8 @@ Some errors come from the client, not the API:
 | `callback_failed` | A function given to `withOwnerRetry` threw. | `unknown` when the call itself threw (it may have been sent), `failed` otherwise | `0` |
 | `unsupported_protocol` | The MCP endpoint no longer serves this client's protocol revision. Upgrade the package. | `failed` | the answer's status |
 
-`wrong_origin` and `invalid_path_value` will happen again with the same input: fix the configuration or
-the value rather than retrying.
+`wrong_origin`, `invalid_path_value` and `options_in_input` will happen again with the same input: fix the configuration,
+the value or the call rather than retrying.
 
 The writes are `deposits.prepare`, `withdrawals.prepare`, `requests.steps.submit`, `requests.cancel`, `signIn.challenge`, `signIn.verify`,
 `signIn.revoke`, `agent.interactions.create` (and its stream) and `agent.interactions.cancel`. `quotes.create` is sent as a `POST`, so a lost answer reads as `unknown`, but it moves nothing: ask again.

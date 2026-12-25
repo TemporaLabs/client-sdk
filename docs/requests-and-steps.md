@@ -443,7 +443,8 @@ what the wallet already did.
 and open the wallet only once the API's answer shows it on the step. If the report gets no clear answer, repeat it with the
 same `attemptId`. Until it is accepted, do not hand the step to the wallet and do not report it `declined`: of two reports,
 the one that arrives last counts. If the answer does not show your `attemptId` on the step, keep the wallet closed, read
-the request again and follow its `next`: a hash or another attempt got there first. If your code then stops at any point, the API still knows that the transaction may have gone out. Afterwards:
+the request again and follow its `next`: a hash or another attempt got there first. If your code then stops at any
+point, the API still knows that the transaction may have gone out. Afterwards:
 
 - **The wallet gave a hash:** submit it as a `transaction`.
 - **You know nothing was signed:** submit the same `attemptId` with `broadcast: 'declined'`. You know it only when you never
