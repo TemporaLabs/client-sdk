@@ -139,7 +139,7 @@ describe('a check never throws', () => {
       if (c === 'checkStep' && !Array.isArray(x.steps)) continue
       const r = CHECKS[c]!(x, x.steps, x.intent)
       expect(typeof r.ok).toBe('boolean')
-      if (!r.ok) expect(typeof r.reason).toBe('string')
+      if (!r.ok) expect(r.reason!.length).toBeLessThanOrEqual(1000)
     }
   })
 })

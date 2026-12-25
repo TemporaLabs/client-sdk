@@ -96,4 +96,4 @@ def test_a_check_never_raises(base: str, check: str, what: str) -> None:
             continue
         r = CHECKS[check](x, x["steps"], x["intent"])
         assert isinstance(r.ok, bool)
-        assert r.ok or isinstance(r.reason, str)
+        assert r.ok or 0 < len(r.reason) <= 1000

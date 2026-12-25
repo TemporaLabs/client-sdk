@@ -38,7 +38,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Any, Final, Literal, NotRequired, TypedDict
+from typing import Any, Final, Literal, NotRequired, Protocol, TypedDict
 
 from pydantic import BaseModel
 
@@ -89,16 +89,31 @@ VaultCall = Literal["approve", "deposit", "withdraw", "redeem"]
 UNREADABLE: Final = "what was given cannot be read"
 
 
-def refusing[**P, R](result: Callable[..., R]) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    """The check, answering with a refusal when reading what it was given raises: a check never raises."""
+# The longest reason a check gives, in characters: a reason may name a value from the input, however long
+# that is.
+_MAX_REASON: Final = 1000
+
+
+class _Answer(Protocol):
+    @property
+    def ok(self) -> bool: ...
+    @property
+    def reason(self) -> str | None: ...
+
+
+def refusing[**P, R: _Answer](result: Callable[..., R]) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """The check, answering with a refusal when reading what it was given raises, or when its reason would be
+    too long: a check never raises."""
 
     def of(check: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(check)
         def checked(*args: P.args, **kwargs: P.kwargs) -> R:
             try:
-                return check(*args, **kwargs)
+                answer = check(*args, **kwargs)
             except Exception:
                 return result(ok=False, reason=UNREADABLE)
+            too_long = not answer.ok and len(answer.reason or "") > _MAX_REASON
+            return result(ok=False, reason=UNREADABLE) if too_long else answer
 
         return checked
 

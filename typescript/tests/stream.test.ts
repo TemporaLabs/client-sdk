@@ -337,12 +337,13 @@ describe('the longest event a stream may carry', () => {
   }
   const tooLong = { ok: false, status: 200, error: { code: 'unreadable_answer', outcome: 'unknown', message: expect.stringContaining('longer than this client reads') } }
 
-  it.each([
+  it.each<[string, string, string, number?]>([
     ['one line that never ends', 'event: delta\ndata: ', 'x'.repeat(MIB)],
     ['data lines with no blank line after them', 'event: delta\n', `data: ${'x'.repeat(MIB)}\n`],
+    ['a data line and an open line, each under it alone', `event: delta\ndata: ${'x'.repeat(10 * MIB)}\ndata: `, 'x'.repeat(MIB), 10],
     ['an event that arrives in one piece', '', `event: delta\ndata: {"message": 0, "text": "${'x'.repeat(MAX_EVENT_CHARS)}"}\n\n`],
-  ])('stops at %s, and does not ask again', async (_, head, piece) => {
-    const s = long(200, ACCEPTED + head, piece, 20)
+  ])('stops at %s, and does not ask again', async (_, head, piece, count = 20) => {
+    const s = long(200, ACCEPTED + head, piece, count)
     expect(await collect(s.client.agent.interactions.stream({ body: BODY }))).toMatchObject([{ ok: true, event: 'accepted' }, tooLong])
     expect(s.seen.calls).toBe(1)
     expect(s.seen.pieces).toBeLessThan(MAX_EVENT_CHARS / MIB + 4)

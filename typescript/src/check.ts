@@ -85,10 +85,13 @@ export function payloadOf(payload: unknown, kind: keyof typeof PAYLOAD_FIELDS): 
 export type VaultCall = 'approve' | 'deposit' | 'withdraw' | 'redeem'
 /** Why a check refuses what it cannot read to the end, such as a value nested too deeply. */
 export const UNREADABLE = 'what was given cannot be read'
-/** A check's answer, or `refusal` when reading what it was given throws: a check never throws. */
-export function refusing<R>(check: () => R, refusal: R): R {
+// The longest reason a check gives, in characters: a reason may name a value from the input, however long that is.
+const MAX_REASON = 1000
+/** A check's answer, or `refusal` when reading what it was given throws, or when its reason would be too long: a check never throws. */
+export function refusing<R extends { ok: true } | { ok: false; reason: string }>(check: () => R, refusal: R): R {
   try {
-    return check()
+    const answer = check()
+    return !answer.ok && answer.reason.length > MAX_REASON ? refusal : answer
   } catch {
     return refusal
   }
@@ -300,7 +303,7 @@ function readBundle(request: BundleToCheck, intent: VaultIntent): BundleCheck {
   if (!s.ok) return refuse(s.step === null ? s.reason : `step ${s.step}: ${s.reason}`)
   if (s.pending.length > 0) return refuse('a step has nothing to sign yet, so the bundle cannot be checked')
   const b = request.bundle
-  if (b === undefined) return refuse('the request offers no bundle; send its steps one at a time')
+  if (b === undefined || b === null) return refuse('the request offers no bundle; send its steps one at a time')
   if (!only(b, BUNDLE_FIELDS.bundle)) return refuse(`the bundle is not an object of only ${BUNDLE_FIELDS.bundle.join(', ')}`)
   const ids = b.stepIds
   if (!isPlainList(ids) || ids.length !== steps.length || ids.some((id, i) => typeof id !== 'string' || id !== steps[i].stepId)) return refuse("the bundle's stepIds are not the request's steps, in order")

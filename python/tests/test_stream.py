@@ -271,16 +271,22 @@ def long_answer(
 
 
 @pytest.mark.parametrize(
-    ("head", "piece"),
+    ("head", "piece", "count"),
     [
-        ("event: delta\ndata: ", "x" * MIB),
-        ("event: delta\n", f"data: {'x' * MIB}\n"),
-        ("", f'event: delta\ndata: {{"message": 0, "text": "{"x" * _MAX_EVENT}"}}\n\n'),
+        ("event: delta\ndata: ", "x" * MIB, 20),
+        ("event: delta\n", f"data: {'x' * MIB}\n", 20),
+        (f"event: delta\ndata: {'x' * 10 * MIB}\ndata: ", "x" * MIB, 10),
+        ("", f'event: delta\ndata: {{"message": 0, "text": "{"x" * _MAX_EVENT}"}}\n\n', 1),
     ],
-    ids=["one line that never ends", "data lines with no blank line after them", "an event in one piece"],
+    ids=[
+        "one line that never ends",
+        "data lines with no blank line after them",
+        "a data line and an open line, each under it alone",
+        "an event in one piece",
+    ],
 )
-def test_a_stream_stops_at_an_event_longer_than_the_limit(head: str, piece: str) -> None:
-    seen, items = long_answer(200, ACCEPTED + head, piece, 20)
+def test_a_stream_stops_at_an_event_longer_than_the_limit(head: str, piece: str, count: int) -> None:
+    seen, items = long_answer(200, ACCEPTED + head, piece, count)
     assert [shown(i) for i in items] == [
         {"event": "accepted", "id": "i-1.0"},
         {"failure": {"status": 200, "code": "unreadable_answer", "outcome": "unknown"}},
