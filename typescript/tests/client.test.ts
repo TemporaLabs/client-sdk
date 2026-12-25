@@ -1,5 +1,7 @@
 import { OPERATIONS } from '../src/generated/spec'
-import { createClient } from '../src/index'
+import { createClient, type Client } from '../src/index'
+import { createMcpClient } from '../src/mcp'
+import { lost } from '../src/internal'
 
 type Seen = { url: string; init: RequestInit }
 const answer = (status: number, body: unknown, headers: Record<string, string> = { 'x-trace-id': 't-1' }) =>
@@ -28,6 +30,29 @@ describe('the client', () => {
     expect(header(seen[0]!, 'Tempora-Client-Key')).toBe('ck')
   })
 
+  it.each(['ot\t', 'ot ', ' ot', '\tot '])('sends an owner token given as %j without the space or tab at its edge', async (token) => {
+    const seen: Seen[] = []
+    const fetch = (async (url: URL, init: RequestInit) => {
+      seen.push({ url: String(url), init })
+      return answer(200, {})
+    }) as unknown as typeof globalThis.fetch
+    const client = createClient({ baseUrl: 'https://api.example', ownerToken: token, fetch })
+    await client.positions.list({})
+    await client.positions.list({}, { ownerToken: token })
+    const mcp = createMcpClient({ url: 'https://api.example/mcp', ownerToken: token, fetch })
+    await mcp.positions.list({})
+    await mcp.positions.list({}, { ownerToken: token })
+    expect(seen.map((s) => header(s, 'authorization'))).toEqual(Array(4).fill('Bearer ot'))
+  })
+
+  it.each(['', ' ', '\t '])('does not send a call given the blank owner token %j', async (ownerToken) => {
+    const { client, seen } = make(() => answer(200, {}))
+    const mcp = createMcpClient({ url: 'https://api.example/mcp', fetch: (async (url: URL, init: RequestInit) => (seen.push({ url: String(url), init }), answer(200, {}))) as unknown as typeof globalThis.fetch })
+    for (const r of [await client.positions.list({}, { ownerToken }), await mcp.positions.list({}, { ownerToken }), await mcp.listTools({ ownerToken })])
+      expect(r).toMatchObject({ ok: false, status: 0, error: { code: 'network_error', outcome: 'failed' } })
+    expect(seen).toEqual([])
+  })
+
   it('with no client key, sends no client key header and still sends the owner token', async () => {
     const seen: Seen[] = []
     const fetch = (async (url: URL, init: RequestInit) => {
@@ -41,12 +66,26 @@ describe('the client', () => {
     expect(header(seen[0]!, 'authorization')).toBe('Bearer owner-1')
   })
 
-  it('sends the owner token on owner calls only, a call\'s own token first', async () => {
+  it('sends the owner token on calls that take one and no other, a call\'s own token first', async () => {
     const { client, seen } = make(() => answer(200, REQUEST), 'owner-1')
     await client.requests.get({ path: { requestId: 'req_0123456789' } }, { ownerToken: 'owner-2' })
-    await client.products.list({})
-    expect(header(seen[0]!, 'authorization')).toBe('Bearer owner-2')
-    expect(header(seen[1]!, 'authorization')).toBeUndefined()
+    await client.chains.list({})
+    await client.products.route({ query: { amount: '100', chain: 'eip155:56' } })
+    expect(seen.map((s) => header(s, 'authorization'))).toEqual(['Bearer owner-2', undefined, undefined])
+  })
+
+  it.each([
+    ['products.list', (c: Client, o?: { ownerToken: string }) => c.products.list({}, o)],
+    ['products.get', (c: Client, o?: { ownerToken: string }) => c.products.get({ path: { id: 'example-product' } }, o)],
+    ['products.figures.get', (c: Client, o?: { ownerToken: string }) => c.products.figures.get({ path: { id: 'example-product', read: 'tvl' } }, o)],
+  ])('%s sends the owner token when there is one, and is sent without one', async (_, call) => {
+    const signedIn = make(() => answer(200, {}), 'owner-1')
+    await call(signedIn.client)
+    await call(signedIn.client, { ownerToken: 'owner-2' })
+    expect(signedIn.seen.map((s) => header(s, 'authorization'))).toEqual(['Bearer owner-1', 'Bearer owner-2'])
+    const signedOut = make(() => answer(200, {}))
+    await call(signedOut.client)
+    expect(signedOut.seen.map((s) => header(s, 'authorization'))).toEqual([undefined])
   })
 
   it('decodes a success through the output schema, and product_read through its read', async () => {
@@ -411,9 +450,19 @@ describe('inputs that cannot be sent as given', () => {
   })
 
   it('refuses an empty owner token and a baseUrl carrying a user or password when the client is made', () => {
-    expect(() => createClient({ baseUrl: 'https://api.example', ownerToken: '' })).toThrow(/ownerToken/)
+    for (const ownerToken of ['', ' ', ' \t']) expect(() => createClient({ baseUrl: 'https://api.example', ownerToken })).toThrow(/ownerToken is empty/)
     expect(() => createClient({ baseUrl: 'https://user:pass@api.example' })).toThrow(/^baseUrl must not carry/)
     expect(() => createClient({ baseUrl: 'https://user@api.example' })).toThrow(/^baseUrl must not carry/)
+  })
+
+  it('a null client key or owner token counts as left out, over HTTP and MCP', async () => {
+    const sent: RequestInit[] = []
+    const fetch = (async (_url: URL, init: RequestInit) => (sent.push(init), answer(503, {}))) as unknown as typeof globalThis.fetch
+    const none = { clientKey: null, ownerToken: null, fetch } as never as object
+    await createClient({ baseUrl: 'https://api.example', ...none }).products.list({})
+    await createMcpClient({ url: 'https://mcp.example.com/mcp', ...none }).products.list({})
+    expect(sent.length).toBeGreaterThanOrEqual(2)
+    for (const { headers } of sent) expect(Object.keys(headers as object).map((h) => h.toLowerCase()).filter((h) => h === 'authorization' || h === 'tempora-client-key')).toEqual([])
   })
 
   it('a Retry-After above one day is left out', async () => {
@@ -490,5 +539,20 @@ describe('the agent field', () => {
     const { client, seen } = make(() => answer(200, interaction))
     await client.agent.interactions.create({ body: { parts: [{ kind: 'text', text: 'hi' }], idempotencyKey: 'k-1' } })
     expect(JSON.parse(String(seen[0]!.init.body))).not.toHaveProperty('agent')
+  })
+})
+
+describe('the calls a POST may be sent again for without a check', () => {
+  // The whole list. A call added here stops warning that it may have gone through, so adding one is a decision.
+  const MOVE_NOTHING = ['quotes.create', 'signIn.challenge', 'signIn.revoke', 'signIn.verify']
+  const posts = Object.entries(OPERATIONS).filter(([, o]) => o.method === 'POST').map(([name]) => name)
+  const quiet = (name: string) => lost('POST', name, 'network_error', 'x').message === 'x'
+  it('are exactly these four, each a generated POST', () => {
+    expect(posts.filter(quiet).sort()).toEqual(MOVE_NOTHING)
+    expect(posts.length).toBeGreaterThan(MOVE_NOTHING.length)
+  })
+  it('every other POST is said to be possibly through, and no read ever is', () => {
+    for (const name of posts.filter((n) => !MOVE_NOTHING.includes(n))) expect(lost('POST', name, 'unreadable_answer', 'x').message).toBe('x' + WARNED)
+    for (const [name, o] of Object.entries(OPERATIONS)) if (o.method === 'GET') expect(lost('GET', name, 'network_error', 'x').message).toBe('x')
   })
 })

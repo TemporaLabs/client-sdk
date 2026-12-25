@@ -7,7 +7,8 @@ import json
 import queue
 import re
 import threading
-from collections.abc import Iterator, Mapping
+import time
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import urljoin
@@ -25,13 +26,16 @@ __all__ = ["StreamEvent", "StreamItem"]
 _LAST_EVENTS = ("done", "error")
 # The event a stream opens with, sent again when a stream is resumed.
 _FIRST_EVENT = "accepted"
+# Said before the error of a resume that failed.
+_HAD_STARTED = (
+    "The interaction had already started: read it by its id before you start another. "
+    "Resuming its stream failed: "
+)
 # How many times a dropped stream is resumed, with the id of the last event it carried.
 _RESUMES = 1
 _STREAM_MEDIA = "text/event-stream"
-# A line ends at CRLF, LF or CR. A CR at the very end may be the first half of a CRLF still to come, so it
-# waits, unless the body has ended.
-_LINE_END = re.compile(r"\r\n|\n|\r(?!$)")
-_LAST_LINE_END = re.compile(r"\r\n|\n|\r")
+# A line ends at CRLF, LF or CR.
+_LINE_END = re.compile(r"\r\n|\n|\r")
 
 
 @dataclass(frozen=True)
@@ -69,7 +73,10 @@ def read_events(chunks: Iterator[bytes]) -> Iterator[_Raw]:
     by a line break, a comment (a heartbeat) skipped, an event dispatched at a blank line."""
     # `utf-8-sig`: one byte order mark before the first line is no part of it, as the format says.
     decoder = codecs.getincrementaldecoder("utf-8-sig")(errors="replace")
-    buffer = ""
+    # `partial` holds a line's start, and only new text is searched: a long line costs its length, not its
+    # square.
+    partial: list[str] = []
+    held = ""
     event = ""
     last_id: str | None = None
     data: list[str] = []
@@ -77,16 +84,22 @@ def read_events(chunks: Iterator[bytes]) -> Iterator[_Raw]:
     while not done:
         try:
             chunk = next(chunks)
-            buffer += decoder.decode(chunk)
+            text = held + decoder.decode(chunk)
         except StopIteration:
-            buffer += decoder.decode(b"", final=True)
+            text = held + decoder.decode(b"", final=True)
             done = True
-        while True:
-            m = (_LAST_LINE_END if done else _LINE_END).search(buffer)
-            if m is None:
-                break
-            line = buffer[: m.start()]
-            buffer = buffer[m.end() :]
+        held = ""
+        # A CR at the very end may be the first half of a CRLF still to come, so it waits, unless the body has
+        # ended.
+        if not done and text.endswith("\r"):
+            held = "\r"
+            text = text[:-1]
+        at = 0
+        for m in _LINE_END.finditer(text):
+            partial.append(text[at : m.start()])
+            line = "".join(partial)
+            partial.clear()
+            at = m.end()
             if line == "":
                 if data:
                     yield _Raw(event=event or "message", data="\n".join(data), id=last_id)
@@ -104,13 +117,16 @@ def read_events(chunks: Iterator[bytes]) -> Iterator[_Raw]:
                 data.append(value)
             elif field == "id" and "\0" not in value:
                 last_id = value
+        partial.append(text[at:])
 
 
 def _chunks(
     opts: internal.Options, request: httpx.Request, idle_s: float
-) -> tuple[httpx.Response, Iterator[bytes]]:
-    """The response to `request`, and its body's chunks. The request runs on a thread of its own, so each wait
-    (for the answer, then for each chunk) lasts at most `idle_s`; a wait that runs out raises `_Dropped`."""
+) -> tuple[httpx.Response, Callable[[float | None], Iterator[bytes]], Callable[[], None]]:
+    """The response to `request`, a reader of its body's chunks, and what stops the download. The request runs
+    on a thread of its own, so each wait (for the answer, then for each chunk) lasts at most `idle_s`; a wait
+    that runs out raises `_Dropped`. A reader given a deadline (`time.monotonic`) also stops there, however
+    often chunks come."""
     results: queue.SimpleQueue[tuple[str, Any]] = queue.SimpleQueue()
     stop = threading.Event()
 
@@ -150,11 +166,14 @@ def _chunks(
         raise internal.NoAnswer("no answer") from value if isinstance(value, BaseException) else None
     response: httpx.Response = value
 
-    def body() -> Iterator[bytes]:
+    def body(deadline: float | None) -> Iterator[bytes]:
         try:
             while True:
+                wait = idle_s if deadline is None else min(idle_s, deadline - time.monotonic())
+                if wait <= 0:
+                    raise _Dropped("the body did not end in time")
                 try:
-                    kind, value = results.get(timeout=idle_s)
+                    kind, value = results.get(timeout=wait)
                 except queue.Empty:
                     raise _Dropped("the stream said nothing in time") from None
                 if kind == "chunk":
@@ -166,7 +185,23 @@ def _chunks(
         finally:
             stop.set()
 
-    return response, body()
+    return response, body, stop.set
+
+
+def _ended(error: ApiError, resuming: bool) -> ApiError:
+    """The error of a stream that failed. A resume that fails, one the caller starts with
+    `last_event_id` too, says nothing about the interaction, which had started: whatever the error says of
+    this request, how the interaction ends is unknown."""
+    if not resuming:
+        return error
+    return error.model_copy(update={"outcome": "unknown", "message": f"{_HAD_STARTED}{error.message}"})
+
+
+def _interaction_of(event: str, data: Any) -> str | None:
+    """The interaction an event names: `accepted` and `done` do, the others do not."""
+    if event == _FIRST_EVENT:
+        return str(data.interactionId)
+    return str(data.interaction.interactionId) if event == "done" else None
 
 
 def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
@@ -190,52 +225,54 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
             yield Err(status=0, error=internal.unwritable_body(name))
             return
         last = last_event_id
-        opened = False
+        # The interaction the first `accepted` named: a resumed stream has to be of the same one.
+        interaction_id: str | None = None
         attempt = 0
         while True:
+            resuming = attempt > 0 or last_event_id is not None
             headers = {"accept": _STREAM_MEDIA, "content-type": "application/json"}
             if opts.client_key is not None:
                 headers[CLIENT_KEY_HEADER] = opts.client_key
             if last is not None:
                 headers["last-event-id"] = last
             if not internal.headers_safe(headers):
-                yield Err(status=0, error=internal.unsent_header(name))
+                yield Err(status=0, error=_ended(internal.unsent_header(name), resuming))
                 return
             request = opts.http.build_request(
                 op.method,
                 url,
-                headers=headers,
+                headers=internal.header_values(headers),
                 content=text.encode("utf-8"),
                 timeout=httpx.Timeout(opts.timeout_s),
             )
+            deadline = time.monotonic() + opts.timeout_s
             try:
-                response, chunks = _chunks(opts, request, opts.timeout_s)
+                response, read, stop = _chunks(opts, request, opts.timeout_s)
             except Exception as e:
                 # The interaction may have started: the key repeats it, and `last_event_id` resumes it.
-                yield Err(status=0, error=internal.no_answer(op.method, name, e))
+                yield Err(status=0, error=_ended(internal.no_answer(op.method, name, e), resuming))
                 return
             trace_id = response.headers.get(internal.TRACE_HEADER)
             if not 200 <= response.status_code <= 299:
                 try:
-                    value = internal.parse_json(b"".join(chunks))
+                    value = internal.parse_json(b"".join(read(deadline)))
                 except _Dropped:
                     value = internal.UNDEFINED
-                error: ApiError | None = internal.api_error_in(value)
+                found: ApiError | None = internal.api_error_in(value)
+                error = found or internal.api_error(
+                    "unreadable_answer",
+                    f"The {name} error answer was not readable.{internal.MAY_HAVE_GONE_THROUGH}",
+                    "unknown",
+                )
                 yield Err(
                     status=response.status_code,
-                    error=error
-                    if error is not None
-                    else internal.api_error(
-                        "unreadable_answer",
-                        f"The {name} error answer was not readable.{internal.MAY_HAVE_GONE_THROUGH}",
-                        "unknown",
-                    ),
+                    error=_ended(error, resuming),
                     trace_id=trace_id,
                     retry_after=internal.retry_after(response.headers.get(internal.RETRY_AFTER_HEADER)),
                 )
                 return
             if not (response.headers.get("content-type") or "").lower().startswith(_STREAM_MEDIA):
-                chunks.close()  # type: ignore[attr-defined]
+                stop()
                 yield _unknown(
                     response.status_code,
                     "unreadable_answer",
@@ -243,17 +280,17 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                     trace_id,
                 )
                 return
+            # Every stream opens with `accepted`, a resumed one too: until it does, nothing says
+            # whose text or step an event carries.
+            opened = False
             try:
-                for raw in read_events(chunks):
+                for raw in read_events(read(None)):
                     # An event this client does not know is a later API's: skipped, as an
                     # answer's unknown field is kept.
                     if raw.event not in events:
                         continue
                     if raw.id is not None:
                         last = raw.id
-                    # A resumed stream opens with `accepted` again; the caller has it already.
-                    if raw.event == _FIRST_EVENT and opened:
-                        continue
                     ok, data = internal.check(events[raw.event], internal.parse_json_text(raw.data))
                     if not ok:
                         yield _unknown(
@@ -264,15 +301,39 @@ def stream_call(opts: internal.Options, name: str, op: Operation) -> Any:
                             trace_id,
                         )
                         return
+                    named = _interaction_of(raw.event, data)
+                    if named is not None and interaction_id is not None and named != interaction_id:
+                        yield _unknown(
+                            response.status_code,
+                            "unreadable_answer",
+                            f"The {name} stream went on with another interaction, so it was stopped there. "
+                            "Read the interaction you started by its id.",
+                            trace_id,
+                        )
+                        return
                     if raw.event == _FIRST_EVENT:
                         opened = True
+                    elif not opened and raw.event not in _LAST_EVENTS:
+                        yield _unknown(
+                            response.status_code,
+                            "unreadable_answer",
+                            f"The {name} stream did not open with accepted, so it was stopped there."
+                            + internal.MAY_HAVE_GONE_THROUGH,
+                            trace_id,
+                        )
+                        return
+                    if raw.event == _FIRST_EVENT:
+                        # A resumed stream opens with `accepted` again; the caller has it already.
+                        if interaction_id is not None:
+                            continue
+                        interaction_id = named
                     yield StreamEvent(event=raw.event, data=data, id=raw.id)
                     if raw.event in _LAST_EVENTS:
                         return
             except _Dropped:
                 pass
             finally:
-                chunks.close()  # type: ignore[attr-defined]
+                stop()
             # The stream ended before its last event. With the id of an event it carried, it is
             # resumed; without one, the call is not sent again: the caller holds the key, and reads
             # the interaction or repeats the call.

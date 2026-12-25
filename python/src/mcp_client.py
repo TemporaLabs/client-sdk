@@ -162,7 +162,7 @@ def _headers(
     token = token if token is not None else opts.owner_token
     if owner and token is not None:
         # A token that is not text cannot be a header value: the header check refuses the call.
-        headers["authorization"] = f"{internal.AUTH_SCHEME} {token}" if isinstance(token, str) else "\x00"
+        headers["authorization"] = internal.bearer(token) if isinstance(token, str) else "\x00"
     return headers
 
 
@@ -204,7 +204,7 @@ def _call_tool(
         }
         if body is not internal.NOT_SET and body is not None:
             args["body"] = body
-        headers = _headers(opts, "tools/call", tool["name"], tool["exposure"] == "owner", owner_token)
+        headers = _headers(opts, "tools/call", tool["name"], op.auth == "owner", owner_token)
         if not internal.headers_safe(headers):
             return Err(status=0, error=internal.unsent_header(name))
         try:

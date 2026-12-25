@@ -25,13 +25,13 @@ Documentation: [docs.temporalabs.com](https://docs.temporalabs.com).
 ## Install
 
 ```bash
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.6#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.7#subdirectory=python"
 ```
 
 With uv:
 
 ```bash
-uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.6#subdirectory=python"
+uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.7#subdirectory=python"
 ```
 
 It installs from this repository at a release tag; it is not on PyPI. In a `requirements.txt`, or under `dependencies`
@@ -57,7 +57,9 @@ Reading products needs no key. An application that has a client key passes it as
 A call returns `Ok(status, body, trace_id)` or `Err(status, error, trace_id, retry_after)`; `r.ok` tells them apart.
 On an error, `error.outcome` says what happened:
 
-- `refused` or `failed`: nothing happened.
+- `refused`: nothing happened.
+- `failed`: the call did not do what it asked. It is safe to send the same call again later. If the owner's wallet already
+  sent a transaction, report that same one again: do not start a new request.
 - `unknown`: a write may have gone through, so check its status before trying again.
 
 Inputs are keyword arguments: `path=`, `query=` and `body=` as each call takes them, and `owner_token=` to send a
@@ -73,8 +75,10 @@ client; the Python names are the same words in snake_case (`signIn` is `sign_in`
 ## Sign in an owner
 
 `sign_in(client, owner=..., sign_message=..., check=...)` runs the challenge, the owner's signature and the verify
-call, and returns an owner token. `check` sees the challenge text before anything is signed, so you can refuse one
-that does not name your site, this owner and an expiry minutes away; only a return of `True` goes on.
+call, and returns an owner token. Always pass a `check`: without one, the owner is asked to sign whatever text the API
+returns. `sign_in_check(owner=..., origin=...)` makes one that refuses, before anything is signed, a challenge that is
+not for your site, this owner and the next few minutes; for an owner's own application it is
+`sign_in_check(owner=..., host=...)`. A function of your own works too; only a return of `True` goes on.
 `with_owner_retry` signs in again and repeats a call once, and only once, when the token is refused as
 `wallet_proof_required`. Neither one takes a wallet library or stores the token. See
 [Sign-in](https://github.com/TemporaLabs/client-sdk/blob/main/docs/sign-in.md).
@@ -94,12 +98,13 @@ dictionaries with the names the docs use. The owner's wallet signs or sends each
 ## The MCP version
 
 ```python
-from temporalabs_client import Ok, create_client, sign_in
+from temporalabs_client import Ok, create_client, sign_in, sign_in_check
 from temporalabs_client.mcp import create_mcp_client
 
 # Sign in over HTTP, with a token made for the MCP endpoint.
 client = create_client("https://api.temporalabs.com")
-signed_in = sign_in(client, owner=owner, sign_message=sign_message, audience="mcp")
+check = sign_in_check(owner=owner, host="api.temporalabs.com")
+signed_in = sign_in(client, owner=owner, sign_message=sign_message, check=check, audience="mcp")
 if isinstance(signed_in, Ok):
     tempora = create_mcp_client("https://api.temporalabs.com/mcp", owner_token=signed_in.body.token)
     r = tempora.positions.list()
@@ -122,7 +127,7 @@ if isinstance(signed_in, Ok):
 
 - **Credentials stay on your origin.** The client key and the owner token go only to the origin of `base_url`.
   Redirects are refused. A call whose URL would leave that origin sends nothing and answers `wrong_origin`.
-- **The owner token** is sent only on owner calls, and over MCP on the tool list too. Over MCP it travels in a
+- **The owner token** is sent only on calls that take one, and over MCP on the tool list too. Over MCP it travels in a
   header, never in a tool's arguments.
 - **Every answer is checked** against the API's schema. An answer that does not match is the error
   `unreadable_answer`, never an exception.
@@ -133,7 +138,7 @@ if isinstance(signed_in, Ok):
 
 ## Compatibility
 
-`API_VERSION` names the Tempora API version the client was generated from; this release speaks API `0.2.6`.
+`API_VERSION` names the Tempora API version the client was generated from; this release speaks API `0.2.7`.
 Within an API version the API only adds: new optional inputs, new answer fields, new calls. The client keeps
 answer fields it does not know yet. See [versioning](https://github.com/TemporaLabs/client-sdk/blob/main/docs/versioning.md).
 

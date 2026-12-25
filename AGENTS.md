@@ -28,6 +28,8 @@ Copy no fact from prose. Read it from its source.
 | Which JSON Schema keywords the generators accept | `TYPE_KEYWORDS` and `NARROWING` in `typescript/scripts/generate.ts`; the same sets in `python/scripts/generate.py`, which also refuses a pattern or format it cannot check the way the TypeScript client does |
 | How the Python answer checks match the TypeScript ones, keyword by keyword | `python/src/_schema.py` |
 | The answers both clients must judge alike | `cases/answers.json`, read by `typescript/tests/answers.test.ts` and `python/tests/test_answers.py` |
+| The sign-in challenges both clients must judge alike | `cases/sign-in-check.json`, read by `typescript/tests/signInCheck.test.ts` and `python/tests/test_sign_in_check.py` |
+| What the checks before signing refuse in the caller's own input | `cases/check-inputs.json`, read by `typescript/tests/checkInputs.test.ts` and `python/tests/test_check_inputs.py` |
 | Request behaviour: the origin check, headers, timeout, the outcome of a lost answer | `typescript/src/index.ts` (HTTP) and `typescript/src/mcpClient.ts` (MCP), over `typescript/src/internal.ts`, which both share; in Python, `python/src/client.py` and `python/src/mcp_client.py` over `python/src/_internal.py` |
 | The chains the checks before signing admit, the EIP-55 address check, Keccak-256 | `SERVED_CHAINS` and the functions in `typescript/src/evm.ts` and `python/src/_evm.py`; `SERVED_CHAINS` is the chain list of the API version in `spec/SOURCE` |
 | The default timeout and the trace header name | constants in `typescript/src/internal.ts` and `python/src/_internal.py` |
@@ -48,9 +50,10 @@ Each of these fails a check or breaks a caller when ignored.
 1. **Generated, never hand-edited.** `typescript/src/generated/` and `typescript/llms.txt` come from `npm run generate`,
    and `python/src/generated/` from `python scripts/generate.py`. `npm run check:generated` and
    `python scripts/generate.py --check` fail on any difference. See [the pipeline](docs/how-it-is-made.md).
-2. **The API document is a copy, refreshed only at an API release**, taken from that release's tag alone (`api-tag`
-   in `spec/SOURCE`, with the tag and both hashes in the pull request), with `spec/SOURCE` updated in the
-   same change (`npm run check:source`), and both packages regenerated from it. A new client version also adds its row
+2. **The API document is a copy, refreshed only at an API release**, byte for byte the files at that release's tag
+   (`api-tag` in `spec/SOURCE`, with the tag and both hashes in the pull request). When the client is released just before
+   the API, the copy is taken from the API's final version and compared with the tag once it exists. A refresh updates
+   `spec/SOURCE` in the same change (`npm run check:source`) and regenerates both packages from it. A new client version also adds its row
    to the compatibility table in [Versioning](docs/versioning.md#version-numbers). A wrong or missing shape is fixed
    in the API, never here.
 3. **The generator fails closed.** A document it does not understand is an error, never a partial client.
@@ -63,7 +66,7 @@ Each of these fails a check or breaks a caller when ignored.
 6. **Credentials stay on the configured origin.** The off-origin check and the dot-segment refusal in
    `typescript/src/index.ts` and `python/src/client.py`, and the refused redirects in `send` in
    `typescript/src/internal.ts` and `python/src/_internal.py`, are security boundaries, and the owner token is sent only
-   on owner calls (and, over MCP, on the tool list). See [one call traced](docs/one-call-traced.md).
+   on calls whose security names it (and, over MCP, on the tool list). See [one call traced](docs/one-call-traced.md).
 7. **A lost or unreadable answer to a POST is `unknown`, never `failed`.** Every write is a POST, and the
    generator refuses any other write method so that this rule stays true. See [Errors](docs/errors.md).
 8. **Never throw or raise for an API or network problem.** Every call resolves to a `Result`. A bad option fails

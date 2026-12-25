@@ -16,7 +16,8 @@ import httpx
 import pytest
 from temporalabs_client import Err, Ok, create_client
 from temporalabs_client import _internal as internal
-from temporalabs_client.generated.spec import OPERATIONS
+from temporalabs_client.generated.spec import CLIENT_KEY_HEADER, OPERATIONS
+from temporalabs_client.mcp import create_mcp_client
 
 from conftest import Seen, answer, transport
 
@@ -70,12 +71,32 @@ class TestTheClient:
             assert "tempora-client-key" not in s.headers
         assert seen[0].headers["authorization"] == "Bearer owner-1"
 
-    def test_sends_the_owner_token_on_owner_calls_only_a_calls_own_token_first(self) -> None:
+    def test_sends_the_owner_token_on_calls_that_take_one_and_no_other(self) -> None:
         client, seen = make(lambda _: answer(200, REQUEST), "owner-1")
         client.requests.get(path={"requestId": "req_0123456789"}, owner_token="owner-2")
-        client.products.list()
-        assert seen[0].headers["authorization"] == "Bearer owner-2"
-        assert "authorization" not in seen[1].headers
+        client.chains.list()
+        client.products.route(query={"amount": "100", "chain": "eip155:56"})
+        assert [s.headers.get("authorization") for s in seen.requests] == ["Bearer owner-2", None, None]
+
+    @pytest.mark.parametrize("read", ["list", "get", "figures"])
+    def test_a_product_read_sends_the_owner_token_when_there_is_one_and_goes_without_one(
+        self, read: str
+    ) -> None:
+        def call(c: Any, **o: str) -> None:
+            if read == "list":
+                c.products.list(**o)
+            elif read == "get":
+                c.products.get(path={"id": "example-product"}, **o)
+            else:
+                c.products.figures.get(path={"id": "example-product", "read": "tvl"}, **o)
+
+        client, seen = make(lambda _: answer(200, {}), "owner-1")
+        call(client)
+        call(client, owner_token="owner-2")
+        assert [s.headers.get("authorization") for s in seen.requests] == ["Bearer owner-1", "Bearer owner-2"]
+        client, seen = make(lambda _: answer(200, {}))
+        call(client)
+        assert [s.headers.get("authorization") for s in seen.requests] == [None]
 
     def test_decodes_a_success_through_the_output_schema_and_product_read_through_its_read(self) -> None:
         def respond(r: httpx.Request) -> httpx.Response:
@@ -394,6 +415,52 @@ class TestRedirects:
             other.close()
 
 
+class TestAKeyOrTokenWithASpaceOrTabAtItsEdge:
+    """httpx refuses to send such a header value. A mock transport takes it, so the connection is real."""
+
+    @pytest.mark.parametrize("given", ["{}\t", "{} ", " {}", "\t{} "])
+    def test_is_sent_without_it_on_every_kind_of_call(self, given: str) -> None:
+        def ok(h: http.server.BaseHTTPRequestHandler) -> None:
+            h.rfile.read(int(h.headers.get("content-length", 0)))
+            h.send_response(200)
+            h.send_header("content-length", "2")
+            h.end_headers()
+            h.wfile.write(b"{}")
+
+        api = _Server(ok)
+        try:
+            url = f"http://127.0.0.1:{api.port}"
+            key, token = given.format("ck"), given.format("ot")
+            mcp = create_mcp_client(f"{url}/mcp", client_key=key, owner_token=token)
+            client = create_client(url, client_key=key, owner_token=token)
+            client.positions.list()
+            client.withdrawals.prepare(body=WITHDRAW_ALL)
+            mcp.positions.list()
+            body = {"parts": [{"kind": "text", "text": "Hi"}], "idempotencyKey": "k"}
+            list(client.agent.interactions.stream(body=body, last_event_id=given.format("7")))
+            sent = [{k.lower(): v for k, v in h.items()} for h in api.reached]
+            assert [h[CLIENT_KEY_HEADER.lower()] for h in sent] == ["ck"] * 4
+            assert [h["authorization"] for h in sent[:3]] == ["Bearer ot"] * 3
+            assert sent[3]["last-event-id"] == "7"
+        finally:
+            api.close()
+
+
+@pytest.mark.parametrize("blank", ["", " ", "\t "])
+def test_a_call_given_a_blank_owner_token_is_not_sent(blank: str) -> None:
+    http, seen = transport(lambda _: answer(200, {}))
+    client = create_client("https://api.example", http=http)
+    mcp = create_mcp_client("https://api.example/mcp", http=http)
+    for r in (
+        client.positions.list(owner_token=blank),
+        mcp.positions.list(owner_token=blank),
+        mcp.list_tools(owner_token=blank),
+    ):
+        assert isinstance(r, Err)
+        assert (r.status, r.error.code, r.error.outcome) == (0, "network_error", "failed")
+    assert seen.requests == []
+
+
 def ok_http() -> httpx.Client:
     return transport(lambda _: answer(200, {}))[0]
 
@@ -610,6 +677,9 @@ class TestInputsThatCannotBeSentAsGiven:
     def test_refuses_an_empty_owner_token_and_a_base_url_carrying_a_user_or_password(self) -> None:
         with pytest.raises(ValueError, match="owner_token"):
             create_client("https://api.example", owner_token="")
+        for blank in (" ", " \t"):
+            with pytest.raises(ValueError, match="owner_token is empty"):
+                create_client("https://api.example", owner_token=blank)
         with pytest.raises(ValueError, match=r"^base_url must not carry"):
             create_client("https://user:pass@api.example")
         with pytest.raises(ValueError, match=r"^base_url must not carry"):
@@ -767,3 +837,30 @@ class TestTheAgentField:
         client, seen = make(lambda _: answer(200, self.INTERACTION))
         client.agent.interactions.create(body=self.BODY)
         assert "agent" not in json.loads(seen[0].content)
+
+
+class TestTheCallsThatMoveNothing:
+    """The POSTs that may be sent again without a check: the whole list, so adding one is a decision."""
+
+    MOVE_NOTHING: ClassVar[list[str]] = [
+        "quotes.create",
+        "sign_in.challenge",
+        "sign_in.revoke",
+        "sign_in.verify",
+    ]
+
+    def posts(self) -> list[str]:
+        return [name for name, op in OPERATIONS.items() if op.method == "POST"]
+
+    def test_are_exactly_these_four_each_a_generated_post(self) -> None:
+        quiet = [n for n in self.posts() if internal.lost("POST", n, "network_error", "x").message == "x"]
+        assert sorted(quiet) == self.MOVE_NOTHING
+        assert len(self.posts()) > len(self.MOVE_NOTHING)
+
+    def test_every_other_post_is_said_to_be_possibly_through_and_no_read_is(self) -> None:
+        for name in self.posts():
+            if name not in self.MOVE_NOTHING:
+                assert internal.lost("POST", name, "unreadable_answer", "x").message == "x" + WARNED
+        for name, op in OPERATIONS.items():
+            if op.method == "GET":
+                assert internal.lost("GET", name, "network_error", "x").message == "x"

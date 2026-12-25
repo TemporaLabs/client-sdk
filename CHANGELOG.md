@@ -5,6 +5,81 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+## [v0.2.7] - 2026-12-25
+
+### Changed
+
+- **The docs say what to do when reporting a sent transaction does not succeed.** They said of the outcome `failed` that
+  nothing happened. That is about the call, not about a transaction the owner's wallet already sent. Report that same
+  transaction again, and do not start a new request. See [Errors](docs/errors.md#what-is-safe-to-try-again).
+- **The example that submits a request's steps follows `next`.** It sends a transaction only when `next` is `send`, and each
+  one once. It stops at the first error and keeps the transaction's hash. If your code is based on the earlier example,
+  update it. See [Submit a step](docs/requests-and-steps.md#submit-a-step).
+- **The docs on requests are corrected.** The withdrawal example uses the kind `all`; read a product's `amountForms` for
+  the kinds it takes. A new request is refused, not answered with the earlier one, while a submitted one is unsettled.
+  `insufficient_gas_funds` is the code of the gate in `error.gates`; `error.code` is `gate_failed`.
+- **Both clients are generated from the API 0.2.7 document.** Several descriptions in it are clearer, among them what a
+  second deposit or withdrawal does while an earlier one is open.
+- **The docs say that file attachments aren't supported yet:** a message that carries a file is refused. The `file` type
+  stays as it is.
+
+### Added
+
+- **A ready-made sign-in check** (both languages): `signInCheck` in TypeScript, `sign_in_check` in Python. Pass it as
+  `check` to `signIn`, and it confirms that the challenge is for your site or API host, this owner and the next few
+  minutes before the owner is asked to sign. In the plain message, the `Client:` line must be one short label of letters,
+  digits and dashes. See [Sign-in](docs/sign-in.md#the-ready-made-check). We recommend passing
+  one: the client runs a check only when you do.
+- **`checkPortfolioWithdrawal` can count what the owner has already signed** (both languages). Pass `signed`, the typed data
+  signed so far for the request, in the intent, and keep the holdings you read before the first signature. Always pass it
+  when you sign a withdrawal's batches in turns. A nonce now stands for one authorization: two that share one and differ are
+  refused. See [Check a portfolio's steps](docs/requests-and-steps.md#check-a-portfolios-steps-before-the-owner-signs).
+- **The product reads take the owner's token** (both languages, over HTTP and MCP). `products.list`, `products.get` and
+  `products.figures.get` send the owner token when the client has one, and still need none. A portfolio's answer can hold
+  a short list of its holdings; `membersComplete` is then `false`. Sign in to read the full list. A token that has expired
+  counts as none. Upgrade to 0.2.7 to read the full list when signed in. See
+  [A portfolio's holdings](docs/getting-started.md#a-portfolios-holdings).
+- **New names beside the old ones.** Some codes and gate names change in a later version. Where one does, the answer already
+  carries the new name in an optional field: `newCode`, `newId` or `newReason`. Read `newCode ?? code`. See
+  [Errors](docs/errors.md).
+
+### Fixed
+
+- **The checks before signing read your own input alike in both languages.** They compare a step with what you ask for and
+  hold, so an unclear value there is refused rather than interpreted:
+  - `checkPortfolioWithdrawal` refuses `holdings` that name one asset twice, in whatever letter case (both languages).
+  - In TypeScript, `checkStep`, `checkSteps`, `checkBundle`, `checkPortfolioDeposit` and `checkPortfolioWithdrawal`
+    refuse an amount, a fraction or a holding given as a number, as Python does. The types already asked for a string.
+  - Every check returns a refusal for a missing intent, for steps that are not a list and for a missing step, and
+    `checkPortfolioWithdrawal` for missing or null `holdings`, instead of raising (both languages).
+  - In TypeScript, a payload, a bundle or typed data with an inherited field is refused, as an own `__proto__` key was,
+    and so is a list in them with anything but its own entries. An application that adds an enumerable field to
+    `Object.prototype` or `Array.prototype` therefore has every step refused.
+- **Python's `sign_in` raises a clear `TypeError`** for a client without `sign_in.challenge` or `sign_in.verify`, as
+  TypeScript's `signIn` does.
+- **A key or token with a space or tab at its edge is sent without it.** Such a value is often left by a copy or an
+  environment file. In Python it could keep the calls that carry it from being sent, and a write then answered `unknown`,
+  as if it might have gone through. In both languages an owner token with a space or tab at its start was refused as
+  `unauthenticated`. An owner token that is only spaces is now refused when you make the client, as a client key is, and a
+  call given one is not sent.
+- **A resumed stream has to be of the interaction you started** (both languages). When `agent.interactions.stream` resumes
+  a dropped stream, it now checks that the answer names the same interaction. If an event names another, the
+  stream stops there: the last item is `unreadable_answer`, outcome `unknown`, and you read your interaction by its id.
+- **`agent.interactions.stream` hands over text and steps only after `accepted`** (both languages). Every stream opens
+  with `accepted`, a resumed one too. If text or a step comes first, the stream stops there: the last item is
+  `unreadable_answer`, outcome `unknown`. The closing event, `done` or `error`, may still come first.
+- **A resume that fails ends with outcome `unknown`** (both languages), whatever the error says of that one request, and
+  also when you start the resume yourself with `lastEventId`: the interaction had already started. Read it by its id before you start another.
+- **Python's `timeout_s` bounds a stream's error answer as a whole**, as `timeoutMs` does in TypeScript, and an answer that
+  is not a stream is no longer read after the call returns.
+- **A very long line in a stream is read quickly** (both languages).
+- **A `null` `clientKey` or `ownerToken` counts as left out** when you make a client (TypeScript), as `None` does in
+  Python.
+- **A long stream no longer adds to your signal** (TypeScript). `agent.interactions.stream` added an `abort` listener to
+  the `signal` you pass for every piece of the answer it read, and left them there. It now keeps at most one, and none
+  once the stream ends. With a `fetch` of your own that ignores its `signal`, an error answer that stops partway is now
+  closed when the wait for it ends.
+
 ## [v0.2.6] - 2026-12-23
 
 ### Added

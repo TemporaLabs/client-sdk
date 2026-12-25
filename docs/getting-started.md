@@ -6,7 +6,7 @@ quick start is [below](#in-python).
 ## Install
 
 ```sh
-npm install --save-exact @temporalabs/client@0.2.6
+npm install --save-exact @temporalabs/client@0.2.7
 ```
 
 The client needs Node.js 22.12 or later (`engines` in `typescript/package.json`) and is an ES module. It has one runtime
@@ -35,7 +35,7 @@ const client = createClient({
 |---|---|---|
 | `baseUrl` | yes | The API's origin. The call paths are absolute and already carry `/v1`, so any path in `baseUrl` is dropped. |
 | `clientKey` | no | Your client key, if you have one. Tempora Labs issues client keys to the businesses it works with. Sent on every call in the `Tempora-Client-Key` header (exported as `CLIENT_KEY_HEADER`). Left out, no such header is sent: the caller is a wallet owner using their own application ([sign-in without a client key](sign-in.md#without-a-client-key)). |
-| `ownerToken` | no | An owner token from [sign-in](sign-in.md). Sent on owner calls unless a call passes its own. |
+| `ownerToken` | no | An owner token from [sign-in](sign-in.md). Sent on calls that take one, unless a call passes its own. |
 | `timeoutMs` | no | How long a call waits for an answer. Default 30000. |
 | `fetch` | no | The `fetch` to use, for tests or a custom agent. Default: the global `fetch`. |
 
@@ -44,7 +44,7 @@ const client = createClient({
 - a `baseUrl` that is not an absolute `https` URL (plain `http` only for this machine: `localhost`, `127.0.0.1` or
   `[::1]`), or one that carries a user name or password;
 - a `timeoutMs` that is not a whole, positive number of milliseconds;
-- a `clientKey` that is empty or only spaces, or an `ownerToken` that is empty;
+- a `clientKey` or an `ownerToken` that is empty or only spaces;
 - a `clientKey` or `ownerToken` with a line break or another control character (a tab is allowed).
 
 A client that was made never throws on a call.
@@ -122,7 +122,7 @@ A write (a `POST`) that ends without an answer may still have reached the API, s
 ## Public reads
 
 `products.list`, `products.get`, `products.figures.get` and `products.route` need no owner token (the client key is still
-sent):
+sent). The first three send the owner token when the client has one:
 
 ```ts
 import { createClient } from '@temporalabs/client'
@@ -147,6 +147,17 @@ under that read.
 
 Each `products.figures.get` answer is checked against the shape of the read you asked for. Its TypeScript type is
 the union of all reads, so narrow it before use, as above.
+
+### A portfolio's holdings
+
+A portfolio's answer can hold a short list of its holdings. `membersComplete` says which list you have:
+
+- `true`: every holding, so you can use the list in a calculation.
+- `false`: a short list, with rounded weights. [Sign in](sign-in.md) and read again with the owner token.
+- missing: the answer does not say whether the list is complete, so do not treat it as complete.
+
+These reads do not refuse an owner token that has expired or is not valid: they answer as they would with no token. If you
+sent a token and `membersComplete` is `false`, sign in again. Use a token with the client key it was made with.
 
 Owner calls (`accounts.get`, `accounts.performance.get`, `positions.list`, and everything in
 [Requests and steps](requests-and-steps.md)) need an owner token: see [Sign-in](sign-in.md).
@@ -188,8 +199,9 @@ if (asked.ok && (asked.body.state === 'queued' || asked.body.state === 'running'
   interaction. The same key with other parts is refused with `idempotency_key_reused`, and that error's
   `interactionId` names the earlier one. `agent_busy` and `agent_interaction_in_progress` say `unknown`: retry with
   the same key.
-- **Parts.** `parts` holds what the agent is sent, in order: `text` parts, and `data` and `file` parts where the agent
-  takes them (a kind it does not take is refused with `part_kind_unsupported`).
+- **Parts.** `parts` holds what the agent is sent, in order: `text` parts, and `data` parts where the agent takes
+  them. File attachments aren't supported yet: a message that carries a file is refused. A kind the agent does not take
+  is refused with `part_kind_unsupported`.
 - **`background: true`** answers at once with the interaction as it stands; read it by id.
 - **Continue a conversation** by sending the `conversationId` an earlier interaction answered.
 - **Stopping one:** `agent.interactions.cancel({ path: { interactionId } })` answers the interaction. It has stopped
@@ -218,9 +230,8 @@ else if (data?.spendRoomAbsentReason) console.log('no figures:', data.spendRoomA
 | `asked`, `fits`, `over_by` | Only when the question named an amount: that amount, whether it is within `most`, and by how much it is over |
 | `days` | Every check day, with `on`, `reachable`, `paid_by_then`, `reserve` and `room`, where `room` is `reachable - paid_by_then - reserve` |
 
-- **Expect neither field today.** Only the API can send an interaction with an account, and it does not yet do so for any
-  caller: there is no input for one, and a part of your own cannot stand in for it. The fields are in the types so that
-  code written now keeps working when they arrive. Write yours so that it works without them.
+- **An interaction you send with this client carries neither field.** It has no input for an account, and a part of your
+  own cannot stand in for one. Both fields are optional in the types: write your code so that it works without them.
 - **The field names are the API's own**, the same in both languages: `spendRoom` in camelCase, the fields inside it in
   snake_case.
 - **`result.data.absentReason` is about something else:** why there is no target allocation. It says nothing about these
@@ -264,8 +275,9 @@ for await (const item of client.agent.interactions.stream({ body: { agent: 'dr-h
   `delta.message` numbers the agent's messages: show each as its own block; the answer is the last one.
 - **A dropped stream is resumed once**, with the id of the last event it carried (the `Last-Event-ID` header). The
   interaction goes on when a stream drops, and a resumed stream does not repeat `accepted`. If it cannot be resumed,
-  the last item is `network_error`, outcome `unknown`: read the interaction by id, or call again with the same key and
-  `{ lastEventId }` set to the last `id` you saw.
+  the last item is a failure, outcome `unknown` whatever its code: read the interaction by id, or call again with the
+  same key and `{ lastEventId }` set to the last `id` you saw. If the resumed stream names another interaction, or
+  sends text or a step before `accepted`, it stops there and the last item is `unreadable_answer`, outcome `unknown`.
 - **Stopping the stream** with your `signal` stops reading, not the interaction: cancel it with
   `agent.interactions.cancel`.
 - `timeoutMs` bounds each wait: for the answer to start, and then between events. The API sends a heartbeat between
@@ -274,7 +286,7 @@ for await (const item of client.agent.interactions.stream({ body: { agent: 'dr-h
 ## In Python
 
 ```sh
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.6#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.7#subdirectory=python"
 ```
 
 It installs from this repository at a release tag; it is not on PyPI. Pin the tag, as above.
@@ -328,7 +340,7 @@ What differs from TypeScript is spelling, not behaviour:
 | `{ ok: true, status, body, traceId? }` | `Ok(status, body, trace_id)` |
 | `{ ok: false, status, error, traceId?, retryAfter? }` | `Err(status, error, trace_id, retry_after)` |
 | a `TypeError` from `createClient` | a `ValueError` (a bad value) or `TypeError` (a value of the wrong type) from `create_client` |
-| `signIn`, `withOwnerRetry`, `checkSteps`, `checkPortfolioDeposit` | `sign_in`, `with_owner_retry`, `check_steps`, `check_portfolio_deposit` |
+| `signIn`, `signInCheck`, `withOwnerRetry`, `checkSteps`, `checkPortfolioDeposit` | `sign_in`, `sign_in_check`, `with_owner_retry`, `check_steps`, `check_portfolio_deposit` |
 | `@temporalabs/client/mcp`: `createMcpClient`, `toolBreaks`, `listTools()` | `temporalabs_client.mcp`: `create_mcp_client`, `tool_breaks`, `list_tools()` |
 | `for await (const item of client.agent.interactions.stream({ body }, { lastEventId }))` | `for item in client.agent.interactions.stream(body=..., last_event_id=...)`: each item a `StreamEvent(event, data, id)` or, last, an `Err` |
 

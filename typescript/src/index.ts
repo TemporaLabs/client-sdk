@@ -1,13 +1,15 @@
 /** The typed HTTP client for the Tempora API: one method per call, every answer a Result that never throws. */
 import { API_VERSION, CLIENT_KEY_HEADER, OPERATIONS } from './generated/spec.js'
 import { streamCall, type StreamClient, type StreamName } from './stream.js'
-import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, checkOptions, headersSafe, lost, noAnswer, offOrigin, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type InputOf, type Name, type Nest, type Op, type OutputOf, type Result } from './internal.js'
+import { RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, bearer, check, checkOptions, headersSafe, lost, noAnswer, offOrigin, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type InputOf, type Name, type Nest, type Op, type OutputOf, type Result } from './internal.js'
 
 export { API_VERSION, CLIENT_KEY_HEADER }
 export type * from './generated/types.js'
 export type { CallOptions, InputOf, OutputOf, Result }
 export type { StreamClient, StreamEvent, StreamItem, StreamName, StreamNameOf, StreamOptions } from './stream.js'
 export { signIn, withOwnerRetry } from './signIn.js'
+export { signInCheck } from './signInCheck.js'
+export type { SignInCheck, SignInCheckOptions } from './signInCheck.js'
 export { checkBundle, checkStep, checkSteps } from './check.js'
 export { SERVED_CHAINS } from './evm.js'
 export type { BundleCheck, BundleToCheck, StepCheck, StepsCheck, StepToCheck, VaultCall, VaultIntent, VaultOnChain } from './check.js'
@@ -24,7 +26,7 @@ export type ClientOptions = {
   baseUrl: string
   /** A business's client key, sent on every call. Left out, the caller is a wallet owner signing in on their own. */
   clientKey?: string
-  /** Sent on owner calls unless a call passes its own. */
+  /** Sent on calls that take one, unless a call passes its own. */
   ownerToken?: string
   timeoutMs?: number
   fetch?: typeof fetch
@@ -59,7 +61,7 @@ function call(opts: ClientOptions, name: string, op: Op) {
     const headers: Record<string, string> = { accept: 'application/json' }
     if (opts.clientKey !== undefined) headers[CLIENT_KEY_HEADER] = opts.clientKey
     const token = o.ownerToken ?? opts.ownerToken
-    if (op.auth === 'owner' && token !== undefined) headers.authorization = `${AUTH_SCHEME} ${token}`
+    if (op.auth === 'owner' && token !== undefined) headers.authorization = bearer(token)
     if (input.body !== undefined) headers['content-type'] = 'application/json'
     // A streamed answer is read by the call's stream method; this one reads JSON, so it never asks for a stream.
     if (op.events && typeof input.body === 'object' && input.body !== null && (input.body as { stream?: unknown }).stream === true) {
@@ -101,7 +103,7 @@ function call(opts: ClientOptions, name: string, op: Op) {
 
 export function createClient(options: ClientOptions): Client {
   // Each option is read once, here: the copy is what was checked and what every call uses.
-  const opts: ClientOptions = Object.freeze({ baseUrl: options.baseUrl, clientKey: options.clientKey, ownerToken: options.ownerToken, timeoutMs: options.timeoutMs, fetch: options.fetch })
+  const opts: ClientOptions = Object.freeze({ baseUrl: options.baseUrl, clientKey: options.clientKey ?? undefined, ownerToken: options.ownerToken ?? undefined, timeoutMs: options.timeoutMs, fetch: options.fetch })
   checkOptions('baseUrl', opts.baseUrl, opts)
   const client: Record<string, unknown> = {}
   // `a.b.c` becomes client.a.b.c: each dotted name opens the groups it passes through.

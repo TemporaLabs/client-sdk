@@ -33,14 +33,14 @@ Pin an exact version in both languages.
 ### TypeScript
 
 ```bash
-npm install --save-exact @temporalabs/client@0.2.6
+npm install --save-exact @temporalabs/client@0.2.7
 ```
 
 The package has two entry points: `@temporalabs/client` for the HTTP API and `@temporalabs/client/mcp` for the MCP
 endpoint. Check the install:
 
 ```bash
-node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))"   # prints 0.2.6
+node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))"   # prints 0.2.7
 ```
 
 ### Python
@@ -48,21 +48,21 @@ node -e "import('@temporalabs/client').then((m) => console.log(m.API_VERSION))" 
 Install from this repository at the release tag. With pip:
 
 ```bash
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.6#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.7#subdirectory=python"
 ```
 
 With uv:
 
 ```bash
-uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.6#subdirectory=python"
+uv add "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.7#subdirectory=python"
 ```
 
 In a `requirements.txt`, or under `dependencies` in a `pyproject.toml`, use the same quoted string. Keep the
-`@v0.2.6` tag: without it, pip installs whatever `main` holds at the time. The MCP client is in
+`@v0.2.7` tag: without it, pip installs whatever `main` holds at the time. The MCP client is in
 `temporalabs_client.mcp`. Check the install:
 
 ```bash
-python -c "import temporalabs_client as t; print(t.__version__, t.API_VERSION)"     # prints 0.2.6 0.2.6
+python -c "import temporalabs_client as t; print(t.__version__, t.API_VERSION)"     # prints 0.2.7 0.2.7
 ```
 
 ## Quick start
@@ -108,12 +108,13 @@ print([p.id for p in r.body.products] if isinstance(r, Ok) else (r.error.code, r
   `spec/tools.json` of its MCP tool list. Each package's generator reads them and fails on anything it does not
   understand, so a client never ships with a check silently missing.
 - **Every call returns a result.** No call throws or raises for an API or network problem. An error says whether
-  anything happened: `refused` or `failed` (nothing did) or `unknown` (a write may have gone through).
+  anything happened: `refused` (nothing did), `failed` (the call did not do what it asked) or `unknown` (a write may
+  have gone through).
 - **Every answer is checked** against the API's schema before your code sees it. One that does not match is the
   error `unreadable_answer`. Both clients judge every answer alike: `cases/answers.json` holds answers to accept and
   to refuse for every shape and every call, and both test suites read it.
 - **Credentials stay on the configured origin.** Redirects are refused, a call whose URL would leave the origin
-  sends nothing, and the owner token goes only on owner calls.
+  sends nothing, and the owner token goes only on calls that take one.
 - **The client never signs.** A deposit or a withdrawal comes back as steps for the owner's own wallet. The checks
   before signing compare each step's bytes with what the owner asked for. They may refuse what the API would allow,
   never the reverse: a chain the API does not serve (`SERVED_CHAINS`), a mixed-case address with a wrong EIP-55

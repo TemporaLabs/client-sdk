@@ -115,6 +115,8 @@ type Operation = {
   method: string
   path: string
   auth: 'owner' | 'client' | 'none'
+  /** The call reads an owner token but does not need one: its security offers a way without. */
+  ownerOptional: boolean
   pathParams: Param[]
   queryParams: Param[]
   body: Schema | null
@@ -238,6 +240,7 @@ export function operationsOf(spec: Spec): Operation[] {
         method: method.toUpperCase(),
         path,
         auth: names.has('owner') ? 'owner' : names.has('clientKey') ? 'client' : 'none',
+        ownerOptional: names.has('owner') && security.some((r) => !('owner' in r)),
         pathParams: params.filter((p) => p.in === 'path'),
         // Headers the API reads (such as if-none-match) are not part of a call's input.
         queryParams: params.filter((p) => p.in === 'query'),
@@ -262,6 +265,10 @@ export function operationsOf(spec: Spec): Operation[] {
   checkGroups(ops.flatMap((o) => (o.streamName ? [o.sdk, o.streamName] : [o.sdk])))
   const all = ops.flatMap((o) => (o.streamName ? [o.sdk, o.streamName] : [o.sdk]))
   if (new Set(all).size !== all.length) fail('a stream name repeats another client name')
+  // A word every object already has (`constructor`, `toString`) cannot name a group or a call on the client.
+  for (const n of all) for (const w of n.split('.')) if (w in Object.prototype) fail(`${n}: ${w} is a name every object already has`)
+  // `await` calls a member named `then`: a call with that name would make its group awaitable. Refused as a group's name too.
+  for (const n of all) if (n.split('.').includes('then')) fail(`${n}: then is the member await calls`)
   return ops.sort((a, b) => a.sdk.localeCompare(b.sdk))
 }
 
@@ -288,19 +295,26 @@ const paramType = (ps: Param[]) =>
   ps.length === 0 ? 'never' : `{ ${ps.map((p) => `${key(p.name)}${p.required ? '' : '?'}: ${tsType(p.schema)}`).join('; ')} }`
 
 /** The API's published MCP tool list (spec/tools.json), copied at a release like the document. */
-export type ToolListFile = { version: string; tools: readonly { name: string; description: string; exposure: string }[] }
+export type ToolListFile = { version: string; tools: readonly { name: string; description: string; exposure: string; ownerToken?: string }[] }
 const EXPOSURES = ['public', 'owner'] as const
 
-/** The tools, checked against the document: each is one of its calls, once, offered to the public or the owner. */
+/**
+ * The tools, checked against the document: each is one of its calls, once, offered to the public or the owner as the
+ * call's security says, and marked `ownerToken: "optional"` exactly when the call reads an owner token but needs none.
+ */
 function toolsOf(spec: Spec, ops: Operation[], doc: ToolListFile | undefined): ToolListFile['tools'] {
   if (!doc) return []
   if (doc.version !== spec.info.version) fail(`the tool list is API ${doc.version}, the document is ${spec.info.version}`)
-  const calls = new Set(ops.map((o) => o.id))
+  const calls = new Map(ops.map((o) => [o.id, o]))
   const seen = new Set<string>()
   for (const t of doc.tools) {
-    if (!calls.has(t.name) || t.name.endsWith('_lookup')) fail(`tool ${t.name} is not a call in the document`)
+    const call = calls.get(t.name)
+    if (!call || t.name.endsWith('_lookup')) return fail(`tool ${t.name} is not a call in the document`)
     if (seen.has(t.name)) fail(`tool ${t.name} is listed twice`)
     if (!(EXPOSURES as readonly string[]).includes(t.exposure)) fail(`tool ${t.name} has exposure ${t.exposure}`)
+    const exposure = call.auth === 'owner' && !call.ownerOptional ? 'owner' : 'public'
+    if (t.exposure !== exposure) fail(`tool ${t.name} has exposure ${t.exposure}, but its call's security says ${exposure}`)
+    if (t.ownerToken !== (call.ownerOptional ? 'optional' : undefined)) fail(`tool ${t.name} has ownerToken ${t.ownerToken}, but its call's security says ${call.ownerOptional ? 'optional' : 'nothing'}`)
     seen.add(t.name)
   }
   return doc.tools
@@ -398,8 +412,9 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
   const who = { public: 'anyone', owner: 'the owner' } as Record<string, string>
   // The client key is optional on every call: a wallet owner's own application calls without one.
   const auth = { owner: 'an owner token (and the client key, when the client has one)', client: 'the client key when the client has one; an owner\'s own application signs in without one', none: 'no credentials (the client key is still sent, when the client has one)' } as const
-  // A call whose security offers no way without the key needs one.
+  // A call whose security offers no way without the key needs one, and so does every agent call.
   const needsKey = (o: Operation) => {
+    if (o.path.startsWith('/v1/agent/')) return true
     const security = (spec.paths as Record<string, Record<string, { security?: object[] }>>)[o.path]?.[o.method.toLowerCase()]?.security
     return o.auth === 'client' && security !== undefined && !security.some((s) => Object.keys(s).length === 0)
   }
@@ -412,8 +427,6 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
     '',
     `> The typed client for the Tempora API ${spec.info.version}, over HTTP and MCP. Every call returns a result and never throws; every answer is checked against the API's own schema.`,
     '',
-    'This file is generated from the API document in spec/openapi.json. Do not edit it by hand.',
-    '',
     '```ts',
     "import { createClient } from '@temporalabs/client'",
     "const client = createClient({ baseUrl: 'https://<api origin>', clientKey: process.env.TEMPORALABS_CLIENT_KEY! })",
@@ -423,13 +436,13 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
     '```',
     '',
     'The client key is a server-side secret: call the API from a server, never from a browser.',
-    '`createClient` also takes `ownerToken` (sent on owner calls), `timeoutMs` and `fetch`; every call takes an optional second argument, `{ ownerToken?, signal? }`, whose `ownerToken` wins over the client\'s.',
+    '`createClient` also takes `ownerToken` (sent on the calls that read one), `timeoutMs` and `fetch`; every call takes an optional second argument, `{ ownerToken?, signal? }`, whose `ownerToken` wins over the client\'s.',
     'A result is `{ ok: true, status, body, traceId? }` or `{ ok: false, status, error: { code, message, outcome }, traceId?, retryAfter? }`, where `retryAfter` is the seconds the API asks a caller to wait, when it says.',
-    "`outcome` is `refused` (nothing happened), `failed` (nothing happened, try again later) or `unknown` (a write may have gone through: check its status before retrying).",
+    "`outcome` is `refused` (nothing happened), `failed` (the call did not do what it asked) or `unknown` (a write may have gone through: check its status before retrying). After `failed`, it is safe to send the same call again later. If the owner's wallet already sent a transaction, report that same one again: do not start a new request.",
     '',
     '## Calls',
     '',
-    ...ops.map((o) => `- \`client.${o.sdk}(${input(o)})\`: ${o.method} ${o.path}. Needs ${needsKey(o) ? 'the client key' : auth[o.auth]}.${o.sdk === 'requests.lookup' ? ' Pass exactly one of the query keys.' : ''}${o.events ? ` Answers whole; to stream, call \`client.${o.streamName}\` with the same input, which yields the events ${Object.keys(o.events).map((n) => `\`${n}\``).join(', ')}.` : ''}`),
+    ...ops.map((o) => `- \`client.${o.sdk}(${input(o)})\`: ${o.method} ${o.path}. ${o.ownerOptional ? 'Takes an owner token but does not need one: sent when the client has one' : `Needs ${needsKey(o) ? 'the client key' : auth[o.auth]}`}.${o.sdk === 'requests.lookup' ? ' Pass exactly one of the query keys.' : ''}${o.events ? ` Answers whole; to stream, call \`client.${o.streamName}\` with the same input, which yields the events ${Object.keys(o.events).map((n) => `\`${n}\``).join(', ')}.` : ''}`),
     '',
     'A `?` marks an optional input.',
     '',
@@ -450,7 +463,7 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
       : [
           "The same calls over the API's MCP endpoint, through `createMcpClient` from `@temporalabs/client/mcp` (same names, same results):",
           '',
-          ...tools.map((t) => `- \`${t.name}\` (${who[t.exposure]}): ${t.description}`),
+          ...tools.map((t) => `- \`${t.name}\` (${who[t.exposure]}${t.ownerToken ? ', with or without an owner token' : ''}): ${t.description}`),
         ]),
     '',
   ].join('\n')

@@ -22,6 +22,9 @@ or send each step, then hands the result back with `requests.steps.submit`. Ever
 `state` and the step states are open lists: a newer API may send a value not listed here, and the client
 passes it through as a string. Handle values you do not know.
 
+**Always show `warning` to the owner before they sign**, whole and as it came: it may hold more than one sentence. On a
+withdrawal it can say that something may stay in the account.
+
 The API document lists these states but does not define each one.
 
 ## Start a request
@@ -46,7 +49,7 @@ const deposit = await client.deposits.prepare({
 })
 
 const withdrawal = await client.withdrawals.prepare({
-  body: { product: 'example-product', amount: { kind: 'fraction', value: '0.500000' } },
+  body: { product: 'example-product', amount: { kind: 'all' } },
 })
 
 if (deposit.ok) console.log(deposit.body.requestId, deposit.body.state, deposit.body.steps.length)
@@ -59,10 +62,11 @@ API then refuses the request at the `gas-funds` gate if the wallet's native bala
 it out for a sponsored or smart-account wallet. It changes nothing the wallet signs.
 
 Starting another one from the same application for the same owner, product and action cancels the earlier request if none of
-its steps was submitted, or returns it if one was. For a read-only estimate of a
+its steps was submitted. If one was, the new one is refused at the `stand-aside` gate until the earlier request
+settles: read that request first. A portfolio deposit sent without an `amount` can return the earlier request instead. For a read-only estimate of a
 deposit or withdrawal on a vault, use `quotes.create`. It quotes vaults only, not portfolios.
 
-An amount is one of:
+An amount is one of the kinds below. A product takes only the kinds it lists in `amountForms`, and refuses the others:
 
 | `kind` | Other fields |
 |---|---|
@@ -209,13 +213,20 @@ The intent (`PortfolioWithdrawalIntent`) is:
 - `chain`: the chain, as `eip155:<reference>`;
 - `settlementAssetId`: the settlement asset, as a CAIP-19 id;
 - `amount`: `{ kind: 'all' }` or `{ kind: 'fraction', value }`;
-- `holdings`: what the smart account holds, as raw units by asset id: the `balances` of its row in `positions.list`, plus,
+- `holdings`: what the smart account holds before the first signature, as raw units by asset id: the `balances` of its row in `positions.list`, plus,
   before the first rebalance, the idle USDT read from the chain. The withdrawal check refuses an asset the account is not
   given as holding. A funded account that has not rebalanced yet lists its idle USDT in `idleUsd` only, with
   `balances: []`, so holdings built from `balances` alone are empty and the check refuses with "does not hold".
   `idleUsd` is a USD figure (1 USDT taken as 1 USD), not raw units: read the exact USDT balance of the smart account from
   the chain, put that in `holdings`, and check that it agrees with `idleUsd` to the cent. When `idleUsd` is null the API
-  could not read the account, so its holdings are unknown: do not build a withdrawal on them;
+  could not read the account, so its holdings are unknown: do not build a withdrawal on them.
+  Name each asset once: two entries for one address, even in different letter case, are refused. Give each amount as a
+  string; a number counts as nothing held;
+  Read them once, before the first signature, and pass the same ones for the whole request;
+- `signed`: the typed data the owner has already signed for this request, each as it was signed, and an empty list before
+  the first signature. Everything in it counts toward the totals, expired or not. **If the result's `pending` is not
+  empty, or you read the request again between signatures, you are signing in turns and must pass it.** Left out, the
+  check sees only the steps you give it;
 - `now`: the current time in milliseconds since the epoch, required;
 - `maxLifetimeSeconds`: optional, one hour when left out.
 
@@ -238,8 +249,16 @@ absent or exactly those four.
 
 A step with nothing to sign yet is listed in the result's `pending`, and its plan still counts toward each asset's
 total. A request whose every step is pending is not admitted. Once a step has its payload, run
-`checkPortfolioWithdrawal` over every batch again, not over that batch alone: the bound on each asset's total holds
-only across the whole set.
+`checkPortfolioWithdrawal` over every batch again, not over that batch alone, with `signed` in the intent: the bound on
+each asset's total holds only across the whole set.
+
+A nonce stands for one authorization. Two that share a nonce and say the same count once; if they differ, the withdrawal is
+refused. A batch the API issues again after the owner signed it counts as well as the signed one, so it is usually
+refused. Before you start a new withdrawal, wait until every one of those signatures has expired, check what has already
+moved, and ask only for what is left: a fraction asked again is a fraction of what the account holds then.
+
+The result's `expiresAt` is the earliest expiry among the batches still to sign. With none left to sign, it is the
+earliest among the signed ones shown, which may be past.
 
 Every chain, account and asset id is read by one strict parser, with the chain and address rules above. Asset ids are ERC-20 (`eip155:<reference>/erc20:<address>`),
 so a withdrawal that names a holding in any other form is refused as a whole. A batch with no `plan` is refused too: the
@@ -309,38 +328,89 @@ type Known = 'sign_message' | 'sign_typed_data' | 'send_transaction'
 const is = <K extends Known>(s: Step, kind: K): s is Extract<Step, { kind: K }> => s.kind === kind
 
 // Check the steps before anything is signed (above): checkSteps for a vault, the two portfolio checks for a
-// portfolio. The loop below runs the check again on the current request before each signature.
-declare function checkBeforeSigning(steps: Request['steps']): { ok: true } | { ok: false; reason: string }
-for (const planned of request.steps) {
-  // `request` is replaced by each answer: read the step from its current copy, and check that copy.
-  const step = request.steps.find((s) => s.stepId === planned.stepId)
-  if (!step || step.state !== 'ready') continue
-  const verdict = checkBeforeSigning(request.steps)
+// portfolio. A portfolio withdrawal's check takes `signed`, the typed data signed so far, in its intent.
+declare function checkBeforeSigning(steps: Request['steps'], signed: readonly unknown[]): { ok: true } | { ok: false; reason: string }
+
+/** The step the API asks for now, by `next`: only `send`, `sign` and `sign_again` ask the wallet for anything. */
+function stepToDo({ next, steps }: Request): Step | undefined {
+  const id = next.kind === 'send' || next.kind === 'sign_again' ? next.stepId : next.kind === 'sign' ? (next.stepIds as string[])[0] : undefined
+  const step = steps.find((s) => s.stepId === id)
+  // A `send` is for a transaction and the other two for a signature: anything else is left alone.
+  return step && (next.kind === 'send') === is(step, 'send_transaction') ? step : undefined
+}
+
+const signed: unknown[] = []
+const done = new Set<string>()
+for (let step = stepToDo(request); step; step = stepToDo(request)) {
+  if (!('payload' in step) || !step.payload || typeof step.chainId !== 'string') break
+  const { generation, expiresAt } = step.payload as { generation: number; expiresAt: string }
+  // Each goes to the wallet once. A transaction is known by its chain, contract and function, whatever its step is called
+  // and whatever its amount. A withdrawal's signature is asked for again only with a new
+  // `generation`, and the enrolment is signed once.
+  const once = is(step, 'send_transaction') && step.payload
+    ? `${step.chainId} ${step.payload.to} ${step.payload.data.slice(0, 10)}`.toLowerCase()
+    : is(step, 'sign_message') ? 'enrolment' : `${step.stepId}.${generation}`
+  if (done.has(once) || Date.parse(expiresAt) <= Date.now()) break
+  // `request` is replaced by each answer: check its current copy before every signature.
+  const verdict = checkBeforeSigning(request.steps, signed)
   if (!verdict.ok) throw new Error(`not signing: ${verdict.reason}`)
   const path = { requestId: request.requestId, stepId: step.stepId }
-  if (typeof step.chainId !== 'string') continue // a step kind from a newer API
   await wallet.switchChain(step.chainId)
   let r
+  let txHash: string | undefined
   if (is(step, 'sign_message') && step.payload) {
+    done.add(once)
     r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature: await wallet.personalSignRaw(step.payload.bytes) } })
   } else if (is(step, 'sign_typed_data') && step.payload) {
-    r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature: await wallet.signTypedData(step.payload.typedData) } })
+    done.add(once)
+    const signature = await wallet.signTypedData(step.payload.typedData)
+    signed.push(step.payload.typedData)
+    r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature } })
   } else if (is(step, 'send_transaction') && step.payload) {
+    done.add(once)
     // Hand the wallet only the checked fields, never the whole payload.
     const { to, data, value } = step.payload
-    const txHash = await wallet.sendTransaction({ to, data, value })
+    txHash = await wallet.sendTransaction({ to, data, value })
     r = await client.requests.steps.submit({ path, body: { kind: 'transaction', txHash, wallet: null } })
   } else {
-    continue // a kind this code does not handle
+    break // a kind this code does not handle
   }
-  if (r.ok) request = r.body
-  else if (r.error.outcome === 'unknown') break // it may have landed: read status before doing anything else
-  else console.error(r.error.code, r.error.message)
+  if (!r.ok) {
+    // Stop, and keep the hash: a transaction the wallet sent still stands, whatever the outcome of reporting it.
+    console.error(r.error.outcome, r.error.code, r.error.message, txHash)
+    break
+  }
+  request = r.body
 }
 ```
 
+**Follow `next`, not a step's `state`.** A step can be `ready` when its transaction may already have gone out. When the
+loop ends, `next` says why:
+
+| `next.kind` | What to do |
+|---|---|
+| `send`, `sign`, `sign_again` | The payload ran out, or the check or this code did not go on. Read the request again with `requests.get`. |
+| `hand_back` | The wallet may have sent the step's transaction. **Never send it again.** Find its hash in the wallet and submit it as a `transaction`. |
+| `wait` | Read the request again after `retryAfterMs`. |
+| `done`, `failed`, `cancelled`, `expired` | Nothing more to sign or send. |
+
+Keep `signed` and `done` with the request for as long as it is open: a loop that starts again without them has forgotten
+what the wallet already did. If the wallet fails and does not say whether it sent the transaction, treat it as sent: submit
+an `attempt` with `broadcast: 'unknown'`, and do not send it again. Only when the wallet says the owner declined was nothing
+sent: submit the `attempt` with `broadcast: 'declined'`, and take that transaction out of `done`.
+
+The loop also stops at a second step that calls the same function of the same contract, such as a token approval set to 0
+and then to an amount, and at a second enrolment signature. It leaves such a step for you to read and decide on. Before
+you sign an enrolment again, ask the owner.
+
 `requests.steps.submit` is a write. If its outcome is `unknown`, the API may have taken the step: never submit it again
-blind. Read the request with `requests.get` first ([Errors](errors.md)).
+blind. Read the request with `requests.get` first ([Errors](errors.md)). If the step does not show a transaction the
+owner's wallet already sent, submit the same `txHash` again.
+
+If its outcome is `failed`, submit the same body again later.
+
+Either way, a transaction the owner's wallet already sent still stands. Keep its `txHash` until the step shows it. Do not
+run the loop above again for that step, which would send a second one, and do not start a new request.
 
 ## Follow a request
 
@@ -398,15 +468,20 @@ if (r.ok) console.log(r.body.state)
 A gate is a condition an owner or a request has to meet. Gate ids include `allowlist`, `wallet-check`,
 `minimum`, `product-status`, `token`, `chain`, `enrolled`, `market-hours`, `stand-aside`, `holdings`,
 `sizing`, `vault-live`, `vault-terms`, `allowance`, `rate-limit` and `gas-funds`, and a newer API may add more.
-A `gas-funds` refusal (code `insufficient_gas_funds`) carries `funds`: the chain, the address, the native
-balance and the amount `needed`. They
-appear in three places:
+A request refused at `gas-funds` has `error.code` `gate_failed`. Its entry in `error.gates` has the code
+`insufficient_gas_funds` and carries `funds`: the chain, the address, the native balance and the amount `needed`.
+
+Gates appear in three places:
 
 - `product.gates`: the gate ids that apply to the product.
 - `account.gates`: each gate's `status` for this owner (`pass`, `fail` or `pending`), with an optional
   `code`, `reason` and `satisfy`.
 - `error.gates` on a refusal (for example `gate_failed`): the gates that stopped it, each with an `id`
-  and an optional `reason` and `satisfy`.
+  and an optional `code`, `reason` and `satisfy`.
+
+Some names are changing in a later version. A gate whose name is changing carries `newId` beside its `id`, and `newCode`
+beside its `code`: read `newId ?? id` and `newCode ?? code`. A failed interaction can carry `newReason` beside its
+`reason` in the same way.
 
 Three of them, in words: `allowlist` means the owner's wallet must be on the product's list, which is the joining
 condition of an invite-only product; `minimum` means the amount must reach the product's minimum; `vault-terms` means

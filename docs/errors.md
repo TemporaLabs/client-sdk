@@ -6,6 +6,7 @@ API or network problem. Every `error` has:
 | Field | What it holds |
 |---|---|
 | `code` | What went wrong, as a string. The known codes are listed below; a newer API may send others. |
+| `newCode` | Only on a code whose name is changing: the name that replaces `code` in a later version. |
 | `message` | A human-readable explanation. |
 | `outcome` | `refused`, `failed` or `unknown`: whether anything happened. |
 | optional | `traceId`, `gates` (see [Gates](requests-and-steps.md#gates)), `requestId`, `submissionId`. |
@@ -18,10 +19,11 @@ redirect.
 | `outcome` | What happened | What to do |
 |---|---|---|
 | `refused` | Nothing happened. The API said no to this call as it was. | Do not send it again unchanged. Read `code`, `message` and any `gates`, and change the input or meet the gate first. The exception is `rate_limited` (below): the same call may succeed after the wait. |
-| `failed` | Nothing happened. | It is safe to try again later. |
-| `unknown` | It may have happened: a write may have gone through. | **Do not send the write again**, except `agent.interactions.create`, which is safe to repeat with the same `idempotencyKey` and the same body. For a request's write, read its state with `requests.get` or `requests.lookup` and continue from there. If there is no request to read (a sign-in call, or a `deposits.prepare` that returned no `requestId`), see below. |
+| `failed` | The call did not do what it asked. A transaction the owner's wallet already sent still stands. | It is safe to send the same call again later. If the owner's wallet already sent a transaction, report that same one again: do not start a new request. For an agent interaction, follow the `message`: some failures need a new interaction, with a new idempotency key. |
+| `unknown` | It may have happened: a write may have gone through. | **Do not send the write again**, except `agent.interactions.create`, which is safe to repeat with the same `idempotencyKey` and the same body. For a request's write, read its state with `requests.get` or `requests.lookup` and continue from there. If it does not show a transaction the owner's wallet already sent, report that same one again: do not start a new request. If there is no request to read (a sign-in call, or a `deposits.prepare` that returned no `requestId`), see below. |
 
-Branch on `outcome` first, and on `code` for detail. A code you do not know still comes with an outcome
+Branch on `outcome` first, and on the code for detail. Read `newCode ?? code` (in Python, `error.newCode or error.code`),
+so that your code keeps working when a name changes. A code you do not know still comes with an outcome
 you can act on.
 
 ```ts
@@ -39,7 +41,7 @@ if (!r.ok) {
       console.error('refused:', r.error.code, r.error.message, r.error.gates)
       break
     case 'failed':
-      console.error('nothing happened; try again later:', r.error.code)
+      console.error('not done; the same call can be sent again later:', r.error.code)
       break
     case 'unknown':
       // Do not send the withdrawal again. Find out what happened first.
@@ -94,7 +96,9 @@ an `until`, wait until then.
 
 - **A read** (`products.list`, `products.get`, `products.figures.get`, `products.route`, `accounts.get`, `accounts.performance.get`,
   `positions.list`, `requests.get`, `requests.lookup`): reading changes nothing, so it is safe to call again.
-- **A write with outcome `failed`**: nothing happened; try again later.
+- **A write with outcome `failed`**: send the same call again later. When the call reports a transaction the owner's
+  wallet already sent (`requests.steps.submit` with a `txHash`, or `deposits.prepare` with `sent`), report that same
+  one again: do not send it again from the wallet, and do not start a new request.
 - **A write with outcome `refused`**: change something first. The same call will be refused again.
 - **`agent.interactions.create` with outcome `unknown`**: send it again with the same `idempotencyKey` and the same
   body. It answers the same interaction, never a second one. A new key would start another interaction.
@@ -109,7 +113,10 @@ an `until`, wait until then.
   - For a `deposits.prepare` that returned no `requestId` and carried no `sent`, nothing has moved. Funds move only
     when your wallet sends a step and you submit it, so you can start the deposit again.
   - A `deposits.prepare` that carried `sent` reports a transfer your wallet already made. Look it up with
-    `requests.lookup` by that `txHash` before starting again.
+    `requests.lookup` by that `txHash`. If none is found, the report was not recorded: send the same `deposits.prepare`
+    again, with the same `sent`. A deposit started without it would ask your wallet for a second transfer.
+  - A `requests.steps.submit` that carried a `txHash` reports a transaction your wallet already sent. Read the request,
+    and if the step does not show it, submit the same `txHash` again.
 
 ## Every code in the API document
 

@@ -1,0 +1,823 @@
+{
+  "comment": "What the checks before signing refuse in the caller's own input, alike in both clients. Each case takes its base's steps (or request) and intent, puts `intent` over that intent (or null in its place), leaves out the fields in `drop`, and takes `steps` in place of the base's when it has them. typescript/tests/checkInputs.test.ts and python/tests/test_check_inputs.py both read this file.",
+  "bases": {
+    "vaultDeposit": {
+      "steps": [
+        {
+          "stepId": "s0",
+          "chainId": "eip155:8453",
+          "state": "ready",
+          "checks": [],
+          "kind": "send_transaction",
+          "purpose": "approve",
+          "payload": {
+            "generation": 1,
+            "expiresAt": "2026-11-16T12:00:00Z",
+            "to": "0x6666666666666666666666666666666666666666",
+            "data": "0x095ea7b3000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000001e8480",
+            "value": "0"
+          },
+          "fee": {
+            "chain": "eip155:8453",
+            "block": "1",
+            "estimate": "50000",
+            "estimateSource": "node",
+            "gasLimit": "60000",
+            "bufferBps": 2000,
+            "fees": null,
+            "l1Fee": null,
+            "maxCost": null,
+            "nativeAsset": {
+              "symbol": "ETH",
+              "decimals": 18
+            },
+            "advisory": true
+          }
+        },
+        {
+          "stepId": "s1",
+          "chainId": "eip155:8453",
+          "state": "ready",
+          "checks": [],
+          "kind": "send_transaction",
+          "purpose": "deposit",
+          "payload": {
+            "generation": 1,
+            "expiresAt": "2026-11-16T12:00:00Z",
+            "to": "0x5555555555555555555555555555555555555555",
+            "data": "0x6e553f6500000000000000000000000000000000000000000000000000000000001e848000000000000000000000000000000000000000000000000000000000000000a1",
+            "value": "0"
+          },
+          "fee": {
+            "chain": "eip155:8453",
+            "block": "1",
+            "estimate": "50000",
+            "estimateSource": "node",
+            "gasLimit": "60000",
+            "bufferBps": 2000,
+            "fees": null,
+            "l1Fee": null,
+            "maxCost": null,
+            "nativeAsset": {
+              "symbol": "ETH",
+              "decimals": 18
+            },
+            "advisory": true
+          }
+        }
+      ],
+      "intent": {
+        "action": "deposit",
+        "vault": {
+          "chain": "eip155:8453",
+          "vaultAddress": "0x5555555555555555555555555555555555555555",
+          "assetAddress": "0x6666666666666666666666666666666666666666"
+        },
+        "owner": "0x00000000000000000000000000000000000000a1",
+        "assets": "2000000"
+      }
+    },
+    "vaultBundle": {
+      "request": {
+        "steps": [
+          {
+            "stepId": "s0",
+            "chainId": "eip155:8453",
+            "state": "ready",
+            "checks": [],
+            "kind": "send_transaction",
+            "purpose": "approve",
+            "payload": {
+              "generation": 1,
+              "expiresAt": "2026-11-16T12:00:00Z",
+              "to": "0x6666666666666666666666666666666666666666",
+              "data": "0x095ea7b3000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000001e8480",
+              "value": "0"
+            },
+            "fee": {
+              "chain": "eip155:8453",
+              "block": "1",
+              "estimate": "50000",
+              "estimateSource": "node",
+              "gasLimit": "60000",
+              "bufferBps": 2000,
+              "fees": null,
+              "l1Fee": null,
+              "maxCost": null,
+              "nativeAsset": {
+                "symbol": "ETH",
+                "decimals": 18
+              },
+              "advisory": true
+            }
+          },
+          {
+            "stepId": "s1",
+            "chainId": "eip155:8453",
+            "state": "ready",
+            "checks": [],
+            "kind": "send_transaction",
+            "purpose": "deposit",
+            "payload": {
+              "generation": 1,
+              "expiresAt": "2026-11-16T12:00:00Z",
+              "to": "0x5555555555555555555555555555555555555555",
+              "data": "0x6e553f6500000000000000000000000000000000000000000000000000000000001e848000000000000000000000000000000000000000000000000000000000000000a1",
+              "value": "0"
+            },
+            "fee": {
+              "chain": "eip155:8453",
+              "block": "1",
+              "estimate": "50000",
+              "estimateSource": "node",
+              "gasLimit": "60000",
+              "bufferBps": 2000,
+              "fees": null,
+              "l1Fee": null,
+              "maxCost": null,
+              "nativeAsset": {
+                "symbol": "ETH",
+                "decimals": 18
+              },
+              "advisory": true
+            }
+          }
+        ],
+        "bundle": {
+          "stepIds": [
+            "s0",
+            "s1"
+          ],
+          "sendCalls": {
+            "version": "2.0.0",
+            "from": "0x00000000000000000000000000000000000000a1",
+            "chainId": "0x2105",
+            "atomicRequired": true,
+            "calls": [
+              {
+                "to": "0x6666666666666666666666666666666666666666",
+                "data": "0x095ea7b3000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000001e8480",
+                "value": "0x0"
+              },
+              {
+                "to": "0x5555555555555555555555555555555555555555",
+                "data": "0x6e553f6500000000000000000000000000000000000000000000000000000000001e848000000000000000000000000000000000000000000000000000000000000000a1",
+                "value": "0x0"
+              }
+            ]
+          }
+        }
+      },
+      "intent": {
+        "action": "deposit",
+        "vault": {
+          "chain": "eip155:8453",
+          "vaultAddress": "0x5555555555555555555555555555555555555555",
+          "assetAddress": "0x6666666666666666666666666666666666666666"
+        },
+        "owner": "0x00000000000000000000000000000000000000a1",
+        "assets": "2000000"
+      }
+    },
+    "portfolioWithdrawal": {
+      "steps": [
+        {
+          "kind": "sign_typed_data",
+          "chainId": "eip155:56",
+          "plan": {
+            "liquidate": false,
+            "assets": [
+              {
+                "assetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955",
+                "amountRaw": "25000000000000000000"
+              }
+            ]
+          },
+          "payload": {
+            "typedData": {
+              "domain": {
+                "name": "Glider Withdrawal Authorization",
+                "version": "1",
+                "chainId": 56,
+                "verifyingContract": "0x7777777777777777777777777777777777777777"
+              },
+              "types": {
+                "Withdrawal": [
+                  {
+                    "name": "portfolioId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "recipientAccountId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "assets",
+                    "type": "WithdrawalAsset[]"
+                  },
+                  {
+                    "name": "nonce",
+                    "type": "bytes32"
+                  },
+                  {
+                    "name": "expiresAt",
+                    "type": "uint256"
+                  }
+                ],
+                "WithdrawalAsset": [
+                  {
+                    "name": "assetId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "amountRaw",
+                    "type": "string"
+                  }
+                ]
+              },
+              "primaryType": "Withdrawal",
+              "message": {
+                "portfolioId": "P1",
+                "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+                "assets": [
+                  {
+                    "assetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955",
+                    "amountRaw": "25000000000000000000"
+                  }
+                ],
+                "nonce": "0x0000000000000000000000000000000000000000000000000000000000000000",
+                "expiresAt": 1793977800
+              }
+            }
+          }
+        },
+        {
+          "kind": "sign_typed_data",
+          "chainId": "eip155:56",
+          "plan": {
+            "liquidate": true,
+            "assets": [
+              {
+                "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+                "amountRaw": "400"
+              }
+            ]
+          },
+          "payload": {
+            "typedData": {
+              "domain": {
+                "name": "Glider Withdrawal Authorization",
+                "version": "2",
+                "chainId": 56,
+                "verifyingContract": "0x7777777777777777777777777777777777777777"
+              },
+              "types": {
+                "Withdrawal": [
+                  {
+                    "name": "portfolioId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "recipientAccountId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "assets",
+                    "type": "WithdrawalAsset[]"
+                  },
+                  {
+                    "name": "nonce",
+                    "type": "bytes32"
+                  },
+                  {
+                    "name": "expiresAt",
+                    "type": "uint256"
+                  },
+                  {
+                    "name": "liquidate",
+                    "type": "bool"
+                  },
+                  {
+                    "name": "settlementAssetId",
+                    "type": "string"
+                  }
+                ],
+                "WithdrawalAsset": [
+                  {
+                    "name": "assetId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "amountRaw",
+                    "type": "string"
+                  }
+                ]
+              },
+              "primaryType": "Withdrawal",
+              "message": {
+                "portfolioId": "P1",
+                "recipientAccountId": "eip155:56:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+                "assets": [
+                  {
+                    "assetId": "eip155:56/erc20:0x1234567890123456789012345678901234567890",
+                    "amountRaw": "400"
+                  }
+                ],
+                "nonce": "0x0000000000000000000000000000000000000000000000000000000000000001",
+                "expiresAt": 1793977800,
+                "liquidate": true,
+                "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955"
+              }
+            }
+          }
+        }
+      ],
+      "intent": {
+        "owner": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "smartAccount": "0x7777777777777777777777777777777777777777",
+        "portfolioId": "P1",
+        "chain": "eip155:56",
+        "settlementAssetId": "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955",
+        "amount": {
+          "kind": "all"
+        },
+        "holdings": {
+          "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955": "25000000000000000000",
+          "eip155:56/erc20:0x1234567890123456789012345678901234567890": "400"
+        },
+        "now": 1793977000000
+      }
+    },
+    "portfolioDeposit": {
+      "steps": [
+        {
+          "kind": "send_transaction",
+          "chainId": "eip155:56",
+          "payload": {
+            "to": "0x55d398326f99059fF775485246999027B3197955",
+            "data": "0xa9059cbb00000000000000000000000077777777777777777777777777777777777777770000000000000000000000000000000000000000000000015af1d78b58c40000",
+            "value": "0"
+          }
+        }
+      ],
+      "intent": {
+        "chain": "eip155:56",
+        "tokenAddress": "0x55d398326f99059fF775485246999027B3197955",
+        "smartAccount": "0x7777777777777777777777777777777777777777",
+        "amount": "25000000000000000000"
+      }
+    }
+  },
+  "cases": [
+    {
+      "case": "checkStep: the base request, unchanged",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "admit": true
+    },
+    {
+      "case": "checkSteps: the base request, unchanged",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "admit": true
+    },
+    {
+      "case": "checkBundle: the base request, unchanged",
+      "check": "checkBundle",
+      "base": "vaultBundle",
+      "admit": true
+    },
+    {
+      "case": "checkPortfolioDeposit: the base request, unchanged",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "admit": true
+    },
+    {
+      "case": "checkPortfolioWithdrawal: the base request, unchanged",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": true
+    },
+    {
+      "case": "checkStep: the amount as a number",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "admit": false,
+      "reason": "the amount asked for is zero or not a raw amount",
+      "intent": {
+        "assets": 2000000
+      }
+    },
+    {
+      "case": "checkSteps: the amount as a number",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "admit": false,
+      "reason": "the amount asked for is zero or not a raw amount",
+      "intent": {
+        "assets": 2000000
+      }
+    },
+    {
+      "case": "checkBundle: the amount as a number",
+      "check": "checkBundle",
+      "base": "vaultBundle",
+      "admit": false,
+      "reason": "step 0: the amount asked for is zero or not a raw amount",
+      "intent": {
+        "assets": 2000000
+      }
+    },
+    {
+      "case": "checkPortfolioDeposit: the amount as a number",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "admit": false,
+      "reason": "the amount asked for is zero or not a raw amount",
+      "intent": {
+        "amount": 25000000000000000000
+      }
+    },
+    {
+      "case": "checkPortfolioWithdrawal: the whole as a fraction",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": true,
+      "intent": {
+        "amount": {
+          "kind": "fraction",
+          "value": "1"
+        }
+      }
+    },
+    {
+      "case": "checkPortfolioWithdrawal: the fraction as a number",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the fraction asked for is not a decimal above 0 and at most 1",
+      "intent": {
+        "amount": {
+          "kind": "fraction",
+          "value": 1
+        }
+      }
+    },
+    {
+      "case": "checkPortfolioWithdrawal: an amount kind that is neither all nor fraction",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the fraction asked for is not a decimal above 0 and at most 1",
+      "intent": {
+        "amount": {
+          "kind": "share",
+          "value": "1"
+        }
+      }
+    },
+    {
+      "case": "checkPortfolioWithdrawal: no amount",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the fraction asked for is not a decimal above 0 and at most 1",
+      "drop": [
+        "amount"
+      ]
+    },
+    {
+      "case": "checkPortfolioWithdrawal: a holding as a number is not a holding",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the withdrawal names eip155:56/erc20:0x1234567890123456789012345678901234567890, which the smart account does not hold",
+      "intent": {
+        "holdings": {
+          "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955": "25000000000000000000",
+          "eip155:56/erc20:0x1234567890123456789012345678901234567890": 400
+        }
+      }
+    },
+    {
+      "case": "checkPortfolioWithdrawal: no holdings",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the holdings are not a mapping of asset ids to raw amounts",
+      "drop": [
+        "holdings"
+      ]
+    },
+    {
+      "case": "checkPortfolioWithdrawal: holdings that are null",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the holdings are not a mapping of asset ids to raw amounts",
+      "intent": {
+        "holdings": null
+      }
+    },
+    {
+      "case": "checkPortfolioWithdrawal: holdings that are a list",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the holdings are not a mapping of asset ids to raw amounts",
+      "intent": {
+        "holdings": []
+      }
+    },
+    {
+      "case": "checkPortfolioWithdrawal: holdings that are text",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the holdings are not a mapping of asset ids to raw amounts",
+      "intent": {
+        "holdings": "x"
+      }
+    },
+    {
+      "case": "checkPortfolioWithdrawal: one asset in lower case",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": true,
+      "intent": {
+        "holdings": {
+          "eip155:56/erc20:0x55d398326f99059ff775485246999027b3197955": "25000000000000000000",
+          "eip155:56/erc20:0x1234567890123456789012345678901234567890": "400"
+        }
+      }
+    },
+    {
+      "case": "checkPortfolioWithdrawal: one asset in two letter cases, the larger amount last",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the holdings name the same asset twice",
+      "intent": {
+        "holdings": {
+          "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955": "1",
+          "eip155:56/erc20:0x55d398326f99059ff775485246999027b3197955": "25000000000000000000",
+          "eip155:56/erc20:0x1234567890123456789012345678901234567890": "400"
+        }
+      }
+    },
+    {
+      "case": "checkPortfolioWithdrawal: one asset in two letter cases, the larger amount first",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the holdings name the same asset twice",
+      "intent": {
+        "holdings": {
+          "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955": "25000000000000000000",
+          "eip155:56/erc20:0x55d398326f99059ff775485246999027b3197955": "1",
+          "eip155:56/erc20:0x1234567890123456789012345678901234567890": "400"
+        }
+      }
+    },
+    {
+      "case": "checkPortfolioWithdrawal: one asset in two letter cases, the same amount",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the holdings name the same asset twice",
+      "intent": {
+        "holdings": {
+          "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955": "25000000000000000000",
+          "eip155:56/erc20:0x55d398326f99059ff775485246999027b3197955": "25000000000000000000",
+          "eip155:56/erc20:0x1234567890123456789012345678901234567890": "400"
+        }
+      }
+    },
+    {
+      "case": "checkPortfolioWithdrawal: steps that are null",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the steps are not a list",
+      "steps": null
+    },
+    {
+      "case": "checkPortfolioWithdrawal: steps that are a number",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the steps are not a list",
+      "steps": 5
+    },
+    {
+      "case": "checkPortfolioWithdrawal: steps that are an object",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the steps are not a list",
+      "steps": {}
+    },
+    {
+      "case": "checkPortfolioWithdrawal: steps that are text",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "admit": false,
+      "reason": "the steps are not a list",
+      "steps": "x"
+    },
+    {
+      "case": "withdrawal: one asset twice, malformed, then valid",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "intent": {
+        "holdings": {
+          "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955": "25000000000000000000",
+          "eip155:56/erc20:0xabababababababababababababababababababab": "1.5",
+          "eip155:56/erc20:0xABABABABABABABABABABABABABABABABABABABAB": "5"
+        }
+      },
+      "admit": false,
+      "reason": "the holdings name the same asset twice"
+    },
+    {
+      "case": "withdrawal: one asset twice, valid, then malformed",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "intent": {
+        "holdings": {
+          "eip155:56/erc20:0x55d398326f99059fF775485246999027B3197955": "25000000000000000000",
+          "eip155:56/erc20:0xabababababababababababababababababababab": "5",
+          "eip155:56/erc20:0xABABABABABABABABABABABABABABABABABABABAB": "1.5"
+        }
+      },
+      "admit": false,
+      "reason": "the holdings name the same asset twice"
+    },
+    {
+      "case": "checkSteps: steps given as null",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "steps": null,
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkSteps: steps given as a number",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "steps": 5,
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkSteps: steps given as false",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "steps": false,
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkSteps: steps given as text",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "steps": "ab",
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkSteps: steps given as an object with a length",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "steps": {
+        "length": 2
+      },
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkPortfolioDeposit: steps given as null",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "steps": null,
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkPortfolioDeposit: steps given as a number",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "steps": 5,
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkPortfolioDeposit: steps given as false",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "steps": false,
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkPortfolioDeposit: steps given as text",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "steps": "ab",
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkPortfolioDeposit: steps given as an object with a length",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "steps": {
+        "length": 2
+      },
+      "admit": false,
+      "reason": "the steps are not a list"
+    },
+    {
+      "case": "checkStep: a null intent",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": null,
+      "admit": false,
+      "reason": "the intent's action undefined is not deposit or withdraw"
+    },
+    {
+      "case": "checkStep: a null step",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "steps": [
+        null
+      ],
+      "admit": false,
+      "reason": "a step of kind undefined is not a vault transaction"
+    },
+    {
+      "case": "checkSteps: a null intent",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "intent": null,
+      "admit": false,
+      "reason": "the intent's action undefined is not deposit or withdraw"
+    },
+    {
+      "case": "checkSteps: a null step",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "steps": [
+        null,
+        null
+      ],
+      "admit": false,
+      "reason": "a step of kind undefined is not a vault transaction"
+    },
+    {
+      "case": "checkBundle: a null intent",
+      "check": "checkBundle",
+      "base": "vaultBundle",
+      "intent": null,
+      "admit": false,
+      "reason": "the intent's action undefined is not deposit or withdraw"
+    },
+    {
+      "case": "checkPortfolioDeposit: a null intent",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "intent": null,
+      "admit": false,
+      "reason": "the chain undefined is not an EVM chain the API serves"
+    },
+    {
+      "case": "checkPortfolioDeposit: a null step",
+      "check": "checkPortfolioDeposit",
+      "base": "portfolioDeposit",
+      "steps": [
+        null
+      ],
+      "admit": false,
+      "reason": "the step is on chain undefined, not eip155:56"
+    },
+    {
+      "case": "checkPortfolioWithdrawal: a null intent",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "intent": null,
+      "admit": false,
+      "reason": "the owner is not an address"
+    },
+    {
+      "case": "checkPortfolioWithdrawal: a null step",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "steps": [
+        null
+      ],
+      "admit": false,
+      "reason": "a step of kind undefined is not a withdrawal authorization"
+    }
+  ]
+}

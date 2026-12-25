@@ -154,7 +154,7 @@ def _call(opts: internal.Options, name: str, op: Operation) -> Callable[..., Res
         if op.auth == "owner" and token is not None:
             if not isinstance(token, str):
                 return _err(0, internal.unsent_header(name))
-            headers["authorization"] = f"{internal.AUTH_SCHEME} {token}"
+            headers["authorization"] = internal.bearer(token)
         has_body = body is not internal.NOT_SET and body is not None
         # A streamed answer is read by the call's `_stream` method; this one reads JSON, so it never
         # asks for a stream.
@@ -223,9 +223,10 @@ def create_client(
     """A client for the API at `base_url` (its origin; the paths carry /v1).
 
     `client_key` is a business's client key, sent on every call; left out, the caller is a wallet owner
-    signing in on their own. `owner_token` is sent on owner calls unless a call passes its own. `timeout_s`
-    bounds each call, body included. `http` is the httpx.Client to send with; the client never follows a
-    redirect, whatever it says. A bad option raises TypeError or ValueError here, so no call raises for it.
+    signing in on their own. `owner_token` is sent on calls that take one, unless a call passes its own.
+    `timeout_s` bounds each call, body included. `http` is the httpx.Client to send with; the client never
+    follows a redirect, whatever it says. A bad option raises TypeError or ValueError here, so no call
+    raises for it.
     """
     opts = internal.check_options(
         "base_url", base_url, client_key=client_key, owner_token=owner_token, timeout_s=timeout_s, http=http

@@ -5,7 +5,7 @@
 import { CLIENT_KEY_HEADER, OPERATIONS } from './generated/spec.js'
 import { CLIENT_VERSION } from './version.js'
 import type { ApiError } from './generated/types.js'
-import { AUTH_SCHEME, RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, check, checkOptions, headersSafe, local, lost, noAnswer, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type Op, type Result } from './internal.js'
+import { RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, bearer, check, checkOptions, headersSafe, local, lost, noAnswer, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type Op, type Result } from './internal.js'
 
 /** Whether a value has a tool's shape: a name, an exposure and an input schema object. */
 export const isTool = (t: unknown): t is Tool => {
@@ -14,14 +14,14 @@ export const isTool = (t: unknown): t is Tool => {
 }
 
 /** One tool of the API's published list (copied here as spec/tools.json). */
-export type Tool = { name: string; description: string; exposure: string; inputSchema: Record<string, unknown>; outputSchema?: Record<string, unknown>; annotations?: Record<string, unknown> }
+export type Tool = { name: string; description: string; exposure: string; ownerToken?: string; inputSchema: Record<string, unknown>; outputSchema?: Record<string, unknown>; annotations?: Record<string, unknown> }
 
 export type McpClientOptions = {
   /** The MCP endpoint's address, such as https://<mcp origin>/mcp. */
   url: string
   /** Sent on every call when given. */
   clientKey?: string
-  /** Sent on owner tools and on `listTools`, unless a call passes its own. */
+  /** Sent on tools that take an owner token and on `listTools`, unless a call passes its own. */
   ownerToken?: string
   timeoutMs?: number
   fetch?: typeof fetch
@@ -89,7 +89,7 @@ function headersFor(opts: McpClientOptions, method: string, name: string | undef
   }
   if (opts.clientKey !== undefined) headers[CLIENT_KEY_HEADER] = opts.clientKey
   const token = o.ownerToken ?? opts.ownerToken
-  if (owner && token !== undefined) headers.authorization = `${AUTH_SCHEME} ${token}`
+  if (owner && token !== undefined) headers.authorization = bearer(token)
   return headers
 }
 
@@ -100,7 +100,7 @@ function callTool(opts: McpClientOptions, tool: Tool, name: string, op: Op) {
     // Only plain objects are read: a call never throws, and a string is never spread into its characters.
     const input: Input = plain(given) ? given : {}
     const args = { ...(plain(input.path) ? input.path : {}), ...(plain(input.query) ? input.query : {}), ...(input.body !== undefined ? { body: input.body } : {}) }
-    const headers = headersFor(opts, 'tools/call', tool.name, tool.exposure === 'owner', o)
+    const headers = headersFor(opts, 'tools/call', tool.name, op.auth === 'owner', o)
     if (!headersSafe(headers)) return { ok: false, status: 0, error: unsentHeader(name) }
     let rpcBody: string
     try {
@@ -171,7 +171,7 @@ function listTools(opts: McpClientOptions) {
 /** The client over a given tool list: each tool a method in its group, plus `requests.lookup` when `requests.get` is a tool, and `listTools`. */
 export function mcpClientFor(options: McpClientOptions, tools: readonly Tool[]): Record<string, unknown> {
   // Each option is read once, here: the copy is what was checked and what every call uses.
-  const opts: McpClientOptions = Object.freeze({ url: options.url, clientKey: options.clientKey, ownerToken: options.ownerToken, timeoutMs: options.timeoutMs, fetch: options.fetch })
+  const opts: McpClientOptions = Object.freeze({ url: options.url, clientKey: options.clientKey ?? undefined, ownerToken: options.ownerToken ?? undefined, timeoutMs: options.timeoutMs, fetch: options.fetch })
   checkOptions('url', opts.url, opts)
   const ops = OPERATIONS as unknown as Record<string, Op>
   // A tool is named by its operation id; the client names it by its dotted client name, in groups, as the HTTP client does.

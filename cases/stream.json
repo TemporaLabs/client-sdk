@@ -281,6 +281,233 @@
    ]
   },
   {
+   "name": "a resumed stream of another interaction ends as unreadable, with none of its events",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.3\nevent: delta\ndata: {\"text\": \"Hel\", \"message\": 0}\n\n"
+    },
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.3\nevent: accepted\ndata: {\"interactionId\": \"i-2\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.4\nevent: delta\ndata: {\"text\": \"lo\", \"message\": 0}\n\nid: i-1.5\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"agent\": \"dr-hiro\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "event": "delta",
+     "id": "i-1.3"
+    },
+    {
+     "failure": {
+      "status": 200,
+      "code": "unreadable_answer",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.3"
+   ]
+  },
+  {
+   "name": "a resumed stream whose accepted does not match its schema ends as unreadable",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.3\nevent: delta\ndata: {\"text\": \"Hel\", \"message\": 0}\n\n"
+    },
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.3\nevent: accepted\ndata: {}\n\nid: i-1.4\nevent: delta\ndata: {\"text\": \"lo\", \"message\": 0}\n\nid: i-1.5\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-1\", \"agent\": \"dr-hiro\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "event": "delta",
+     "id": "i-1.3"
+    },
+    {
+     "failure": {
+      "status": 200,
+      "code": "unreadable_answer",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.3"
+   ]
+  },
+  {
+   "name": "a done that names another interaction than accepted did is unreadable",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.3\nevent: delta\ndata: {\"text\": \"Hel\", \"message\": 0}\n\n"
+    },
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.3\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\nid: i-1.4\nevent: delta\ndata: {\"text\": \"lo\", \"message\": 0}\n\nid: i-1.5\nevent: done\ndata: {\"interaction\": {\"interactionId\": \"i-2\", \"agent\": \"dr-hiro\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"state\": \"succeeded\", \"policyRevision\": null, \"expiresAt\": \"2026-12-05T00:00:00Z\", \"result\": {\"text\": {\"value\": \"Hello there\", \"verified\": false}, \"data\": {}}}}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "event": "delta",
+     "id": "i-1.3"
+    },
+    {
+     "event": "delta",
+     "id": "i-1.4"
+    },
+    {
+     "failure": {
+      "status": 200,
+      "code": "unreadable_answer",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.3"
+   ]
+  },
+  {
+   "name": "a resumed stream whose text comes before accepted ends as unreadable, without that text",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\n"
+    },
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.1\nevent: delta\ndata: {\"text\": \"other\", \"message\": 0}\n\nid: i-1.1\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "failure": {
+      "status": 200,
+      "code": "unreadable_answer",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.0"
+   ]
+  },
+  {
+   "name": "a resumed stream whose step comes before accepted ends as unreadable, without that step",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\n"
+    },
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.1\nevent: step\ndata: {\"step\": \"tool_started\", \"stepId\": \"0123456789abcdef\", \"label\": \"Working\"}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "failure": {
+      "status": 200,
+      "code": "unreadable_answer",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.0"
+   ]
+  },
+  {
+   "name": "a first stream whose text comes before accepted ends as unreadable, and is not sent again",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.1\nevent: delta\ndata: {\"text\": \"early\", \"message\": 0}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "failure": {
+      "status": 200,
+      "code": "unreadable_answer",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null
+   ]
+  },
+  {
+   "name": "a resumed stream may end with an error before accepted",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\n"
+    },
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.3\nevent: error\ndata: {\"code\": \"replay_gap\", \"message\": \"Some events are gone.\", \"outcome\": \"unknown\"}\n\n"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "event": "error",
+     "id": "i-1.3"
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.0"
+   ]
+  },
+  {
    "name": "a stream that drops twice ends unknown after one resume",
    "answers": [
     {
@@ -366,7 +593,7 @@
    ]
   },
   {
-   "name": "a resume the API refuses ends with its error",
+   "name": "a resume the API refuses ends with its error, outcome unknown: the interaction had started",
    "answers": [
     {
      "status": 200,
@@ -388,7 +615,94 @@
      "failure": {
       "status": 400,
       "code": "last_event_id_invalid",
-      "outcome": "refused"
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.0"
+   ]
+  },
+  {
+   "name": "a stream resumed by the caller that the API refuses ends with outcome unknown too",
+   "answers": [
+    {
+     "status": 429,
+     "contentType": "application/json",
+     "body": "{\"error\": {\"code\": \"rate_limited\", \"message\": \"Too many calls.\", \"outcome\": \"refused\"}}"
+    }
+   ],
+   "items": [
+    {
+     "failure": {
+      "status": 429,
+      "code": "rate_limited",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    "i-1.0"
+   ],
+   "lastEventId": "i-1.0"
+  },
+  {
+   "name": "a resume answered 429 ends with outcome unknown, not refused",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\n"
+    },
+    {
+     "status": 429,
+     "contentType": "application/json",
+     "body": "{\"error\": {\"code\": \"rate_limited\", \"message\": \"Not now.\", \"outcome\": \"refused\"}}"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "failure": {
+      "status": 429,
+      "code": "rate_limited",
+      "outcome": "unknown"
+     }
+    }
+   ],
+   "sent": [
+    null,
+    "i-1.0"
+   ]
+  },
+  {
+   "name": "a resume answered 500 ends with outcome unknown, not failed",
+   "answers": [
+    {
+     "status": 200,
+     "contentType": "text/event-stream",
+     "body": "id: i-1.0\nevent: accepted\ndata: {\"interactionId\": \"i-1\", \"conversationId\": \"c-1\", \"clientRef\": \"r-1\", \"expiresAt\": \"2026-12-05T00:00:00Z\"}\n\n"
+    },
+    {
+     "status": 500,
+     "contentType": "application/json",
+     "body": "{\"error\": {\"code\": \"internal_error\", \"message\": \"Not now.\", \"outcome\": \"failed\"}}"
+    }
+   ],
+   "items": [
+    {
+     "event": "accepted",
+     "id": "i-1.0"
+    },
+    {
+     "failure": {
+      "status": 500,
+      "code": "internal_error",
+      "outcome": "unknown"
      }
     }
    ],

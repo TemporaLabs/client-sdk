@@ -23,6 +23,7 @@ minimal reproduction and the impact as you understand it.
 - The client key goes only to the origin of the base URL you configure. Each call checks its final URL
   before any header is attached and sends nothing if it is off that origin (`wrong_origin`) or if a path
   value is `.` or `..` (`invalid_path_value`). Redirects are refused, never followed.
-- The owner token is sent only on calls that need it.
+- The owner token is sent only on owner calls and on the three product reads, which answer more with it: `products.list`,
+  `products.get` and `products.figures.get`. Over MCP it also goes with the tool list.
 - Every answer is checked against the API's own schema before it reaches your code.
 - The package has one runtime dependency (zod) and no install scripts.

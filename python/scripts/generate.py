@@ -509,6 +509,25 @@ def check_groups(names: list[str]) -> None:
                 fail(f"{head} is both a call and a group ({n})")
 
 
+def check_written(names: list[str]) -> None:
+    """Every name must be one Python can hold: no name twice (a call named like its group's stream), no two
+    names that are one name in snake_case, and no word that is a Python keyword."""
+    written: dict[str, str] = {}
+    for n in names:
+        py = py_name(n)
+        if py in written:
+            same = written[py] == n
+            fail(
+                "a stream name repeats another client name"
+                if same
+                else f"{written[py]} and {n} are both {py}"
+            )
+        written[py] = n
+        for word in py.split("."):
+            if keyword.iskeyword(word):
+                fail(f"{n}: {word} is a Python keyword")
+
+
 class Operation:
     def __init__(self, **kw: Any) -> None:
         self.id: str = kw["id"]
@@ -519,6 +538,8 @@ class Operation:
         self.method: str = kw["method"]
         self.path: str = kw["path"]
         self.auth: str = kw["auth"]
+        # The call reads an owner token but does not need one: its security offers a way without.
+        self.owner_optional: bool = kw["owner_optional"]
         self.path_params: list[Schema] = kw["path_params"]
         self.query_params: list[Schema] = kw["query_params"]
         self.body: Schema | None = kw["body"]
@@ -677,6 +698,7 @@ def operations_of(spec: dict[str, Any]) -> list[Operation]:
                     method=method.upper(),
                     path=path,
                     auth="owner" if "owner" in names else "client" if "clientKey" in names else "none",
+                    owner_optional="owner" in names and any("owner" not in r for r in security),
                     path_params=[p for p in params if p.get("in") == "path"],
                     # Headers the API reads (such as if-none-match) are not part of a call's input.
                     query_params=[p for p in params if p.get("in") == "query"],
@@ -710,7 +732,9 @@ def operations_of(spec: dict[str, Any]) -> list[Operation]:
             # a backslash) or climb out of it (`..`) would carry the credentials elsewhere.
             if not re.fullmatch(r"/(?!/)[A-Za-z0-9._~{}/-]*", path, re.ASCII) or ".." in path.split("/"):
                 fail(f"{op_id}: path {path} is not a plain absolute path")
-    check_groups([n for o in ops for n in ([o.sdk, o.stream_sdk] if o.stream_sdk else [o.sdk])])
+    names = [n for o in ops for n in ([o.sdk, o.stream_sdk] if o.stream_sdk else [o.sdk])]
+    check_groups(names)
+    check_written(names)
     return sorted(ops, key=lambda o: o.sdk)
 
 
@@ -759,12 +783,13 @@ def error_codes(spec: dict[str, Any], err: Schema) -> list[str]:
 
 def tools_of(spec: dict[str, Any], ops: list[Operation], doc: dict[str, Any] | None) -> list[dict[str, Any]]:
     """The tools, checked against the document: each is one of its calls, once, offered to the public
-    or the owner."""
+    or the owner as the call's security says, and marked `ownerToken: "optional"` exactly when the call
+    reads an owner token but needs none."""
     if doc is None:
         return []
     if doc.get("version") != spec["info"]["version"]:
         fail(f"the tool list is API {doc.get('version')}, the document is {spec['info']['version']}")
-    calls = {o.id for o in ops}
+    calls = {o.id: o for o in ops}
     seen: set[str] = set()
     for t in doc["tools"]:
         if t["name"] not in calls or t["name"].endswith("_lookup"):
@@ -773,6 +798,15 @@ def tools_of(spec: dict[str, Any], ops: list[Operation], doc: dict[str, Any] | N
             fail(f"tool {t['name']} is listed twice")
         if t.get("exposure") not in EXPOSURES:
             fail(f"tool {t['name']} has exposure {t.get('exposure')}")
+        call = calls[t["name"]]
+        exposure = "owner" if call.auth == "owner" and not call.owner_optional else "public"
+        if t["exposure"] != exposure:
+            fail(f"tool {t['name']} has exposure {t['exposure']}, but its call's security says {exposure}")
+        if t.get("ownerToken") != ("optional" if call.owner_optional else None):
+            says = "optional" if call.owner_optional else "nothing"
+            fail(
+                f"tool {t['name']} has ownerToken {t.get('ownerToken')}, but its call's security says {says}"
+            )
         seen.add(t["name"])
     return list(doc["tools"])
 

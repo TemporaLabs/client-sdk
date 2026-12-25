@@ -8,7 +8,7 @@ from typing import Any, Final, Literal
 from . import models
 
 # The API version this client was generated from.
-API_VERSION: Final = '0.2.6'
+API_VERSION: Final = '0.2.7'
 # The header that carries the client key.
 CLIENT_KEY_HEADER: Final = 'Tempora-Client-Key'
 # The codes whose error outcome is always `unknown`: a request may have moved.
@@ -47,9 +47,9 @@ OPERATIONS: Final[dict[str, Operation]] = {
     'chains.list': Operation(id='chains_list', method='GET', path='/v1/chains', auth='none', response=models.ChainsListAnswer, outputs=None, events=None, stream=None),
     'deposits.prepare': Operation(id='deposits_prepare', method='POST', path='/v1/deposits', auth='owner', response=models.DepositsPrepareAnswer, outputs=None, events=None, stream=None),
     'positions.list': Operation(id='positions_list', method='GET', path='/v1/positions', auth='owner', response=models.PositionsListAnswer, outputs=None, events=None, stream=None),
-    'products.figures.get': Operation(id='products_figures_get', method='GET', path='/v1/products/{id}/{read}', auth='none', response=models.ProductsFiguresGetAnswer, outputs={'tvl': models.ProductsFiguresGetTvlAnswer, 'market': models.ProductsFiguresGetMarketAnswer, 'tickers': models.ProductsFiguresGetTickersAnswer, 'reasoning': models.ProductsFiguresGetReasoningAnswer, 'nav': models.ProductsFiguresGetNavAnswer}, events=None, stream=None),
-    'products.get': Operation(id='products_get', method='GET', path='/v1/products/{id}', auth='none', response=models.ProductsGetAnswer, outputs=None, events=None, stream=None),
-    'products.list': Operation(id='products_list', method='GET', path='/v1/products', auth='none', response=models.ProductsListAnswer, outputs=None, events=None, stream=None),
+    'products.figures.get': Operation(id='products_figures_get', method='GET', path='/v1/products/{id}/{read}', auth='owner', response=models.ProductsFiguresGetAnswer, outputs={'tvl': models.ProductsFiguresGetTvlAnswer, 'market': models.ProductsFiguresGetMarketAnswer, 'tickers': models.ProductsFiguresGetTickersAnswer, 'reasoning': models.ProductsFiguresGetReasoningAnswer, 'nav': models.ProductsFiguresGetNavAnswer}, events=None, stream=None),
+    'products.get': Operation(id='products_get', method='GET', path='/v1/products/{id}', auth='owner', response=models.ProductsGetAnswer, outputs=None, events=None, stream=None),
+    'products.list': Operation(id='products_list', method='GET', path='/v1/products', auth='owner', response=models.ProductsListAnswer, outputs=None, events=None, stream=None),
     'products.route': Operation(id='products_route', method='GET', path='/v1/products/route', auth='none', response=models.ProductsRouteAnswer, outputs=None, events=None, stream=None),
     'quotes.create': Operation(id='quotes_create', method='POST', path='/v1/quotes', auth='owner', response=models.QuotesCreateAnswer, outputs=None, events=None, stream=None),
     'requests.cancel': Operation(id='requests_cancel', method='POST', path='/v1/requests/{requestId}/cancel', auth='owner', response=models.RequestsCancelAnswer, outputs=None, events=None, stream=None),
