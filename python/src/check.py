@@ -233,6 +233,17 @@ def payload_of(payload: Any, kind: str) -> dict[str, Any] | None:
     return dict(payload) if all(k in allowed for k in payload) else None
 
 
+# September 2001: no current time in milliseconds is lower, and one in seconds always is.
+_EARLIEST_NOW_MS: Final = 1_000_000_000_000
+
+
+def now_problem(now: Any) -> str | None:
+    """Why a caller's `now` cannot be the current time in milliseconds since the epoch, or None."""
+    if not is_number(now) or not math.isfinite(now):
+        return "now is not a finite number of milliseconds"
+    return "now must be in milliseconds since the epoch" if now < _EARLIEST_NOW_MS else None
+
+
 # As the API's document writes them, read as the client reads an answer's.
 _GENERATION: Final = JsNumber(integer=True, minimum=1)
 _TIME: Final = JsString(format="date-time")
@@ -327,8 +338,9 @@ def _intent_problem(intent: Any) -> str | None:
         return f"the withdrawal's amount kind {js_json(kind)} is not assets, shares or all"
     # A `now` that is there is read, whatever it holds: None does not count as left out.
     now = get(intent, "now")
-    if now is not UNDEFINED and not (is_number(now) and math.isfinite(now)):
-        return "now is not a finite number of milliseconds"
+    bad_now = None if now is UNDEFINED else now_problem(now)
+    if bad_now:
+        return bad_now
     # Checked here, so every check (check_steps too, for a step with nothing to sign yet) reads a complete
     # record.
     vault = get(intent, "vault")

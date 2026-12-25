@@ -89,6 +89,14 @@ export function payloadOf(payload: unknown, kind: keyof typeof PAYLOAD_FIELDS): 
   return ownFieldsOnly(payload) && Object.keys(payload).every((k) => allowed.includes(k)) ? (payload as Record<string, unknown>) : null
 }
 
+// September 2001: no current time in milliseconds is lower, and one in seconds always is.
+const EARLIEST_NOW_MS = 1e12
+/** Why a caller's `now` cannot be the current time in milliseconds since the epoch, or nothing. */
+export function nowProblem(now: unknown): string | undefined {
+  if (typeof now !== 'number' || !Number.isFinite(now)) return 'now is not a finite number of milliseconds'
+  return now < EARLIEST_NOW_MS ? 'now must be in milliseconds since the epoch' : undefined
+}
+
 // A time as the API's document writes it, read as the client reads an answer's.
 const TIME = /* @__PURE__ */ z.iso.datetime({ offset: true })
 /**
@@ -168,7 +176,8 @@ function intentProblem(intent: VaultIntent): string | undefined {
   if (i.action !== 'deposit' && i.action !== 'withdraw') return `the intent's action ${JSON.stringify(i.action)} is not deposit or withdraw`
   if (i.action === 'withdraw' && !AMOUNT_KINDS.includes(i.amount?.kind as string)) return `the withdrawal's amount kind ${JSON.stringify(i.amount?.kind)} is not assets, shares or all`
   // A `now` that is there is read, whatever it holds: an undefined one does not count as left out.
-  if ('now' in i && !(typeof i.now === 'number' && Number.isFinite(i.now))) return 'now is not a finite number of milliseconds'
+  const badNow = 'now' in i ? nowProblem(i.now) : undefined
+  if (badNow) return badNow
   // Checked here, so every check (checkSteps too, for a step with nothing to sign yet) reads a complete record.
   const v = (intent as { vault?: unknown }).vault as { vaultAddress?: unknown; assetAddress?: unknown; chain?: unknown } | null | undefined
   if (typeof v !== 'object' || v === null || !isAddress(v.vaultAddress) || !isAddress(v.assetAddress) || typeof v.chain !== 'string' || !v.chain) return 'the vault record is not complete'

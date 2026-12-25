@@ -25,6 +25,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   there must have the form the API's document gives it; either may still be left out.
 - **Those three checks take an optional `now` in the intent** (both languages), in milliseconds since the epoch. When it is
   given, a step whose `expiresAt` is `now` or earlier is refused, and so is one with a payload and no `expiresAt`.
+- **`now` must be in milliseconds** (both languages), in those checks and in `checkPortfolioWithdrawal`: one below
+  1,000,000,000,000, such as a time in seconds, is refused.
 
 ## [v0.2.7] - 2026-12-25
 

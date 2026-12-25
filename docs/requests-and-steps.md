@@ -122,7 +122,7 @@ about itself (`purpose`, `checks`). A step whose `payload` has any field beyond 
 `value`, with `generation` and `expiresAt`) is refused too, because a wallet would act on a field such as `gas`
 or `authorizationList` that no check reads. A `generation` or `expiresAt` that is there must have the form the API's
 document gives it. Give the time as `now` in the `intent` (milliseconds since the epoch) and a step whose `expiresAt` is `now` or
-earlier is refused; so is one with a payload and no `expiresAt`, and any `now` that is not a finite number. Without `now`, no time is
+earlier is refused; so is one with a payload and no `expiresAt`, and any `now` that is not a finite number or is too low to be in milliseconds. Without `now`, no time is
 compared. `now` is your own clock's time, so still read the request again just before you ask the wallet, and send only when `next` says
 `send` for that step. Pass `request.steps` as the client returns it. The `intent` comes from what you know independently of the request:
 the vault's record (`chain`, `vaultAddress`, `assetAddress`), the owner's own address, and the amount they
@@ -301,7 +301,7 @@ it now stands. The body is one of:
 | `transaction` | `txHash`, `wallet` (`{ nonce, from, blockNumber }` or `null`) | A `send_transaction` step that was sent. |
 | `attempt` | `attemptId`, `broadcast`: `unknown` or `declined` | A send step's attempt whose broadcast was declined, or is not known. |
 | `refresh` | `expectedGeneration` | A step's payload, by the `generation` you hold. |
-| `bundle` | `id`, `status` | A bundle sent with `wallet_sendCalls`: `id` is the batch id the wallet answered, `status` its raw `wallet_getCallsStatus` answer. Submitted on the bundle's first step. If your wallet sends the approval and the deposit together, report the batch id, never a `transaction`. |
+| `bundle` | `id`, `status` | A bundle sent with `wallet_sendCalls`: `id` is the batch id the wallet answered, `status` its raw `wallet_getCallsStatus` answer. Submitted on the bundle's first step. |
 
 The API acts on a `bundle` body only once the status is final (`200`, `500` or `600`) and its receipts name
 every step; anything else changes nothing, so keep polling and submit again. It still checks each step on its own

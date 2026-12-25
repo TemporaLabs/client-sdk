@@ -1543,6 +1543,75 @@
       ],
       "admit": false,
       "reason": "the payload's expiresAt has passed"
+    },
+    {
+      "case": "checkStep: now in seconds, past expiresAt",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1798650000
+      },
+      "admit": false,
+      "reason": "now must be in milliseconds since the epoch"
+    },
+    {
+      "case": "checkSteps: now in seconds, past expiresAt",
+      "check": "checkSteps",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1798650000
+      },
+      "admit": false,
+      "reason": "now must be in milliseconds since the epoch"
+    },
+    {
+      "case": "checkBundle: now in seconds, past expiresAt",
+      "check": "checkBundle",
+      "base": "vaultBundle",
+      "intent": {
+        "now": 1798650000
+      },
+      "admit": false,
+      "reason": "now must be in milliseconds since the epoch"
+    },
+    {
+      "case": "checkPortfolioWithdrawal: now in seconds, past expiresAt",
+      "check": "checkPortfolioWithdrawal",
+      "base": "portfolioWithdrawal",
+      "intent": {
+        "now": 1798650000
+      },
+      "admit": false,
+      "reason": "now must be in milliseconds since the epoch"
+    },
+    {
+      "case": "checkStep: now one below the lowest time read as milliseconds",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 999999999999
+      },
+      "admit": false,
+      "reason": "now must be in milliseconds since the epoch"
+    },
+    {
+      "case": "checkStep: now at the lowest time read as milliseconds",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": 1000000000000
+      },
+      "admit": true
+    },
+    {
+      "case": "checkStep: a negative now",
+      "check": "checkStep",
+      "base": "vaultDeposit",
+      "intent": {
+        "now": -1
+      },
+      "admit": false,
+      "reason": "now must be in milliseconds since the epoch"
     }
   ]
 }
