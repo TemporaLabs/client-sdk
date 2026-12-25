@@ -18,7 +18,7 @@ redirect.
 
 | `outcome` | What happened | What to do |
 |---|---|---|
-| `refused` | Nothing happened. The API said no to this call as it was. | Do not send it again unchanged. Read `code`, `message` and any `gates`, and change the input or meet the gate first. The exception is `rate_limited` (below): the same call may succeed after the wait. |
+| `refused` | Nothing happened. The API said no to this call as it was. | Do not send it again unchanged. Read `code`, `message` and any `gates`, and change the input or meet the gate first. The exceptions are `rate_limited` and `account_updating` (both below): the same call may succeed after a wait. |
 | `failed` | The call did not do what it asked. A transaction the owner's wallet already sent still stands. | It is safe to send the same call again later. If the owner's wallet already sent a transaction, report that same one again: do not start a new request. For an agent interaction, follow the `message`: some failures need a new interaction, with a new idempotency key. |
 | `unknown` | It may have happened: a write may have gone through. | **Do not send the write again**, except `agent.interactions.create`, which is safe to repeat with the same `idempotencyKey` and the same body. For a request's write, read its state with `requests.get` or `requests.lookup` and continue from there. If it does not show a transaction the owner's wallet already sent, report that same one again: do not start a new request. If there is no request to read (a sign-in call, or a `deposits.prepare` that returned no `requestId`), see below. |
 
@@ -93,6 +93,18 @@ in whole seconds (at most one day), read from its `Retry-After` header. The erro
 `retryAfterMs`, the wait the API asks for in milliseconds. If the error's `gates` carry a `satisfy` of kind `wait` with
 an `until`, wait until then.
 
+## `account_updating`
+
+Something else was changing the same account or request, so this call recorded nothing. Read the `message`, then:
+
+- **A new deposit or withdrawal**: wait a few seconds and send the same call again. For a withdrawal the money may still be
+  moving between chains, and the `message` says so: ask again once it has arrived.
+- **`requests.steps.submit`**: read the request with `requests.get`. If it does not show what you submitted, submit the same
+  thing again.
+- **A transaction the owner's wallet already sent** (`requests.steps.submit` with a `txHash` or a `bundle`, or
+  `deposits.prepare` with `sent`): report that same one again until it is recorded. Do not send it again from the wallet,
+  and do not start a new request.
+
 ## What is safe to try again
 
 - **A read** (`products.list`, `products.get`, `products.figures.get`, `products.route`, `accounts.get`, `accounts.performance.get`,
@@ -100,7 +112,8 @@ an `until`, wait until then.
 - **A write with outcome `failed`**: send the same call again later. When the call reports a transaction the owner's
   wallet already sent (`requests.steps.submit` with a `txHash`, or `deposits.prepare` with `sent`), report that same
   one again: do not send it again from the wallet, and do not start a new request.
-- **A write with outcome `refused`**: change something first. The same call will be refused again.
+- **A write with outcome `refused`**: change something first. The same call will be refused again, except after
+  [`rate_limited`](#rate-limits) and [`account_updating`](#account_updating).
 - **`agent.interactions.create` with outcome `unknown`**: send it again with the same `idempotencyKey` and the same
   body. It answers the same interaction, never a second one. A new key would start another interaction.
 - **`agent.interactions.cancel` with outcome `unknown`**: read the interaction with `agent.interactions.get`. It has
