@@ -23,21 +23,28 @@ const send = { kind: 'send', stepId: 's1', generation: 1 }
 
 async function run(first: any, answers: unknown[], check: (steps: any, signed: readonly unknown[]) => unknown = () => ({ ok: true })) {
   const did: string[] = []
+  const sent: unknown[] = []
   const fetch = (async () => new Response(JSON.stringify(answers.length > 1 ? answers.shift() : answers[0]), { status: 200 })) as unknown as typeof globalThis.fetch
   const wallet = {
     switchChain: async () => {},
     personalSignRaw: async () => (did.push('sign'), '0x00'),
     signTypedData: async (t: any) => (did.push(`sign ${t.message.assets[0].amountRaw}`), `0x${'00'.repeat(65)}`),
-    sendTransaction: async () => (did.push('send'), HASH),
+    sendTransaction: async (tx: unknown) => (did.push('send'), sent.push(tx), HASH),
   }
   let refused: string | undefined
   await loop((o: object) => createClient({ ...o, fetch } as never), () => 'ck', 't', wallet, check, first, { error: () => {} }).catch((e: Error) => (refused = e.message))
-  return { did, refused }
+  return { did, sent, refused }
 }
 
 describe('the loop in docs/requests-and-steps.md', () => {
   it('sends a transaction the API asks to send, once', async () => {
     expect((await run(request([transaction()], send), [request([transaction({ state: 'confirming' })], wait)])).did).toEqual(['send'])
+  })
+
+  it('gives the wallet the to, data and value alone, whatever else the step carries', async () => {
+    const { to, data, value } = transaction().payload
+    const step = transaction({ later: { gas: '0x1' }, fee: { gasLimit: '60000' } })
+    expect((await run(request([step], send), [request([transaction({ state: 'confirming' })], wait)])).sent).toEqual([{ to, data, value }])
   })
 
   it('sends an approval, then the deposit', async () => {
@@ -70,7 +77,7 @@ describe('the loop in docs/requests-and-steps.md', () => {
   })
 
   it('signs one enrolment, whatever step or generation asks for another', async () => {
-    const enrol = (over: object, generation: number) => ({ stepId: 's1', kind: 'sign_message', purpose: 'enrol', state: 'ready', chainId: 'eip155:8453', checks: [], payload: { generation, expiresAt: LATER, encoding: 'raw', bytes: `0x${'cd'.repeat(32)}` }, ...over })
+    const enrol = (over: object, generation: number) => ({ stepId: 's1', kind: 'sign_message', purpose: 'enrol', state: 'ready', chainId: 'eip155:8453', checks: [], payload: { generation, expiresAt: LATER, bytes: `0x${'cd'.repeat(32)}` }, ...over })
     const again = request([enrol({}, 2)], { kind: 'sign_again', stepId: 's1', generation: 2, reason: 'It ran out.' })
     const other = request([enrol({ stepId: 's2' }, 1)], { kind: 'sign', stepIds: ['s2'] })
     for (const answer of [again, other]) expect((await run(request([enrol({}, 1)], { kind: 'sign', stepIds: ['s1'] }), [answer])).did).toEqual(['sign'])
@@ -93,7 +100,7 @@ describe('the loop in docs/requests-and-steps.md', () => {
     const first = withdrawal('before the first signature', ['ready', 'waiting', 'waiting'], sign('s1'))
     const second = withdrawal('before the second', ['running', 'ready', 'waiting'], sign('s2'))
     const third = withdrawal('before the last', ['completed', 'completed', 'ready'], sign('s3'))
-    expect(await run(first, [second, third, { ...third, next: wait }], check)).toEqual({ did: ['sign 40', 'sign 30', 'sign 30'], refused: undefined })
+    expect(await run(first, [second, third, { ...third, next: wait }], check)).toEqual({ did: ['sign 40', 'sign 30', 'sign 30'], sent: [], refused: undefined })
   })
 
   it('refuses, before a second signature, a new batch in place of the signed one', async () => {

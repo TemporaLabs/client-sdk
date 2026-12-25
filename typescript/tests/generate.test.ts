@@ -219,10 +219,10 @@ describe('the client-key header line', () => {
 
 describe('llms.txt', () => {
   it('names no file of this repository', () => expect(generate(SPEC)['llms.txt']!).not.toMatch(/spec\/|openapi\.json|generated from/))
-  it('says which call needs the client key, from the document\'s security', () => {
+  it('says which call needs the client key, and which one that may use the agent, from the document\'s security', () => {
     const llms = generate(SPEC)['llms.txt']!
     expect(llms).toContain('GET /v1/catalog. Needs the client key.')
-    expect(llms).toMatch(/GET \/v1\/agent\/skills\. Needs the client key\.$/m)
+    expect(llms).toMatch(/GET \/v1\/agent\/skills\. Needs a client key that may use the agent\.$/m)
   })
   it('lists every error code the document names, through the error body\'s $ref', () => {
     const named = (SPEC.components.schemas.ApiErrorSchema as { properties: { code: { anyOf: Array<{ enum?: string[] }> } } }).properties.code.anyOf.flatMap((b) => b.enum ?? [])

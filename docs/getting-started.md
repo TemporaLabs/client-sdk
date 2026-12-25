@@ -6,7 +6,7 @@ quick start is [below](#in-python).
 ## Install
 
 ```sh
-npm install --save-exact @temporalabs/client@0.2.7
+npm install --save-exact @temporalabs/client@0.2.8
 ```
 
 The client needs Node.js 22.12 or later (`engines` in `typescript/package.json`) and is an ES module. It has one runtime
@@ -278,6 +278,9 @@ for await (const item of client.agent.interactions.stream({ body: { agent: 'dr-h
   the last item is a failure, outcome `unknown` whatever its code: read the interaction by id, or call again with the
   same key and `{ lastEventId }` set to the last `id` you saw. If the resumed stream names another interaction, or
   sends text or a step before `accepted`, it stops there and the last item is `unreadable_answer`, outcome `unknown`.
+- **An event has a longest length**, 16 Mi characters (16,777,216), as each language counts a string's length: UTF-16
+  units in TypeScript, code points in Python. At a longer one the stream stops there, and the last item is
+  `unreadable_answer`, outcome `unknown`: read the interaction by its id.
 - **Stopping the stream** with your `signal` stops reading, not the interaction: cancel it with
   `agent.interactions.cancel`.
 - `timeoutMs` bounds each wait: for the answer to start, and then between events. The API sends a heartbeat between
@@ -286,7 +289,7 @@ for await (const item of client.agent.interactions.stream({ body: { agent: 'dr-h
 ## In Python
 
 ```sh
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.7#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.8#subdirectory=python"
 ```
 
 It installs from this repository at a release tag; it is not on PyPI. Pin the tag, as above.

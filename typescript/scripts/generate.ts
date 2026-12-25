@@ -412,9 +412,9 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
   const who = { public: 'anyone', owner: 'the owner' } as Record<string, string>
   // The client key is optional on every call: a wallet owner's own application calls without one.
   const auth = { owner: 'an owner token (and the client key, when the client has one)', client: 'the client key when the client has one; an owner\'s own application signs in without one', none: 'no credentials (the client key is still sent, when the client has one)' } as const
-  // A call whose security offers no way without the key needs one, and so does every agent call.
+  // A call whose security offers no way without the key needs one. Every agent call needs one that may use the agent.
+  const isAgent = (o: Operation) => o.path.startsWith('/v1/agent/')
   const needsKey = (o: Operation) => {
-    if (o.path.startsWith('/v1/agent/')) return true
     const security = (spec.paths as Record<string, Record<string, { security?: object[] }>>)[o.path]?.[o.method.toLowerCase()]?.security
     return o.auth === 'client' && security !== undefined && !security.some((s) => Object.keys(s).length === 0)
   }
@@ -442,7 +442,7 @@ function llms(spec: Spec, ops: Operation[], err: Schema, tools: ToolListFile['to
     '',
     '## Calls',
     '',
-    ...ops.map((o) => `- \`client.${o.sdk}(${input(o)})\`: ${o.method} ${o.path}. ${o.ownerOptional ? 'Takes an owner token but does not need one: sent when the client has one' : `Needs ${needsKey(o) ? 'the client key' : auth[o.auth]}`}.${o.sdk === 'requests.lookup' ? ' Pass exactly one of the query keys.' : ''}${o.events ? ` Answers whole; to stream, call \`client.${o.streamName}\` with the same input, which yields the events ${Object.keys(o.events).map((n) => `\`${n}\``).join(', ')}.` : ''}`),
+    ...ops.map((o) => `- \`client.${o.sdk}(${input(o)})\`: ${o.method} ${o.path}. ${o.ownerOptional ? 'Takes an owner token but does not need one: sent when the client has one' : `Needs ${isAgent(o) ? 'a client key that may use the agent' : needsKey(o) ? 'the client key' : auth[o.auth]}`}.${o.sdk === 'requests.lookup' ? ' Pass exactly one of the query keys.' : ''}${o.events ? ` Answers whole; to stream, call \`client.${o.streamName}\` with the same input, which yields the events ${Object.keys(o.events).map((n) => `\`${n}\``).join(', ')}.` : ''}`),
     '',
     'A `?` marks an optional input.',
     '',

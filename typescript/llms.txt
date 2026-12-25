@@ -19,10 +19,10 @@ A result is `{ ok: true, status, body, traceId? }` or `{ ok: false, status, erro
 
 - `client.accounts.get({ path: { product } })`: GET /v1/accounts/{product}. Needs an owner token (and the client key, when the client has one).
 - `client.accounts.performance.get({ path: { product } })`: GET /v1/accounts/{product}/performance. Needs an owner token (and the client key, when the client has one).
-- `client.agent.interactions.cancel({ path: { interactionId } })`: POST /v1/agent/interactions/{interactionId}/cancel. Needs the client key.
-- `client.agent.interactions.create({ body: AgentInteractionBody })`: POST /v1/agent/interactions. Needs the client key. Answers whole; to stream, call `client.agent.interactions.stream` with the same input, which yields the events `accepted`, `delta`, `step`, `done`, `error`.
-- `client.agent.interactions.get({ path: { interactionId } })`: GET /v1/agent/interactions/{interactionId}. Needs the client key.
-- `client.agent.skills.list({})`: GET /v1/agent/skills. Needs the client key.
+- `client.agent.interactions.cancel({ path: { interactionId } })`: POST /v1/agent/interactions/{interactionId}/cancel. Needs a client key that may use the agent.
+- `client.agent.interactions.create({ body: AgentInteractionBody })`: POST /v1/agent/interactions. Needs a client key that may use the agent. Answers whole; to stream, call `client.agent.interactions.stream` with the same input, which yields the events `accepted`, `delta`, `step`, `done`, `error`.
+- `client.agent.interactions.get({ path: { interactionId } })`: GET /v1/agent/interactions/{interactionId}. Needs a client key that may use the agent.
+- `client.agent.skills.list({})`: GET /v1/agent/skills. Needs a client key that may use the agent.
 - `client.catalog.get({ query: { chains? } })`: GET /v1/catalog. Needs the client key.
 - `client.chains.list({})`: GET /v1/chains. Needs no credentials (the client key is still sent, when the client has one).
 - `client.deposits.prepare({ body: DepositBody })`: POST /v1/deposits. Needs an owner token (and the client key, when the client has one).

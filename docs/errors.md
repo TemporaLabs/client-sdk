@@ -18,7 +18,7 @@ redirect.
 
 | `outcome` | What happened | What to do |
 |---|---|---|
-| `refused` | Nothing happened. The API said no to this call as it was. | Do not send it again unchanged. Read `code`, `message` and any `gates`, and change the input or meet the gate first. The exception is `rate_limited` (below): the same call may succeed after the wait. |
+| `refused` | Nothing happened. The API said no to this call as it was. | Do not send it again unchanged. Read `code`, `message` and any `gates`, and change the input or meet the gate first. The exceptions are `rate_limited` and `account_updating` (both below): the same call may succeed after a wait. |
 | `failed` | The call did not do what it asked. A transaction the owner's wallet already sent still stands. | It is safe to send the same call again later. If the owner's wallet already sent a transaction, report that same one again: do not start a new request. For an agent interaction, follow the `message`: some failures need a new interaction, with a new idempotency key. |
 | `unknown` | It may have happened: a write may have gone through. | **Do not send the write again**, except `agent.interactions.create`, which is safe to repeat with the same `idempotencyKey` and the same body. For a request's write, read its state with `requests.get` or `requests.lookup` and continue from there. If it does not show a transaction the owner's wallet already sent, report that same one again: do not start a new request. If there is no request to read (a sign-in call, or a `deposits.prepare` that returned no `requestId`), see below. |
 
@@ -71,6 +71,7 @@ Some errors come from the client, not the API:
 | `unreadable_answer` | An answer arrived but did not match the API document's schema, or an error body could not be read. Either client keeps the answer's `traceId`, and, on an error status, its `retryAfter`, so the wait in a gateway's raw 429 or 503 is kept too. | `unknown` on a write, `failed` on a read | the answer's status |
 | `wrong_origin` | The call's URL would have left `baseUrl`'s origin. Nothing was sent. | `failed` | `0` |
 | `invalid_path_value` | A path value was missing, empty, not a string, `.` or `..`, or could not be written into a URL. Nothing was sent. | `failed` | `0` |
+| `options_in_input` | TypeScript only: `ownerToken` was given in a call's first argument, its input. It goes in the second one, the call's options. Nothing was sent. A call that reports what the wallet already did (`requests.steps.submit`, or `deposits.prepare` with `sent`) is not refused for it: it is sent, and the token in the first argument is ignored. | `failed` | `0` |
 | `stream_needs_stream_call` | `agent.interactions.create` was given `stream: true`. That call reads a whole JSON answer; to stream, call `agent.interactions.stream` with the same input. Nothing was sent. | `failed` | `0` |
 | `challenge_refused` | `signIn`'s `check` refused the challenge. Nothing was signed. | `failed` | `0` |
 | `signing_failed` | The owner did not sign the challenge. Nothing was verified. | `failed` | `0` |
@@ -78,8 +79,8 @@ Some errors come from the client, not the API:
 | `callback_failed` | A function given to `withOwnerRetry` threw. | `unknown` when the call itself threw (it may have been sent), `failed` otherwise | `0` |
 | `unsupported_protocol` | The MCP endpoint no longer serves this client's protocol revision. Upgrade the package. | `failed` | the answer's status |
 
-`wrong_origin` and `invalid_path_value` will happen again with the same input: fix the configuration or
-the value rather than retrying.
+`wrong_origin`, `invalid_path_value` and `options_in_input` will happen again with the same input: fix the configuration,
+the value or the call rather than retrying.
 
 The writes are `deposits.prepare`, `withdrawals.prepare`, `requests.steps.submit`, `requests.cancel`, `signIn.challenge`, `signIn.verify`,
 `signIn.revoke`, `agent.interactions.create` (and its stream) and `agent.interactions.cancel`. `quotes.create` is sent as a `POST`, so a lost answer reads as `unknown`, but it moves nothing: ask again.
@@ -92,6 +93,18 @@ in whole seconds (at most one day), read from its `Retry-After` header. The erro
 `retryAfterMs`, the wait the API asks for in milliseconds. If the error's `gates` carry a `satisfy` of kind `wait` with
 an `until`, wait until then.
 
+## `account_updating`
+
+Something else was changing the same account or request, so this call recorded nothing. Read the `message`, then:
+
+- **A new deposit or withdrawal**: wait a few seconds and send the same call again. For a withdrawal the money may still be
+  moving between chains, and the `message` says so: ask again once it has arrived.
+- **`requests.steps.submit`**: read the request with `requests.get`. If it does not show what you submitted, submit the same
+  thing again.
+- **A transaction the owner's wallet already sent** (`requests.steps.submit` with a `txHash` or a `bundle`, or
+  `deposits.prepare` with `sent`): report that same one again until it is recorded. Do not send it again from the wallet,
+  and do not start a new request.
+
 ## What is safe to try again
 
 - **A read** (`products.list`, `products.get`, `products.figures.get`, `products.route`, `accounts.get`, `accounts.performance.get`,
@@ -99,7 +112,8 @@ an `until`, wait until then.
 - **A write with outcome `failed`**: send the same call again later. When the call reports a transaction the owner's
   wallet already sent (`requests.steps.submit` with a `txHash`, or `deposits.prepare` with `sent`), report that same
   one again: do not send it again from the wallet, and do not start a new request.
-- **A write with outcome `refused`**: change something first. The same call will be refused again.
+- **A write with outcome `refused`**: change something first. The same call will be refused again, except after
+  [`rate_limited`](#rate-limits) and [`account_updating`](#account_updating).
 - **`agent.interactions.create` with outcome `unknown`**: send it again with the same `idempotencyKey` and the same
   body. It answers the same interaction, never a second one. A new key would start another interaction.
 - **`agent.interactions.cancel` with outcome `unknown`**: read the interaction with `agent.interactions.get`. It has
