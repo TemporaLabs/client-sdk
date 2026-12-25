@@ -63,6 +63,7 @@ from .check import (
     is_list,
     js_json,
     js_str,
+    now_problem,
     payload_of,
     plain,
     refusing,
@@ -353,8 +354,9 @@ def _withdrawal_terms(steps: Sequence[Any], intent: Mapping[str, Any]) -> _Terms
         return "a withdrawal with no steps has nothing to check"
     # A clock or a lifetime that is not a finite number would admit any expiry.
     now = get(intent, "now")
-    if not _is_number(now) or not math.isfinite(now):
-        return "now is not a finite number of milliseconds"
+    bad_now = now_problem(now)
+    if bad_now:
+        return bad_now
     lifetime = get(intent, "maxLifetimeSeconds")
     lifetime_s = _DEFAULT_LIFETIME_S if lifetime is UNDEFINED or lifetime is None else lifetime
     if not _is_number(lifetime_s) or not math.isfinite(lifetime_s) or lifetime_s <= 0:

@@ -34,9 +34,11 @@ from __future__ import annotations
 import functools
 import inspect
 import json
+import math
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import MappingProxyType
 from typing import Any, ClassVar, Final, Literal, NotRequired, Protocol, TypedDict
@@ -45,6 +47,7 @@ from pydantic import BaseModel
 
 from ._evm import UINT256_DIGITS, same, served_chain
 from ._evm import is_address as is_address
+from ._schema import JsNumber, JsString, is_number
 from .abi.calldata import Word, decode_call
 
 __all__ = [
@@ -74,13 +77,17 @@ class VaultIntent(TypedDict):
 
     A deposit is `{"action": "deposit", "vault", "owner", "assets"}`; a withdrawal is `{"action": "withdraw",
     "vault", "owner", "amount"}`, where `amount` is `{"kind": "assets", "raw"}`, `{"kind": "shares", "raw"}`
-    or `{"kind": "all"}`."""
+    or `{"kind": "all"}`.
+
+    `now`, when given, is the current time in milliseconds since the epoch: a step whose `expiresAt` is `now`
+    or earlier is refused, and so is one with a payload and no `expiresAt`. Left out, no time is compared."""
 
     action: Literal["deposit", "withdraw"]
     vault: VaultOnChain
     owner: str
     assets: NotRequired[str]
     amount: NotRequired[Mapping[str, str]]
+    now: NotRequired[float]
 
 
 VaultCall = Literal["approve", "deposit", "withdraw", "redeem"]
@@ -226,6 +233,49 @@ def payload_of(payload: Any, kind: str) -> dict[str, Any] | None:
     return dict(payload) if all(k in allowed for k in payload) else None
 
 
+# September 2001: no current time in milliseconds is lower, and one in seconds always is.
+_EARLIEST_NOW_MS: Final = 1_000_000_000_000
+
+
+def now_problem(now: Any) -> str | None:
+    """Why a caller's `now` cannot be the current time in milliseconds since the epoch, or None."""
+    if not is_number(now) or not math.isfinite(now):
+        return "now is not a finite number of milliseconds"
+    return "now must be in milliseconds since the epoch" if now < _EARLIEST_NOW_MS else None
+
+
+# As the API's document writes them, read as the client reads an answer's.
+_GENERATION: Final = JsNumber(integer=True, minimum=1)
+_TIME: Final = JsString(format="date-time")
+
+
+def _is(form: JsNumber | JsString, v: Any) -> bool:
+    try:
+        form.validate(v)
+    except ValueError:
+        return False
+    return True
+
+
+_EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+def _untimely(p: Mapping[str, Any], now: Any) -> str | None:
+    """Why a payload's `generation` or `expiresAt` is not as the API's document has it, or why it has expired
+    by `now`; or None. Either may be left out when no `now` is given: neither goes to a wallet."""
+    if "generation" in p and not _is(_GENERATION, p["generation"]):
+        return "the payload's generation is not a whole number from 1"
+    if "expiresAt" in p and not _is(_TIME, p["expiresAt"]):
+        return "the payload's expiresAt is not a date and time with a zone, such as 2026-01-31T12:00:00Z"
+    if now is UNDEFINED:
+        return None
+    if "expiresAt" not in p:
+        return "the payload has no expiresAt to compare with now"
+    # Whole milliseconds, as JavaScript reads a time.
+    expires = (datetime.fromisoformat(p["expiresAt"]) - _EPOCH) // timedelta(milliseconds=1)
+    return "the payload's expiresAt has passed" if now >= expires else None
+
+
 _SELECTORS: Final[Mapping[str, VaultCall]] = {
     "0x095ea7b3": "approve",  # approve(address,uint256)
     "0x6e553f65": "deposit",  # deposit(uint256,address)
@@ -286,6 +336,11 @@ def _intent_problem(intent: Any) -> str | None:
     kind = get(get(intent, "amount"), "kind")
     if action == "withdraw" and kind not in _AMOUNT_KINDS:
         return f"the withdrawal's amount kind {js_json(kind)} is not assets, shares or all"
+    # A `now` that is there is read, whatever it holds: None does not count as left out.
+    now = get(intent, "now")
+    bad_now = None if now is UNDEFINED else now_problem(now)
+    if bad_now:
+        return bad_now
     # Checked here, so every check (check_steps too, for a step with nothing to sign yet) reads a complete
     # record.
     vault = get(intent, "vault")
@@ -350,6 +405,9 @@ def check_step(
         return _refuse(
             f"the step's payload is not an object of only {', '.join(PAYLOAD_FIELDS['send_transaction'])}"
         )
+    bad = _untimely(p, get(intent, "now"))
+    if bad:
+        return _refuse(bad)
     to, data, value = p.get("to"), p.get("data"), p.get("value")
     if not isinstance(to, str) or not isinstance(data, str) or not isinstance(value, str):
         return _refuse("the step has nothing to sign yet")

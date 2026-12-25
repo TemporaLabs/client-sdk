@@ -23,21 +23,28 @@ const send = { kind: 'send', stepId: 's1', generation: 1 }
 
 async function run(first: any, answers: unknown[], check: (steps: any, signed: readonly unknown[]) => unknown = () => ({ ok: true })) {
   const did: string[] = []
+  const sent: unknown[] = []
   const fetch = (async () => new Response(JSON.stringify(answers.length > 1 ? answers.shift() : answers[0]), { status: 200 })) as unknown as typeof globalThis.fetch
   const wallet = {
     switchChain: async () => {},
     personalSignRaw: async () => (did.push('sign'), '0x00'),
     signTypedData: async (t: any) => (did.push(`sign ${t.message.assets[0].amountRaw}`), `0x${'00'.repeat(65)}`),
-    sendTransaction: async () => (did.push('send'), HASH),
+    sendTransaction: async (tx: unknown) => (did.push('send'), sent.push(tx), HASH),
   }
   let refused: string | undefined
   await loop((o: object) => createClient({ ...o, fetch } as never), () => 'ck', 't', wallet, check, first, { error: () => {} }).catch((e: Error) => (refused = e.message))
-  return { did, refused }
+  return { did, sent, refused }
 }
 
 describe('the loop in docs/requests-and-steps.md', () => {
   it('sends a transaction the API asks to send, once', async () => {
     expect((await run(request([transaction()], send), [request([transaction({ state: 'confirming' })], wait)])).did).toEqual(['send'])
+  })
+
+  it('gives the wallet the to, data and value alone, whatever else the step carries', async () => {
+    const { to, data, value } = transaction().payload
+    const step = transaction({ later: { gas: '0x1' }, fee: { gasLimit: '60000' } })
+    expect((await run(request([step], send), [request([transaction({ state: 'confirming' })], wait)])).sent).toEqual([{ to, data, value }])
   })
 
   it('sends an approval, then the deposit', async () => {
@@ -93,7 +100,7 @@ describe('the loop in docs/requests-and-steps.md', () => {
     const first = withdrawal('before the first signature', ['ready', 'waiting', 'waiting'], sign('s1'))
     const second = withdrawal('before the second', ['running', 'ready', 'waiting'], sign('s2'))
     const third = withdrawal('before the last', ['completed', 'completed', 'ready'], sign('s3'))
-    expect(await run(first, [second, third, { ...third, next: wait }], check)).toEqual({ did: ['sign 40', 'sign 30', 'sign 30'], refused: undefined })
+    expect(await run(first, [second, third, { ...third, next: wait }], check)).toEqual({ did: ['sign 40', 'sign 30', 'sign 30'], sent: [], refused: undefined })
   })
 
   it('refuses, before a second signature, a new batch in place of the signed one', async () => {

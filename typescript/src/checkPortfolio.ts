@@ -37,7 +37,7 @@
  */
 import { decodeCall } from './abi/calldata.js'
 import { CHAIN, UINT256_DIGITS, isAddress, same, servedChain } from './evm.js'
-import { NOT_A_LIST, PAYLOAD_FIELDS, UNREADABLE, isPlainList, orEmpty, ownFieldsOnly, payloadOf, refusing } from './check.js'
+import { NOT_A_LIST, PAYLOAD_FIELDS, UNREADABLE, isPlainList, nowProblem, orEmpty, ownFieldsOnly, payloadOf, refusing } from './check.js'
 
 /** What the owner asked to withdraw from a portfolio, and what the caller knows independently of the steps. */
 export type PortfolioWithdrawalIntent = {
@@ -198,7 +198,8 @@ function withdrawalTerms(steps: readonly PortfolioStepToCheck[], intent: Portfol
   if (!Array.isArray(steps)) return NOT_A_LIST
   if (steps.length === 0) return 'a withdrawal with no steps has nothing to check'
   // Every comparison with NaN is false, so a clock or a lifetime that is not a finite number would admit any expiry.
-  if (typeof intent.now !== 'number' || !Number.isFinite(intent.now)) return 'now is not a finite number of milliseconds'
+  const badNow = nowProblem(intent.now)
+  if (badNow) return badNow
   const lifetimeS = intent.maxLifetimeSeconds ?? DEFAULT_LIFETIME_S
   if (typeof lifetimeS !== 'number' || !Number.isFinite(lifetimeS) || lifetimeS <= 0) return 'the longest lifetime is not a finite number of seconds above zero'
   const held = readHoldings(intent.holdings)
