@@ -5,7 +5,7 @@
 import { CLIENT_KEY_HEADER, OPERATIONS } from './generated/spec.js'
 import { CLIENT_VERSION } from './version.js'
 import type { ApiError } from './generated/types.js'
-import { RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, bearer, check, checkOptions, headersSafe, local, lost, noAnswer, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type Op, type Result } from './internal.js'
+import { RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, bearer, check, checkOptions, headersSafe, local, lost, noAnswer, retryAfterSeconds, schemaMismatch, send, tokenInInput, unsentHeader, unwritableBody, type CallOptions, type Op, type Result } from './internal.js'
 
 /** Whether a value has a tool's shape: a name, an exposure and an input schema object. */
 export const isTool = (t: unknown): t is Tool => {
@@ -97,6 +97,8 @@ const plain = (v: unknown): v is Record<string, unknown> => v !== null && typeof
 
 function callTool(opts: McpClientOptions, tool: Tool, name: string, op: Op) {
   return async (given: Input = {}, o: CallOptions = {}): Promise<Result<unknown>> => {
+    const misplaced = tokenInInput(name, given)
+    if (misplaced) return { ok: false, status: 0, error: misplaced }
     // Only plain objects are read: a call never throws, and a string is never spread into its characters.
     const input: Input = plain(given) ? given : {}
     const args = { ...(plain(input.path) ? input.path : {}), ...(plain(input.query) ? input.query : {}), ...(input.body !== undefined ? { body: input.body } : {}) }

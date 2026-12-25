@@ -1,7 +1,7 @@
 /** The typed HTTP client for the Tempora API: one method per call, every answer a Result that never throws. */
 import { API_VERSION, CLIENT_KEY_HEADER, OPERATIONS } from './generated/spec.js'
 import { streamCall, type StreamClient, type StreamName } from './stream.js'
-import { RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, bearer, check, checkOptions, headersSafe, lost, noAnswer, offOrigin, retryAfterSeconds, schemaMismatch, send, unsentHeader, unwritableBody, type CallOptions, type InputOf, type Name, type Nest, type Op, type OutputOf, type Result } from './internal.js'
+import { RETRY_AFTER_HEADER, TRACE_HEADER, answerSchema, type Answer, apiErrorIn, bearer, check, checkOptions, headersSafe, lost, noAnswer, offOrigin, retryAfterSeconds, schemaMismatch, send, tokenInInput, unsentHeader, unwritableBody, type CallOptions, type InputOf, type Name, type Nest, type Op, type OutputOf, type Result } from './internal.js'
 
 export { API_VERSION, CLIENT_KEY_HEADER }
 export type * from './generated/types.js'
@@ -44,6 +44,8 @@ const dotSegment = (args: Record<string, unknown> = {}) => Object.values(args).s
 
 function call(opts: ClientOptions, name: string, op: Op) {
   return async (input: { path?: Record<string, unknown>; query?: Record<string, unknown>; body?: unknown } = {}, o: CallOptions = {}) => {
+    const misplaced = tokenInInput(name, input)
+    if (misplaced) return { ok: false, status: 0, error: misplaced } as const
     let url: URL
     try {
       if (dotSegment(input.path)) return { ok: false, status: 0, error: { code: 'invalid_path_value', message: `A ${name} path value of "." or ".." is not a value; nothing was sent.`, outcome: 'failed' } } as const
