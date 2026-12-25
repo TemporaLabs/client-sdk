@@ -311,33 +311,67 @@ const is = <K extends Known>(s: Step, kind: K): s is Extract<Step, { kind: K }> 
 // Check the steps before anything is signed (above): checkSteps for a vault, the two portfolio checks for a
 // portfolio. The loop below runs the check again on the current request before each signature.
 declare function checkBeforeSigning(steps: Request['steps']): { ok: true } | { ok: false; reason: string }
-for (const planned of request.steps) {
-  // `request` is replaced by each answer: read the step from its current copy, and check that copy.
-  const step = request.steps.find((s) => s.stepId === planned.stepId)
-  if (!step || step.state !== 'ready') continue
+
+/** The step the API asks for now, by `next`: only `send`, `sign` and `sign_again` ask the wallet for anything. */
+function stepToDo({ next, steps }: Request): Step | undefined {
+  const id = next.kind === 'send' || next.kind === 'sign_again' ? next.stepId : next.kind === 'sign' ? (next.stepIds as string[])[0] : undefined
+  const step = steps.find((s) => s.stepId === id)
+  // A `send` is for a transaction and the other two for a signature: anything else is left alone.
+  return step && (next.kind === 'send') === is(step, 'send_transaction') ? step : undefined
+}
+
+const done = new Set<string>()
+for (let step = stepToDo(request); step; step = stepToDo(request)) {
+  if (!('payload' in step) || !step.payload || typeof step.chainId !== 'string') break
+  const { generation, expiresAt } = step.payload as { generation: number; expiresAt: string }
+  // Each step goes to the wallet once: a transaction is never sent again, a signature only for a new `generation`.
+  const once = is(step, 'send_transaction') ? step.stepId : `${step.stepId}.${generation}`
+  if (done.has(once) || Date.parse(expiresAt) <= Date.now()) break
+  // `request` is replaced by each answer: check its current copy before every signature.
   const verdict = checkBeforeSigning(request.steps)
   if (!verdict.ok) throw new Error(`not signing: ${verdict.reason}`)
   const path = { requestId: request.requestId, stepId: step.stepId }
-  if (typeof step.chainId !== 'string') continue // a step kind from a newer API
   await wallet.switchChain(step.chainId)
   let r
+  let txHash: string | undefined
   if (is(step, 'sign_message') && step.payload) {
+    done.add(once)
     r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature: await wallet.personalSignRaw(step.payload.bytes) } })
   } else if (is(step, 'sign_typed_data') && step.payload) {
-    r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature: await wallet.signTypedData(step.payload.typedData) } })
+    done.add(once)
+    const signature = await wallet.signTypedData(step.payload.typedData)
+    r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature } })
   } else if (is(step, 'send_transaction') && step.payload) {
+    done.add(once)
     // Hand the wallet only the checked fields, never the whole payload.
     const { to, data, value } = step.payload
-    const txHash = await wallet.sendTransaction({ to, data, value })
+    txHash = await wallet.sendTransaction({ to, data, value })
     r = await client.requests.steps.submit({ path, body: { kind: 'transaction', txHash, wallet: null } })
   } else {
-    continue // a kind this code does not handle
+    break // a kind this code does not handle
   }
-  if (r.ok) request = r.body
-  else if (r.error.outcome === 'unknown') break // it may have landed: read status before doing anything else
-  else console.error(r.error.code, r.error.message)
+  if (!r.ok) {
+    // Stop, and keep the hash: a transaction the wallet sent still stands, whatever the outcome of reporting it.
+    console.error(r.error.outcome, r.error.code, r.error.message, txHash)
+    break
+  }
+  request = r.body
 }
 ```
+
+**Follow `next`, not a step's `state`.** A step can be `ready` when its transaction may already have gone out. When the
+loop ends, `next` says why:
+
+| `next.kind` | What to do |
+|---|---|
+| `send`, `sign`, `sign_again` | The payload ran out, or the check or this code did not go on. Read the request again with `requests.get`. |
+| `hand_back` | The wallet may have sent the step's transaction. **Never send it again.** Find its hash in the wallet and submit it as a `transaction`. |
+| `wait` | Read the request again after `retryAfterMs`. |
+| `done`, `failed`, `cancelled`, `expired` | Nothing more to sign or send. |
+
+Keep `done` with the request for as long as it is open: a loop that starts again without it has forgotten what the
+wallet already did. If the wallet fails and does not say whether it sent the transaction, treat it as sent: submit
+an `attempt` with `broadcast: 'unknown'`, and do not send it again.
 
 `requests.steps.submit` is a write. If its outcome is `unknown`, the API may have taken the step: never submit it again
 blind. Read the request with `requests.get` first ([Errors](errors.md)).
