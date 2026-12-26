@@ -85,7 +85,12 @@ def test_a_confirmation_code_is_read_from_a_streams_last_event() -> None:
 
 
 def test_acknowledged_request_ids_are_sent_only_when_the_caller_gives_them() -> None:
-    satisfy = {"kind": "acknowledge", "field": "acknowledgedRequestIds", "requestIds": [EARLIER], "more": True}
+    satisfy = {
+        "kind": "acknowledge",
+        "field": "acknowledgedRequestIds",
+        "requestIds": [EARLIER],
+        "more": True,
+    }
     refusal = {
         "code": "gate_failed",
         "message": "x.",
