@@ -6,7 +6,7 @@ API or network problem. Every `error` has:
 | Field | What it holds |
 |---|---|
 | `code` | What went wrong, as a string. The known codes are listed below; a newer API may send others. |
-| `newCode` | Only on a code whose name is changing: the name that replaces `code` in a later version. |
+| `newCode` | Only on a code whose name is changing: the name that replaces `code`. The older names leave in the API's version 0.2.9. |
 | `message` | A human-readable explanation. |
 | `outcome` | `refused`, `failed` or `unknown`: whether anything happened. |
 | optional | `traceId`, `gates` (see [Gates](requests-and-steps.md#gates)), `requestId`, `submissionId`. |
@@ -56,8 +56,8 @@ if (!r.ok) {
 
 ## Codes that are always `unknown`
 
-`upstream_in_progress`, `upstream_unavailable`, `upstream_timeout` and `upstream_unreadable` may hide a
-request that moved, so the API always sends them with outcome `unknown`. The API document lists them in
+`upstream_in_progress`, `upstream_unavailable`, `upstream_timeout` and `upstream_unreadable`, and the names
+`still_in_progress`, `no_answer`, `timed_out` and `answer_unreadable`, may hide a request that moved, so the API always sends them with outcome `unknown`. The API document lists them in
 `x-unknown-codes`. If an answer pairs one of them with any other outcome, the client does not pass it on:
 it reports `unreadable_answer` instead.
 

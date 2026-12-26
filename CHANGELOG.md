@@ -5,8 +5,30 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+### Added
+
+- **Both clients are generated from the API 0.2.8 document.** The new fields below are all optional.
+- **A deposit can be refused because an earlier one may still go through.** The gate's `satisfy` then has the kind
+  `acknowledge` and lists the earlier requests. Tell the owner about each, then send the deposit again with their ids in
+  `acknowledgedRequestIds`. The client never fills them in. See
+  [An earlier request that may still go through](docs/requests-and-steps.md#an-earlier-request-that-may-still-go-through).
+- **A vault request can carry `endedRequestId`,** an earlier request whose transaction can still land. Tell the owner before
+  they sign the new one.
+- **`confirmationCode` on agent interactions.** When a reply carries one in its `result`, send it back unchanged in the message
+  that answers it. See [Asking the agent](docs/getting-started.md#asking-the-agent).
+- **Four more codes always come with the outcome `unknown`:** `still_in_progress`, `no_answer`, `timed_out` and
+  `answer_unreadable`.
+
+### Deprecated
+
+- **The older names beside `newCode`, `newId` and `newReason` leave in the API's version 0.2.9,** and so does `spendRoom.fits`.
+  Read `newCode ?? code` now.
+- **A product's `methodology.version` may be null or absent.** Do not rely on it.
+
 ### Changed
 
+- **The docs say what to send as `wallet` with a transaction's hash:** what the wallet returns for it, with `blockNumber` as
+  `null` until the transaction is in a block.
 - **The TypeScript package's `llms.txt` says which key the agent calls need:** a client key that may use the agent.
 - **The error guide says what to do after `account_updating`:** send the same call again after a short wait.
 - **The checks before signing always answer** (both languages). A value they cannot read, such as one nested very deeply, is
@@ -15,6 +37,9 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   length. A longer one ends the stream with `unreadable_answer` and the outcome `unknown`; read the interaction by its id. An
   error answer's body has the same limit, in bytes in Python.
 - **In TypeScript, a null `lastEventId` counts as left out,** as `None` does in Python.
+- **The docs report an attempt before the wallet is asked.** The example loop submits an `attempt` as `unknown`, hands the
+  step to the wallet only once the API shows that report, and reports `declined` only when nothing was signed. A batch
+  follows the same order.
 - **In TypeScript, a call that takes no input accepts only `{}` as its first argument.** `ownerToken` and `signal` go in the
   second one: `client.signIn.revoke({}, { ownerToken })`. Code that gives them first no longer compiles. They were not read
   there, so such a call did not carry that token.

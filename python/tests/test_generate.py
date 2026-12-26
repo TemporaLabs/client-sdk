@@ -542,7 +542,17 @@ class TestAnswersAreCheckedAgainstTheDocument:
         assert (e.error.code, e.error.outcome) == ("unreadable_answer", "unknown")
 
     @pytest.mark.parametrize(
-        "code", ["upstream_in_progress", "upstream_unavailable", "upstream_timeout", "upstream_unreadable"]
+        "code",
+        [
+            "upstream_in_progress",
+            "upstream_unavailable",
+            "upstream_timeout",
+            "upstream_unreadable",
+            "still_in_progress",
+            "no_answer",
+            "timed_out",
+            "answer_unreadable",
+        ],
     )
     def test_an_unknown_code_with_any_outcome_but_unknown_is_unreadable(self, code: str) -> None:
         e = err(
