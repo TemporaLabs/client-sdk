@@ -485,6 +485,19 @@ describe('the request itself', () => {
     expect(() => createClient({ baseUrl: 'not a url' })).toThrow(/^baseUrl must be an absolute URL/)
     expect(() => createClient({ baseUrl: 'http://api.example' })).toThrow(/^baseUrl must use https/)
   })
+
+  it('refuses a base URL it cannot read, or of another scheme, with a fixed message', () => {
+    const messageFor = (baseUrl: string): string => {
+      try {
+        createClient({ baseUrl })
+      } catch (e) {
+        return (e as Error).message
+      }
+      return ''
+    }
+    expect(messageFor('https://some-user:some-word@exa mple.com')).toBe('baseUrl must be an absolute URL, such as https://api.example.com')
+    expect(messageFor('some-user:some-word@api.example')).toBe('baseUrl must use https or http')
+  })
 })
 
 describe('a call never throws for its input', () => {
