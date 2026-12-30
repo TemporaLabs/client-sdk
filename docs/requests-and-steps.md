@@ -80,6 +80,9 @@ places. In both, tell the owner before they sign anything new.
 3. Only then, if the owner still wants the new deposit, send it again with those ids in `acknowledgedRequestIds` (at most
    20). That is your statement that the owner was told.
 
+The list can name a request that is already `completed`: another transaction of it may still land. Ask the owner as you
+would for any other.
+
 An empty `requestIds` means that none is left: send the deposit again without `acknowledgedRequestIds`.
 
 The client never fills in `acknowledgedRequestIds`, and your code should not copy the ids across by itself: wait for the
