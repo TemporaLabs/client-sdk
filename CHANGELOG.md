@@ -5,6 +5,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+## [v0.2.8] - 2027-01-01
+
 ### Added
 
 - **Both clients are generated from the API 0.2.8 document.** The new fields below are all optional.
