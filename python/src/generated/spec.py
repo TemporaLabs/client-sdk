@@ -8,12 +8,12 @@ from typing import Any, Final, Literal
 from . import models
 
 # The API version this client was generated from.
-API_VERSION: Final = '0.2.7'
+API_VERSION: Final = '0.2.8'
 # The header that carries the client key.
 CLIENT_KEY_HEADER: Final = 'Tempora-Client-Key'
 # The codes whose error outcome is always `unknown`: a request may have moved.
 # Any other outcome for them is unreadable.
-UNKNOWN_CODES: Final[tuple[str, ...]] = ('upstream_in_progress', 'upstream_unavailable', 'upstream_timeout', 'upstream_unreadable')
+UNKNOWN_CODES: Final[tuple[str, ...]] = ('upstream_in_progress', 'upstream_unavailable', 'upstream_timeout', 'upstream_unreadable', 'still_in_progress', 'no_answer', 'timed_out', 'answer_unreadable')
 
 
 @dataclass(frozen=True)

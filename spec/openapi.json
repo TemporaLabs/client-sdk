@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Tempora API",
-    "version": "0.2.7"
+    "version": "0.2.8"
   },
   "components": {
     "responses": {
@@ -27,7 +27,11 @@
           "upstream_in_progress",
           "upstream_unavailable",
           "upstream_timeout",
-          "upstream_unreadable"
+          "upstream_unreadable",
+          "still_in_progress",
+          "no_answer",
+          "timed_out",
+          "answer_unreadable"
         ]
       }
     },
@@ -170,7 +174,8 @@
             "type": "string"
           },
           "requestId": {
-            "type": "string"
+            "type": "string",
+            "description": "On a vault request refused by the gate `stand-aside`: your request that still holds the vault; read its status. When the gate carries a time to wait until (that request's `expiresAt`), your wallet may already have sent its transaction: hand back its hash, report every such attempt as `declined` if nothing was sent, or ask again after that time. When it carries `satisfy.kind` `acknowledge`: the newest of your earlier deposit requests in `satisfy.requestIds`, which may still go through. Tell the person about every one of them, then send the deposit again with exactly those ids in `acknowledgedRequestIds`; an empty list means there is none left, so send it without. On one refused for any other reason: an earlier request of yours whose transaction may already have been sent; do not wait for it, but it can still land, so check your wallet first."
           }
         },
         "required": [
@@ -287,6 +292,39 @@
             "required": [
               "kind",
               "field"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "acknowledge"
+                ]
+              },
+              "field": {
+                "type": "string"
+              },
+              "requestIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Every earlier request the person has to be told of. Empty: there is none left, so ask again without the field."
+              },
+              "more": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ],
+                "description": "There are older ones than these; they are not listed. Tell the person to check their wallet for older ones too."
+              }
+            },
+            "required": [
+              "kind",
+              "field",
+              "requestIds"
             ]
           },
           {
@@ -619,6 +657,11 @@
                 ],
                 "description": "Present when `text` is absent. `NO_REPLY`: no reply of this run had any text. `FOREIGN_ONLY`: no reply to this interaction was found. `UNREADABLE`: the reply could not be read. `WITHHELD`: the reply text is not returned."
               },
+              "confirmationCode": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{16,128}$",
+                "description": "Present when the reply asks for an answer: send it back unchanged in the next message of this conversation."
+              },
               "data": {
                 "type": "object",
                 "properties": {
@@ -669,7 +712,7 @@
                       },
                       "fits": {
                         "type": "boolean",
-                        "description": "Present only when you asked about an amount: whether that amount is no more than `most`."
+                        "description": "Present only when you asked about an amount: whether that amount is no more than `most`. Leaves in v0.2.9."
                       },
                       "over_by": {
                         "type": "string",
@@ -1145,6 +1188,11 @@
             "type": "string",
             "format": "uuid",
             "description": "Continues a conversation this client started: a `conversationId` an earlier interaction answered. Absent starts a new one."
+          },
+          "confirmationCode": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,128}$",
+            "description": "The `confirmationCode` of the reply this message answers, unchanged. Only with `conversationId`. Leave it out when that reply had none."
           },
           "clientRef": {
             "type": "string",
@@ -1650,7 +1698,8 @@
                 "type": "string",
                 "minLength": 1
               }
-            ]
+            ],
+            "description": "On a vault, `failed` or `cancelled` can still become `completed` if a transaction your wallet had already sent lands. Nothing is offered for sending again."
           },
           "chose": {
             "type": "object",
@@ -1768,6 +1817,11 @@
           },
           "bundle": {
             "$ref": "#/components/schemas/Bundle"
+          },
+          "endedRequestId": {
+            "type": "string",
+            "pattern": "^req_[0-9A-Za-z]{10,40}$",
+            "description": "A vault request only. An earlier request of yours on the same vault whose transaction may already have been sent, with nothing yet to show that it landed: its id. That transaction can still land. Before your user signs this one, read that request (`GET /v1/requests/{requestId}`, its amount is `chose.amount`) and tell them its amount, that it may still go through, and that both would then move their money: for a deposit, they would have deposited twice. If you cannot read it, do not offer this one as if nothing else were on its way. When there are several, this is the newest."
           },
           "operation": {
             "type": "object",
@@ -2280,7 +2334,7 @@
                     "minLength": 1
                   }
                 ],
-                "description": "What the wallet said of the attempt `attemptId` names, handed back without a hash. `unknown`: it may have gone out, so the step is never sent again, only handed back. `declined`: nothing went out. Absent when no attempt was handed back."
+                "description": "What the wallet said of the attempt `attemptId` names, handed back without a hash: the one open the longest, when several are. `unknown`: it may have gone out, so the step is never sent again, only handed back. `declined`: nothing went out. Absent when no attempt was handed back."
               },
               "verification": {
                 "type": "object",
@@ -2444,7 +2498,7 @@
                     "minLength": 1
                   }
                 ],
-                "description": "What the wallet said of the attempt `attemptId` names, handed back without a hash. `unknown`: it may have gone out, so the step is never sent again, only handed back. `declined`: nothing went out. Absent when no attempt was handed back."
+                "description": "What the wallet said of the attempt `attemptId` names, handed back without a hash: the one open the longest, when several are. `unknown`: it may have gone out, so the step is never sent again, only handed back. `declined`: nothing went out. Absent when no attempt was handed back."
               },
               "payload": {
                 "type": "object",
@@ -2812,7 +2866,7 @@
           "stepIds",
           "sendCalls"
         ],
-        "description": "This request's steps as one wallet_sendCalls batch (EIP-5792), offered beside them; never required."
+        "description": "This request's steps as one wallet_sendCalls batch (EIP-5792), offered beside them; never required. If your wallet sends the approval and the deposit together, report the batch id."
       },
       "Next": {
         "anyOf": [
@@ -3116,6 +3170,14 @@
             ],
             "additionalProperties": false,
             "description": "A vault deposit only, and required there: the `vaultTerms.version` and `vaultTerms.sha256` of the terms the depositor was shown and accepted. Any other is refused at the vault-terms gate; the request records it as `chose.vaultTerms`."
+          },
+          "acknowledgedRequestIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestId"
+            },
+            "maxItems": 20,
+            "description": "Ids of earlier deposit requests that may still go through, which the person has been told about."
           }
         },
         "required": [
@@ -4061,7 +4123,9 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "deprecated": true,
+                "description": "Deprecated: do not rely on it. It may be null or absent."
               },
               "month": {
                 "type": [
@@ -4071,7 +4135,6 @@
               }
             },
             "required": [
-              "version",
               "month"
             ]
           },
@@ -5007,14 +5070,16 @@
                 ]
               },
               "attemptId": {
-                "type": "string"
+                "type": "string",
+                "description": "Your own name for one time the wallet was asked. Report what became of it under the same one."
               },
               "broadcast": {
                 "type": "string",
                 "enum": [
                   "unknown",
                   "declined"
-                ]
+                ],
+                "description": "`unknown`: the wallet may have sent the step and gave no hash. Report it before you ask for a new request: a request made before your report, or through another application, cannot know of it, and sending both moves the money twice. Report it for the step that moves the money before you give that step to the wallet, and give it only once the report is accepted and the request it answers is still `requires_action` (a newer request may have replaced it) and its step names your own `attemptId`: another one there means that the wallet was asked elsewhere and that attempt is still open, so do not ask again, and report yours as `declined`; when the wallet then says no, report the same `attemptId` as `declined`, and the step can be sent again. For a batch, report it on the first step, hand the batch back as soon as the wallet answers its id, then report your own `attemptId` as `declined`. On a vault, a new request for the same action is then refused until this request's `expiresAt`, unless the hash you hand back shows it landed or reverted, or you report the same `attemptId` as `declined`; after that time a new deposit names this request in `acknowledgedRequestIds`. `declined` is not taken while a hash you handed back has no outcome yet: the answer then shows the step as it stands. Use a new `attemptId` each time the wallet is asked. When several attempts are `unknown`, a hash accounts for one of them: report each of the others as `declined`, also after the hash. An attempt reported after its step's hash landed or reverted counts as one more send. `declined`: the wallet sent nothing."
               }
             },
             "required": [
@@ -5062,7 +5127,7 @@
                 "type": "object",
                 "properties": {},
                 "additionalProperties": {},
-                "description": "What wallet_getCallsStatus answered for that id, as the wallet gave it. Used only to find each step's transaction: every step is then checked on the chain, as a hash handed back is."
+                "description": "What wallet_getCallsStatus answered for that id, as the wallet gave it. Used only to find each step's transaction: every step is then checked on the chain, as a hash handed back is. Hand it back while the batch is pending too: until it names a transaction for each step, the batch counts as an attempt the wallet may have sent, whose `attemptId` is the batch id. If the wallet says it sent nothing, report that `attemptId` as `declined` on the same step."
               }
             },
             "required": [
@@ -5846,7 +5911,7 @@
     "/v1/deposits": {
       "post": {
         "operationId": "deposits_prepare",
-        "description": "Start a deposit into a product: returns a request with steps for the owner. Moves nothing itself: the owner's own wallet signs or sends each step. MCP offers only vault deposits. Another deposit from the same application, owner and product cancels this request if no step of it was submitted. If one was, this owner's new deposits and withdrawals on this product are refused until it settles, except a deposit reporting a portfolio transfer already sent, or one with no amount (enrol only), which returns this request to the same application unless it failed. For a vault estimate, use quotes_create.",
+        "description": "Start a deposit: returns a request with steps the owner's own wallet signs or sends. Moves nothing itself. MCP offers only vault deposits. Another deposit here by the same application and owner cancels this request if no step was submitted. If one was, the owner's new deposits and withdrawals here are refused until it settles. Refused with satisfy.kind acknowledge: earlier deposits may still go through. Tell the person about every one listed; only then send it again with those ids in acknowledgedRequestIds, your statement that they were told. For an estimate, use quotes_create.",
         "security": [
           {
             "clientKey": [],

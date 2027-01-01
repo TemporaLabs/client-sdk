@@ -276,10 +276,10 @@ function checkUrl(name: string, value: string): URL {
   try {
     u = new URL(value)
   } catch {
-    throw new TypeError(`${name} must be an absolute URL, such as https://api.example.com; got ${JSON.stringify(value)}`)
+    throw new TypeError(`${name} must be an absolute URL, such as https://api.example.com`)
   }
   if (u.username !== '' || u.password !== '') throw new TypeError(`${name} must not carry a user name or password; got ${u.host}`)
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new TypeError(`${name} must use https or http; got ${u.protocol}`)
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new TypeError(`${name} must use https or http`)
   // A key or token sent over plain http can be read on the way, so http is only for this machine.
   if (u.protocol === 'http:' && !LOCAL_HOSTS.includes(u.hostname)) throw new TypeError(`${name} must use https unless it is this machine (localhost, 127.0.0.1 or [::1]); got ${u.host}`)
   return u

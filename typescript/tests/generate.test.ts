@@ -332,7 +332,7 @@ describe('answers are checked against the document', () => {
       ok: false,
       error: { code: 'unreadable_answer', outcome: 'unknown' },
     }))
-  it.each(['upstream_in_progress', 'upstream_unavailable', 'upstream_timeout', 'upstream_unreadable'])(
+  it.each(['upstream_in_progress', 'upstream_unavailable', 'upstream_timeout', 'upstream_unreadable', 'still_in_progress', 'no_answer', 'timed_out', 'answer_unreadable'])(
     '%s with any outcome but unknown is unreadable',
     async (code) => {
       expect(await make(502, { error: { code, message: 'x', outcome: 'failed' } }).positions.list({})).toMatchObject({ ok: false, error: { code: 'unreadable_answer', outcome: 'failed' } })

@@ -17,7 +17,7 @@ or send each step, then hands the result back with `requests.steps.submit`. Ever
 | `chose` | What the request is for: `product`, and when set, `chain`, `token` and `amount`. |
 | `expiresAt` | A time. |
 | `steps` | The steps, in order (below). |
-| optional | `quote` (`raw`, `source`, `at`), `warning`, `split` (`fromIdleUsd`, `fromSaleUsd`, `remainingInvestedUsd`), `leftBehind` (each entry with a `reason`; the document does not define it further), `smartAccount`, and `operation` (below). |
+| optional | `quote` (`raw`, `source`, `at`), `warning`, `split` (`fromIdleUsd`, `fromSaleUsd`, `remainingInvestedUsd`), `leftBehind` (each entry with a `reason`; the document does not define it further), `smartAccount`, `operation` (below), and `endedRequestId` ([below](#an-earlier-request-that-may-still-go-through)). |
 
 `state` and the step states are open lists: a newer API may send a value not listed here, and the client
 passes it through as a string. Handle values you do not know.
@@ -56,7 +56,8 @@ if (deposit.ok) console.log(deposit.body.requestId, deposit.body.state, deposit.
 if (!withdrawal.ok) console.error(withdrawal.error.code, withdrawal.error.outcome, withdrawal.error.gates)
 ```
 
-`deposits.prepare` takes `product`, and optionally `amount`, `chain`, `token`, `sent` and `gas`. `withdrawals.prepare` takes
+`deposits.prepare` takes `product`, and optionally `amount`, `chain`, `token`, `sent`, `gas` and `acknowledgedRequestIds`
+([below](#an-earlier-request-that-may-still-go-through)). `withdrawals.prepare` takes
 `product` and `amount`, and optionally `gas`. Send `gas: 'self'` when the owner's wallet pays its own gas: the
 API then refuses the request at the `gas-funds` gate if the wallet's native balance cannot pay every step. Leave
 it out for a sponsored or smart-account wallet. It changes nothing the wallet signs.
@@ -65,6 +66,57 @@ Starting another one from the same application for the same owner, product and a
 its steps was submitted. If one was, the new one is refused at the `stand-aside` gate until the earlier request
 settles: read that request first. A portfolio deposit sent without an `amount` can return the earlier request instead. For a read-only estimate of a
 deposit or withdrawal on a vault, use `quotes.create`. It quotes vaults only, not portfolios.
+
+### An earlier request that may still go through
+
+A transaction the owner's wallet may already have sent can still land after its request has ended. The API says so in two
+places. In both, tell the owner before they sign anything new.
+
+**On a refused deposit:** a gate whose `satisfy` has the kind `acknowledge`, with the `requestIds` of the earlier deposits.
+
+1. Read each one with `requests.get`, and tell the owner about every one: its amount (`chose.amount`), that it may still go
+   through, and that both deposits would then move their money.
+2. When `more` is `true`, there are older ones that are not listed: tell the owner to check their wallet for those too.
+3. Only then, if the owner still wants the new deposit, send it again with those ids in `acknowledgedRequestIds` (at most
+   20). That is your statement that the owner was told.
+
+The list can name a request that is already `completed`: another transaction of it may still land. Ask the owner as you
+would for any other.
+
+An empty `requestIds` means that none is left: send the deposit again without `acknowledgedRequestIds`.
+
+The client never fills in `acknowledgedRequestIds`, and your code should not copy the ids across by itself: wait for the
+owner's answer.
+
+```ts
+import type { ApiError, Client } from '@temporalabs/client'
+
+// Your own screen: shows the owner each earlier deposit, and answers `true` only when they still want the new one.
+declare function askOwner(earlier: { requestId: string; amount: unknown }[], olderOnesToo: boolean): Promise<boolean>
+
+/** The body to send again once the owner has been told, or `undefined` when there is nothing to send. */
+export async function afterTelling<B extends object>(client: Client, body: B, error: ApiError) {
+  for (const { satisfy } of error.gates ?? []) {
+    if (satisfy?.kind !== 'acknowledge' || !('requestIds' in satisfy)) continue
+    const { requestIds, more } = satisfy as { requestIds: string[]; more?: true }
+    const { acknowledgedRequestIds: _, ...without } = body as B & { acknowledgedRequestIds?: string[] }
+    if (requestIds.length === 0) return without
+    const earlier = []
+    for (const requestId of requestIds) {
+      const r = await client.requests.get({ path: { requestId } })
+      if (!r.ok) return undefined // The owner cannot be told what you could not read.
+      earlier.push({ requestId, amount: r.body.chose.amount })
+    }
+    return (await askOwner(earlier, more === true)) ? { ...without, acknowledgedRequestIds: requestIds } : undefined
+  }
+  return undefined
+}
+```
+
+**On a vault request you were given:** `endedRequestId`, the id of an earlier request of the owner's on the same vault. Before
+the owner signs the new one, read that request, show its amount (`chose.amount`), and say that it may still go through and
+that both would then move their money: for a deposit, they would have deposited twice. If you cannot read it, do not offer
+the new request as if nothing else were on its way. When there are several, it names the newest.
 
 An amount is one of the kinds below. A product takes only the kinds it lists in `amountForms`, and refuses the others:
 
@@ -191,14 +243,33 @@ steps. The steps must pass `checkSteps` with nothing pending. Then:
 ```ts
 import { checkBundle } from '@temporalabs/client'
 
-declare const provider: { request(args: { method: string; params: unknown[] }): Promise<{ id: string }> }
+declare const provider: { request(args: { method: string; params: unknown[] }): Promise<any> }
 
 const verdict = checkBundle(request, { ...intent, now: Date.now() })
 if (verdict.ok && request.bundle) {
-  const { id } = await provider.request({ method: 'wallet_sendCalls', params: [request.bundle.sendCalls] })
-  // Poll wallet_getCallsStatus, then hand its answer back on the first step (Submit a step, below).
+  const path = { requestId: request.requestId, stepId: request.bundle.stepIds[0]! }
+  // Report the attempt on the first step before the wallet is asked (Submit a step, below).
+  const attemptId = crypto.randomUUID()
+  const told = await client.requests.steps.submit({ path, body: { kind: 'attempt', attemptId, broadcast: 'unknown' } })
+  const first = told.ok ? (told.body.steps.find((s) => s.stepId === path.stepId) as { state: string; attemptId?: string; payload?: object } | undefined) : undefined
+  if (told.ok && (told.body.state !== 'requires_action' || first?.state !== 'ready' || first.attemptId !== attemptId || !first.payload)) {
+    // Taken elsewhere: the wallet is not asked.
+    await client.requests.steps.submit({ path, body: { kind: 'attempt', attemptId, broadcast: 'declined' } })
+  } else if (told.ok) {
+    const { id } = await provider.request({ method: 'wallet_sendCalls', params: [request.bundle.sendCalls] })
+    const status = await provider.request({ method: 'wallet_getCallsStatus', params: [id] })
+    const handed = await client.requests.steps.submit({ path, body: { kind: 'bundle', id, status } })
+    // The batch id now stands for the attempt: end your own only once the batch is accepted.
+    if (handed.ok) await client.requests.steps.submit({ path, body: { kind: 'attempt', attemptId, broadcast: 'declined' } })
+    // Then poll wallet_getCallsStatus and hand each new answer back the same way.
+  }
 }
 ```
+
+Keep that order. The batch id replaces your own `attemptId`: the last report says that your own is no longer in use, not
+that the owner declined. If a message is lost on the way, the API then counts one attempt too many as possibly sent, never
+one too few. If the owner refuses the batch in the wallet, report your own `attemptId` as `declined`; on a timeout or any
+other error, leave it `unknown`.
 
 ## Check a portfolio's steps before the owner signs
 
@@ -298,14 +369,18 @@ it now stands. The body is one of:
 | `kind` | Fields | For |
 |---|---|---|
 | `signature` | `signature` | A `sign_message` or `sign_typed_data` step. |
-| `transaction` | `txHash`, `wallet` (`{ nonce, from, blockNumber }` or `null`) | A `send_transaction` step that was sent. |
-| `attempt` | `attemptId`, `broadcast`: `unknown` or `declined` | A send step's attempt whose broadcast was declined, or is not known. |
+| `transaction` | `txHash`, `wallet` (`{ nonce, from, blockNumber }` or `null`; below) | A `send_transaction` step that was sent. |
+| `attempt` | `attemptId`, `broadcast`: `unknown` or `declined` | A `send_transaction` step the wallet is about to be asked for (`unknown`), or one it sent nothing for (`declined`). `attemptId` is your own name for one time the wallet is asked. |
 | `refresh` | `expectedGeneration` | A step's payload, by the `generation` you hold. |
 | `bundle` | `id`, `status` | A bundle sent with `wallet_sendCalls`: `id` is the batch id the wallet answered, `status` its raw `wallet_getCallsStatus` answer. Submitted on the bundle's first step. |
 
-The API acts on a `bundle` body only once the status is final (`200`, `500` or `600`) and its receipts name
-every step; anything else changes nothing, so keep polling and submit again. It still checks each step on its own
-node.
+`wallet` is what the wallet itself returns for that transaction hash. Pass on its `nonce`, `from` and `blockNumber` as given.
+`blockNumber` is `null` until the wallet has the transaction in a block, then the block it was mined in. If the wallet has
+no answer for the hash, send `wallet: null`.
+
+If your wallet sends the approval and the deposit together, report the batch id. Hand a `bundle` back while the batch is pending too. Until its status names a transaction for every step, the batch counts
+as an attempt that may have been sent, whose `attemptId` is the batch id: keep polling and submit again. If the wallet says
+it sent nothing, report that `attemptId` as `declined` on the same step. The API still checks each step on its own node.
 
 The "For" column is guidance from the field names: the API document lists the body shapes but
 not which step takes which. It does not say which body a `send_solana_transaction` step takes, nor
@@ -324,6 +399,9 @@ declare const wallet: {
   signTypedData(typedData: unknown): Promise<string>
   sendTransaction(tx: { to: string; data: string; value: string }): Promise<string>
 }
+// True only for the wallet's explicit refusal by the owner (EIP-1193 code 4001, wherever your wallet library puts it).
+// Never for a timeout, a lost connection or any other error.
+declare function ownerRefused(error: unknown): boolean
 declare const token: string
 declare let request: Request
 
@@ -372,10 +450,39 @@ for (let step = stepToDo(request); step; step = stepToDo(request)) {
     signed.push(step.payload.typedData)
     r = await client.requests.steps.submit({ path, body: { kind: 'signature', signature } })
   } else if (is(step, 'send_transaction') && step.payload) {
+    // Report the attempt before the wallet is asked, and ask it only once the API shows that report on the step.
+    const attemptId = crypto.randomUUID()
+    const report = (broadcast: 'unknown' | 'declined') => client.requests.steps.submit({ path, body: { kind: 'attempt', attemptId, broadcast } })
+    let told = await report('unknown')
+    // A report that got no clear answer is repeated under the same `attemptId`.
+    if (!told.ok && told.error.outcome !== 'refused') told = await report('unknown')
+    if (!told.ok) {
+      console.error(told.error.outcome, told.error.code, told.error.message, attemptId)
+      break
+    }
+    request = told.body
+    const shown = request.steps.find((s) => s.stepId === step.stepId) as { state: string; attemptId?: string; broadcast?: string; payload?: { generation: number } } | undefined
+    if (request.state !== 'requires_action' || shown?.state !== 'ready' || shown.attemptId !== attemptId || shown.broadcast !== 'unknown' || shown.payload?.generation !== generation) {
+      // The step was taken elsewhere, so the wallet is not asked: take this attempt back.
+      const ended = await report('declined')
+      if (!ended.ok) console.error(ended.error.outcome, ended.error.code, ended.error.message, attemptId)
+      break
+    }
     done.add(once)
     // Hand the wallet only the checked fields, never the whole payload.
     const { to, data, value } = step.payload
-    txHash = await wallet.sendTransaction({ to, data, value })
+    try {
+      txHash = await wallet.sendTransaction({ to, data, value })
+    } catch (error) {
+      // Anything but the owner's refusal leaves the attempt `unknown`: the transaction may have gone out.
+      if (ownerRefused(error)) {
+        done.delete(once)
+        const ended = await report('declined')
+        if (ended.ok) request = ended.body
+        else console.error(ended.error.outcome, ended.error.code, ended.error.message)
+      }
+      break
+    }
     r = await client.requests.steps.submit({ path, body: { kind: 'transaction', txHash, wallet: null } })
   } else {
     break // a kind this code does not handle
@@ -394,15 +501,27 @@ loop ends, `next` says why:
 
 | `next.kind` | What to do |
 |---|---|
-| `send`, `sign`, `sign_again` | The payload ran out, or the check or this code did not go on. Read the request again with `requests.get`. |
+| `send`, `sign`, `sign_again` | The owner refused in the wallet, the payload ran out, or the check or this code did not go on. Read the request again with `requests.get`. |
 | `hand_back` | The wallet may have sent the step's transaction. **Never send it again.** Find its hash in the wallet and submit it as a `transaction`. |
 | `wait` | Read the request again after `retryAfterMs`. |
 | `done`, `failed`, `cancelled`, `expired` | Nothing more to sign or send. |
 
 Keep `signed` and `done` with the request for as long as it is open: a loop that starts again without them has forgotten
-what the wallet already did. If the wallet fails and does not say whether it sent the transaction, treat it as sent: submit
-an `attempt` with `broadcast: 'unknown'`, and do not send it again. Only when the wallet says the owner declined was nothing
-sent: submit the `attempt` with `broadcast: 'declined'`, and take that transaction out of `done`.
+what the wallet already did.
+
+**Report an attempt before the wallet is asked.** Submit an `attempt` with a new `attemptId` and `broadcast:
+'unknown'`, and open the wallet only once the API accepts it and its answer has the request still `requires_action`,
+and the step still `ready` with your `attemptId` and the same `payload` (by its `generation`) on it. If the report gets no clear answer, repeat it with the same `attemptId`. Until it
+is accepted, do not hand the step to the wallet and do not report it `declined`: of two reports, the one that arrives
+last counts. If an accepted report's answer does not show that, a hash or another attempt got there first: keep the
+wallet closed, report your `attemptId` as `declined`, read the request again and follow its `next`. If your code then
+stops at any point, the API still knows that the transaction may have gone out. Afterwards:
+
+- **The wallet gave a hash:** submit it as a `transaction`.
+- **You know nothing was signed:** submit the same `attemptId` with `broadcast: 'declined'`. You know it only when you never
+  opened the wallet, or the wallet answered with the owner's explicit refusal. If that report fails, submit it again.
+- **Anything else,** such as a wallet that does not answer, a timeout or another error: leave it `unknown`, and never send
+  the step again. Find the transaction's hash in the wallet and submit it.
 
 The loop also stops at a second step that calls the same function of the same contract, such as a token approval set to 0
 and then to an amount, and at a second enrolment signature. It leaves such a step for you to read and decide on. Before
@@ -484,7 +603,7 @@ Gates appear in three places:
 - `error.gates` on a refusal (for example `gate_failed`): the gates that stopped it, each with an `id`
   and an optional `code`, `reason` and `satisfy`.
 
-Some names are changing in a later version. A gate whose name is changing carries `newId` beside its `id`, and `newCode`
+Some names are changing: the older ones leave in the API's version 0.2.9. A gate whose name is changing carries `newId` beside its `id`, and `newCode`
 beside its `code`: read `newId ?? id` and `newCode ?? code`. A failed interaction can carry `newReason` beside its
 `reason` in the same way.
 
@@ -499,6 +618,7 @@ the amount must meet the terms of the vault itself, checked when a deposit is qu
 | `handoff` | `url` | Send the owner to the URL, if it is an `https` URL. Refuse any other scheme. |
 | `wait` | `until` (optional) | Try again later; after `until`, when given. A `market-hours` gate that does not pass carries `wait` with `until`. |
 | `adjust` | `field`, optional `min` and `max` | Change the named input, within `min` and `max` when given. |
+| `acknowledge` | `field`, `requestIds`, optional `more` | Tell the owner about every earlier request listed, then send the call again with those ids in the named `field`. See [An earlier request that may still go through](#an-earlier-request-that-may-still-go-through). |
 
 Other kinds may come; each has at least a `kind`. When a gate carries no `satisfy`, its `reason` is the
 explanation.
@@ -512,6 +632,7 @@ export function explain(error: ApiError): string[] {
     if (s?.kind === 'handoff' && 'url' in s) return `${g.id}: continue at ${String(s.url)}`
     if (s?.kind === 'wait') return `${g.id}: wait${'until' in s && s.until ? ` until ${String(s.until)}` : ''}`
     if (s?.kind === 'adjust' && 'field' in s) return `${g.id}: change ${String(s.field)}`
+    if (s?.kind === 'acknowledge') return `${g.id}: an earlier request may still go through`
     return `${g.id}: ${g.reason ?? 'not met'}`
   })
 }
