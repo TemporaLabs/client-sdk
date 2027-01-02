@@ -6,7 +6,7 @@ quick start is [below](#in-python).
 ## Install
 
 ```sh
-npm install --save-exact @temporalabs/client@0.2.7
+npm install --save-exact @temporalabs/client@0.2.8
 ```
 
 The client needs Node.js 22.12 or later (`engines` in `typescript/package.json`) and is an ES module. It has one runtime
@@ -204,6 +204,9 @@ if (asked.ok && (asked.body.state === 'queued' || asked.body.state === 'running'
   is refused with `part_kind_unsupported`.
 - **`background: true`** answers at once with the interaction as it stands; read it by id.
 - **Continue a conversation** by sending the `conversationId` an earlier interaction answered.
+- **`confirmationCode`:** a reply that asks for an answer can carry one, in `result.confirmationCode`. Send it back unchanged,
+  as `confirmationCode` beside the same `conversationId`, in the message that answers that reply. Leave it out when the
+  reply had none. A streamed answer carries it in the `done` event's interaction.
 - **Stopping one:** `agent.interactions.cancel({ path: { interactionId } })` answers the interaction. It has stopped
   once its `state` is `cancelled`; until then it carries `cancelRequested`.
 - **The reply is text written by a model.** `result.text.verified` is always `false`: show `result.text.value` as
@@ -227,7 +230,7 @@ else if (data?.spendRoomAbsentReason) console.log('no figures:', data.spendRoomA
 | `short_by` | How far short it already is, or `"0"` |
 | `reserve` | The reserve the figures keep |
 | `binding_on` | The check day with the least room: the date that limits `most` |
-| `asked`, `fits`, `over_by` | Only when the question named an amount: that amount, whether it is within `most`, and by how much it is over |
+| `asked`, `fits`, `over_by` | Only when the question named an amount: that amount, whether it is within `most`, and by how much it is over. `fits` leaves in the API's version 0.2.9 |
 | `days` | Every check day, with `on`, `reachable`, `paid_by_then`, `reserve` and `room`, where `room` is `reachable - paid_by_then - reserve` |
 
 - **An interaction you send with this client carries neither field.** It has no input for an account, and a part of your
@@ -278,6 +281,9 @@ for await (const item of client.agent.interactions.stream({ body: { agent: 'dr-h
   the last item is a failure, outcome `unknown` whatever its code: read the interaction by id, or call again with the
   same key and `{ lastEventId }` set to the last `id` you saw. If the resumed stream names another interaction, or
   sends text or a step before `accepted`, it stops there and the last item is `unreadable_answer`, outcome `unknown`.
+- **An event has a longest length**, 16 Mi characters (16,777,216), as each language counts a string's length: UTF-16
+  units in TypeScript, code points in Python. At a longer one the stream stops there, and the last item is
+  `unreadable_answer`, outcome `unknown`: read the interaction by its id.
 - **Stopping the stream** with your `signal` stops reading, not the interaction: cancel it with
   `agent.interactions.cancel`.
 - `timeoutMs` bounds each wait: for the answer to start, and then between events. The API sends a heartbeat between
@@ -286,7 +292,7 @@ for await (const item of client.agent.interactions.stream({ body: { agent: 'dr-h
 ## In Python
 
 ```sh
-pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.7#subdirectory=python"
+pip install "temporalabs-client @ git+https://github.com/TemporaLabs/client-sdk.git@v0.2.8#subdirectory=python"
 ```
 
 It installs from this repository at a release tag; it is not on PyPI. Pin the tag, as above.

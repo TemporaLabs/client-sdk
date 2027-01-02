@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { createClient } from '../src/index'
-import { readEvents } from '../src/stream'
+import { MAX_EVENT_CHARS, readEvents } from '../src/stream'
 
 type Answer = { status: number; contentType: string; body: string; retryAfter?: string }
 type Item = { event: string; id?: string } | { failure: { status: number; code: string; outcome: string; retryAfter?: number } }
@@ -310,4 +310,81 @@ describe('agent_interaction_stream', () => {
     const client = createClient({ baseUrl: 'https://api.example.com', fetch, timeoutMs: 30 })
     expect(await collect(client.agent.interactions.stream({ body: BODY }))).toMatchObject([{ ok: false, status: 503, error: { code: 'unreadable_answer', outcome: 'unknown' } }])
   })
+})
+
+describe('the longest event a stream may carry', () => {
+  const ACCEPTED = 'id: i-1.0\nevent: accepted\ndata: {"interactionId": "i-1", "conversationId": "c-1", "clientRef": "r-1", "expiresAt": "2026-12-05T00:00:00Z"}\n\n'
+  const MIB = 1024 * 1024
+  /** A client whose one answer is `head`, then `piece` over and over, `count` times, then `tail`; and how many pieces were read. */
+  const long = (status: number, head: string, piece: string, count: number, tail = '') => {
+    const seen = { calls: 0, pieces: 0 }
+    const [h, p, t] = [head, piece, tail].map((x) => new TextEncoder().encode(x)) as [Uint8Array, Uint8Array, Uint8Array]
+    const fetch = (async () => {
+      seen.calls++
+      let at = -1
+      const body = new ReadableStream<Uint8Array>({
+        pull(c) {
+          at++
+          if (at === 0) return c.enqueue(h)
+          if (at <= count) return (seen.pieces++, c.enqueue(p))
+          c.enqueue(t)
+          c.close()
+        },
+      })
+      return new Response(body, { status, headers: { 'content-type': status === 200 ? 'text/event-stream' : 'application/json' } })
+    }) as unknown as typeof globalThis.fetch
+    return { seen, client: createClient({ baseUrl: 'https://api.example.com', clientKey: 'k', fetch }) }
+  }
+  const tooLong = { ok: false, status: 200, error: { code: 'unreadable_answer', outcome: 'unknown', message: expect.stringContaining('longer than this client reads') } }
+
+  it.each<[string, string, string, number?]>([
+    ['one line that never ends', 'event: delta\ndata: ', 'x'.repeat(MIB)],
+    ['data lines with no blank line after them', 'event: delta\n', `data: ${'x'.repeat(MIB)}\n`],
+    ['a data line and an open line, each under it alone', `event: delta\ndata: ${'x'.repeat(10 * MIB)}\ndata: `, 'x'.repeat(MIB), 10],
+    ['an event that arrives in one piece', '', `event: delta\ndata: {"message": 0, "text": "${'x'.repeat(MAX_EVENT_CHARS)}"}\n\n`],
+  ])('stops at %s, and does not ask again', async (_, head, piece, count = 20) => {
+    const s = long(200, ACCEPTED + head, piece, count)
+    expect(await collect(s.client.agent.interactions.stream({ body: BODY }))).toMatchObject([{ ok: true, event: 'accepted' }, tooLong])
+    expect(s.seen.calls).toBe(1)
+    expect(s.seen.pieces).toBeLessThan(MAX_EVENT_CHARS / MIB + 4)
+  })
+
+  it('reads an event just under it, and any number of shorter ones', async () => {
+    const text = 'x'.repeat(MIB)
+    const under = long(200, `${ACCEPTED}event: delta\ndata: {"message": 0, "text": "`, text, MAX_EVENT_CHARS / MIB - 1, '"}\n\n')
+    expect((await collect(under.client.agent.interactions.stream({ body: BODY })))[1]).toMatchObject({ ok: true, event: 'delta' })
+    // Each piece ends inside a line.
+    const open = 'event: delta\ndata: {"message": 0, "text": "'
+    const many = long(200, `${ACCEPTED}: ${text}\n${open}`, `${text}"}\n\n: ${text}\n${open}${text}`, 19, '"}\n\n')
+    expect((await collect(many.client.agent.interactions.stream({ body: BODY }))).filter((e) => e.ok && e.event === 'delta')).toHaveLength(40)
+  })
+
+  it('is the length the docs give', () => expect(MAX_EVENT_CHARS).toBe(16_777_216))
+
+  // An event's length is its lines', without their line breaks.
+  it.each([['in one piece', 1], ['in two', 2]])('reads an event of exactly it, and stops at one character more: %s', async (_, parts) => {
+    const start = 'data: {"message": 0, "text": "'
+    const name = 'event: delta'
+    const left = MAX_EVENT_CHARS - name.length - start.length - 2
+    for (const [more, second] of [[0, { ok: true, event: 'delta' }], [1, tooLong]] as const) {
+      const whole = `${name}\n${start}${'x'.repeat(left + more)}"}\n\n`
+      // In two, the first piece holds the whole line and not its line break.
+      const at = parts === 1 ? whole.length : whole.length - 2
+      const s = long(200, ACCEPTED, whole.slice(0, at), 1, whole.slice(at))
+      expect((await collect(s.client.agent.interactions.stream({ body: BODY })))[1]).toMatchObject(second)
+    }
+  })
+
+  it('stops reading an error answer longer than it', async () => {
+    const s = long(503, '{"error": {"code": "agent_busy", "outcome": "refused", "message": "', 'x'.repeat(MIB), 20, '"}}')
+    expect(await collect(s.client.agent.interactions.stream({ body: BODY }))).toMatchObject([{ ok: false, status: 503, error: { code: 'unreadable_answer', outcome: 'unknown' } }])
+    expect(s.seen.pieces).toBeLessThan(MAX_EVENT_CHARS / MIB + 4)
+  })
+})
+
+it('takes a null lastEventId as none', async () => {
+  const s = stub([{ status: 409, contentType: 'application/json', body: '{"error": {"code": "agent_interaction_in_progress", "message": "x", "outcome": "refused"}}' }])
+  const client = createClient({ baseUrl: 'https://api.example.com', clientKey: 'k', fetch: s.fetch })
+  expect(await collect(client.agent.interactions.stream({ body: BODY }, { lastEventId: null }))).toMatchObject([{ ok: false, error: { outcome: 'refused', message: 'x' } }])
+  expect(s.seen[0]!.headers).not.toHaveProperty('last-event-id')
 })

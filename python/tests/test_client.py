@@ -619,6 +619,17 @@ class TestTheRequestItself:
         with pytest.raises(ValueError, match=r"^base_url must use https"):
             create_client("http://api.example")
 
+    def test_refuses_an_unreadable_or_other_scheme_base_url_with_a_fixed_message(self) -> None:
+        cases = {
+            "https://some-user:some-word@exa mple.com": "base_url must be an absolute URL, such as https://api.example.com",
+            "some-user:some-word@api.example": "base_url must use https or http",
+        }
+        for base_url, message in cases.items():
+            with pytest.raises(ValueError) as refused:
+                create_client(base_url)
+            assert str(refused.value) == message
+            assert refused.value.__context__ is None
+
 
 class _Hostile:
     def __str__(self) -> str:

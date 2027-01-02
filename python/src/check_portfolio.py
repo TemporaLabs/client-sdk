@@ -18,7 +18,11 @@ nothing else:
   - each batch exactly the plan the API attached to its step (same kind, every asset at exactly its amount,
     every signed asset planned, none planned twice);
   - each asset's total over every batch at most the asked fraction (or all) of what the caller says the smart
-    account holds, which the caller reads from the API's `positions`. An asset not held is refused.
+    account holds, which the caller reads from the API's `positions`. An asset not held is refused, and so are
+    holdings that name one asset twice, in whatever letter case;
+  - `signed`, what the owner has already signed for this request, counts toward those totals, expired or not.
+    Each entry passes the same checks as a step, its expiry aside, and a nonce stands for one authorization
+    only.
 Every chain, account and asset id is read with one strict parser: `eip155:<reference>` with no leading zero,
 and a 20-byte address compared in any letter case, refused when mixed case with a wrong EIP-55 checksum. The
 portfolio's chain must be an EVM chain the API serves (`SERVED_CHAINS`).
@@ -59,8 +63,10 @@ from .check import (
     is_list,
     js_json,
     js_str,
+    now_problem,
     payload_of,
     plain,
+    refusing,
 )
 
 __all__ = [
@@ -348,8 +354,9 @@ def _withdrawal_terms(steps: Sequence[Any], intent: Mapping[str, Any]) -> _Terms
         return "a withdrawal with no steps has nothing to check"
     # A clock or a lifetime that is not a finite number would admit any expiry.
     now = get(intent, "now")
-    if not _is_number(now) or not math.isfinite(now):
-        return "now is not a finite number of milliseconds"
+    bad_now = now_problem(now)
+    if bad_now:
+        return bad_now
     lifetime = get(intent, "maxLifetimeSeconds")
     lifetime_s = _DEFAULT_LIFETIME_S if lifetime is UNDEFINED or lifetime is None else lifetime
     if not _is_number(lifetime_s) or not math.isfinite(lifetime_s) or lifetime_s <= 0:
@@ -538,6 +545,7 @@ def _check_bound(totals: Amounts, intent: Mapping[str, Any], terms: _Terms) -> l
     return out
 
 
+@refusing(PortfolioWithdrawalCheck)
 def check_portfolio_withdrawal(
     steps: Sequence[Any], intent: PortfolioWithdrawalIntent | Mapping[str, Any]
 ) -> PortfolioWithdrawalCheck:
@@ -640,6 +648,7 @@ _TRANSFER: Final[Mapping[str, Sequence[Word]]] = {_TRANSFER_SELECTOR: ("address"
 _ENROL_PURPOSE: Final = "enrol"
 
 
+@refusing(PortfolioDepositCheck)
 def check_portfolio_deposit(
     steps: Sequence[Any], intent: PortfolioDepositIntent | Mapping[str, Any]
 ) -> PortfolioDepositCheck:

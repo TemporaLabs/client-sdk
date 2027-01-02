@@ -1,6 +1,6 @@
 # @temporalabs/client
 
-> The typed client for the Tempora API 0.2.7, over HTTP and MCP. Every call returns a result and never throws; every answer is checked against the API's own schema.
+> The typed client for the Tempora API 0.2.8, over HTTP and MCP. Every call returns a result and never throws; every answer is checked against the API's own schema.
 
 ```ts
 import { createClient } from '@temporalabs/client'
@@ -19,10 +19,10 @@ A result is `{ ok: true, status, body, traceId? }` or `{ ok: false, status, erro
 
 - `client.accounts.get({ path: { product } })`: GET /v1/accounts/{product}. Needs an owner token (and the client key, when the client has one).
 - `client.accounts.performance.get({ path: { product } })`: GET /v1/accounts/{product}/performance. Needs an owner token (and the client key, when the client has one).
-- `client.agent.interactions.cancel({ path: { interactionId } })`: POST /v1/agent/interactions/{interactionId}/cancel. Needs the client key.
-- `client.agent.interactions.create({ body: AgentInteractionBody })`: POST /v1/agent/interactions. Needs the client key. Answers whole; to stream, call `client.agent.interactions.stream` with the same input, which yields the events `accepted`, `delta`, `step`, `done`, `error`.
-- `client.agent.interactions.get({ path: { interactionId } })`: GET /v1/agent/interactions/{interactionId}. Needs the client key.
-- `client.agent.skills.list({})`: GET /v1/agent/skills. Needs the client key.
+- `client.agent.interactions.cancel({ path: { interactionId } })`: POST /v1/agent/interactions/{interactionId}/cancel. Needs a client key that may use the agent.
+- `client.agent.interactions.create({ body: AgentInteractionBody })`: POST /v1/agent/interactions. Needs a client key that may use the agent. Answers whole; to stream, call `client.agent.interactions.stream` with the same input, which yields the events `accepted`, `delta`, `step`, `done`, `error`.
+- `client.agent.interactions.get({ path: { interactionId } })`: GET /v1/agent/interactions/{interactionId}. Needs a client key that may use the agent.
+- `client.agent.skills.list({})`: GET /v1/agent/skills. Needs a client key that may use the agent.
 - `client.catalog.get({ query: { chains? } })`: GET /v1/catalog. Needs the client key.
 - `client.chains.list({})`: GET /v1/chains. Needs no credentials (the client key is still sent, when the client has one).
 - `client.deposits.prepare({ body: DepositBody })`: POST /v1/deposits. Needs an owner token (and the client key, when the client has one).
@@ -49,7 +49,7 @@ The codes the document names (a later API may add others):
 
 `invalid_input`, `invalid_wallet_view`, `invalid_nonce`, `file_uri_unsupported`, `file_invalid`, `data_reserved_key`, `last_event_id_invalid`, `unauthenticated`, `wallet_proof_required`, `challenge_invalid`, `challenge_other_site`, `signed_by_other_wallet`, `signature_not_owner`, `unknown_origin`, `not_permitted`, `gate_failed`, `not_invited`, `unknown_product`, `not_found`, `no_account`, `already_enrolled`, `account_updating`, `agent_interaction_in_progress`, `idempotency_key_reused`, `transfer_claimed`, `upstream_refused`, `authorization_rejected`, `authorization_other_account`, `pays_someone_else`, `transfer_mismatch`, `nothing_to_withdraw`, `request_expired`, `file_too_large`, `body_too_large`, `text_too_long`, `too_large`, `file_type_unsupported`, `part_kind_unsupported`, `rate_limited`, `agent_busy`, `enrolment_check_failed`, `internal_error`, `upstream_in_progress`, `upstream_unavailable`, `upstream_unreadable`, `unexpected_answer`, `unknown_agent`, `live_key_missing`, `upstream_not_sent`, `reasoning_unreadable`, `unavailable`, `upstream_timeout`
 
-These always come with outcome `unknown` (a request may have moved; any other outcome for them reads as `unreadable_answer`): `upstream_in_progress`, `upstream_unavailable`, `upstream_timeout`, `upstream_unreadable`.
+These always come with outcome `unknown` (a request may have moved; any other outcome for them reads as `unreadable_answer`): `upstream_in_progress`, `upstream_unavailable`, `upstream_timeout`, `upstream_unreadable`, `still_in_progress`, `no_answer`, `timed_out`, `answer_unreadable`.
 
 The client adds its own codes. `network_error` (no answer, `status` 0) and `unreadable_answer` (the answer did not match the document) are `unknown` on a POST and `failed` otherwise. `wrong_origin` (the URL would leave the configured origin), `invalid_path_value` (a path value of `.` or `..`, or one that cannot be written into a URL) and `stream_needs_stream_call` (a call that answers whole was asked to stream) are `failed`, with nothing sent and `status` 0. `signIn` adds `challenge_refused`, `signing_failed` and `unsupported_token_type`, and `withOwnerRetry` adds `callback_failed`, all with `status` 0. The MCP client adds `unsupported_protocol` when its endpoint no longer serves this client's protocol revision.
 
@@ -66,7 +66,7 @@ The same calls over the API's MCP endpoint, through `createMcpClient` from `@tem
 - `accounts_performance_get` (the owner): Read the owner's performance for one product over time. Read-only.
 - `positions_list` (the owner): Read the owner's holdings across products. Read-only.
 - `quotes_create` (the owner): Quote a deposit into a vault (expected shares, the share price, and whether the vault would take it) or a withdrawal from one (the position, and how much of it can be withdrawn now). Every figure is of the same moment, the one `block` names. Advice only: the request decides. Read-only. A quote is for a vault: a portfolio is refused as invalid_input. A vault the API is not running deposits for is refused at its vault-live gate, not quoted; one whose own contract would refuse the deposit is quoted, with the deposit check refused and its reason.
-- `deposits_prepare` (the owner): Start a deposit into a product: returns a request with steps for the owner. Moves nothing itself: the owner's own wallet signs or sends each step. MCP offers only vault deposits. Another deposit from the same application, owner and product cancels this request if no step of it was submitted. If one was, this owner's new deposits and withdrawals on this product are refused until it settles, except a deposit reporting a portfolio transfer already sent, or one with no amount (enrol only), which returns this request to the same application unless it failed. For a vault estimate, use quotes_create.
+- `deposits_prepare` (the owner): Start a deposit: returns a request with steps the owner's own wallet signs or sends. Moves nothing itself. MCP offers only vault deposits. Another deposit here by the same application and owner cancels this request if no step was submitted. If one was, the owner's new deposits and withdrawals here are refused until it settles. Refused with satisfy.kind acknowledge: earlier deposits may still go through. Tell the person about every one listed; only then send it again with those ids in acknowledgedRequestIds, your statement that they were told. For an estimate, use quotes_create.
 - `withdrawals_prepare` (the owner): Start a withdrawal from a product: returns a request with the steps the owner completes. Moves nothing until the owner signs: the owner's own wallet signs or sends each step. Starting another one from the same application for the same owner, product and action cancels this request if none of its steps was submitted. If one was, any new deposit or withdrawal of this product by this owner is refused until this request settles, except a deposit that reports a portfolio transfer already sent. For a read-only estimate of a vault deposit or withdrawal, use quotes_create.
 - `requests_steps_submit` (the owner): Hand back one completed step of a request, such as the owner's signature or a sent transaction. Returns the request as it now stands.
 - `requests_get` (the owner): Read a request by its id, or find it by a step's nonce, operation id or transaction hash: give exactly one of requestId, nonce, operationId or txHash. Read-only.

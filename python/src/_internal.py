@@ -303,12 +303,12 @@ def check_url(name: str, value: str) -> str:
     except ValueError:
         u, port = None, None
     if u is None or not url_parses(cleaned, as_written=False):
-        raise ValueError(f"{name} must be an absolute URL, such as https://api.example.com; got {value!r}")
+        raise ValueError(f"{name} must be an absolute URL, such as https://api.example.com")
     scheme = u.scheme.lower()
     if u.username is not None or u.password is not None:
         raise ValueError(f"{name} must not carry a user name or password; got {u.hostname}")
     if scheme not in ("http", "https"):
-        raise ValueError(f"{name} must use https or http; got {scheme}:")
+        raise ValueError(f"{name} must use https or http")
     # A key or token sent over plain http can be read on the way, so http is only for this machine.
     if scheme == "http" and (u.hostname or "").lower() not in LOCAL_HOSTS:
         host = u.hostname if port is None else f"{u.hostname}:{port}"

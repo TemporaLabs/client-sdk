@@ -66,6 +66,7 @@ the API's tools already have their new names. The [changelog](../CHANGELOG.md) h
 | `0.2.5` | `0.2.5` |
 | `0.2.6` | `0.2.6` |
 | `0.2.7` | `0.2.7` |
+| `0.2.8` | `0.2.8` |
 
 ## Release tags
 

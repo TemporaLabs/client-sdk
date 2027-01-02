@@ -5,6 +5,58 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
 
 ## [Unreleased]
 
+## [v0.2.8] - 2027-01-01
+
+### Added
+
+- **Both clients are generated from the API 0.2.8 document.** The new fields below are all optional.
+- **A deposit can be refused because an earlier one may still go through.** The gate's `satisfy` then has the kind
+  `acknowledge` and lists the earlier requests. Tell the owner about each, then send the deposit again with their ids in
+  `acknowledgedRequestIds`. The client never fills them in. See
+  [An earlier request that may still go through](docs/requests-and-steps.md#an-earlier-request-that-may-still-go-through).
+- **A vault request can carry `endedRequestId`,** an earlier request whose transaction can still land. Tell the owner before
+  they sign the new one.
+- **`confirmationCode` on agent interactions.** When a reply carries one in its `result`, send it back unchanged in the message
+  that answers it. See [Asking the agent](docs/getting-started.md#asking-the-agent).
+- **Four more codes always come with the outcome `unknown`:** `still_in_progress`, `no_answer`, `timed_out` and
+  `answer_unreadable`.
+
+### Deprecated
+
+- **The older names beside `newCode`, `newId` and `newReason` leave in the API's version 0.2.9,** and so does `spendRoom.fits`.
+  Read `newCode ?? code` now.
+- **A product's `methodology.version` may be null or absent.** Do not rely on it.
+
+### Changed
+
+- **The docs say what to send as `wallet` with a transaction's hash:** what the wallet returns for it, with `blockNumber` as
+  `null` until the transaction is in a block.
+- **The TypeScript package's `llms.txt` says which key the agent calls need:** a client key that may use the agent.
+- **The error guide says what to do after `account_updating`:** send the same call again after a short wait.
+- **The checks before signing always answer** (both languages). A value they cannot read, such as one nested very deeply, is
+  refused with the reason `what was given cannot be read`. A reason has at most 1,000 characters.
+- **A stream's event has a longest length** (both languages): 16 Mi characters, as each language counts a string's
+  length. A longer one ends the stream with `unreadable_answer` and the outcome `unknown`; read the interaction by its id. An
+  error answer's body has the same limit, in bytes in Python.
+- **In TypeScript, a null `lastEventId` counts as left out,** as `None` does in Python.
+- **The docs report an attempt before the wallet is asked.** The example loop submits an `attempt` as `unknown`, hands the
+  step to the wallet only once the API shows that report, and reports `declined` only when nothing was signed. A batch
+  follows the same order.
+- **In TypeScript, a call that takes no input accepts only `{}` as its first argument.** `ownerToken` and `signal` go in the
+  second one: `client.signIn.revoke({}, { ownerToken })`. Code that gives them first no longer compiles. They were not read
+  there, so such a call did not carry that token.
+- **In TypeScript, a call given `ownerToken` in its first argument is not sent.** It answers with the new client code
+  `options_in_input`: the token goes in the second argument. A call that reports what the wallet already did
+  (`requests.steps.submit`, or `deposits.prepare` with `sent`) is still sent, and the token in the first argument is ignored.
+  See [Errors](docs/errors.md#the-clients-own-codes). `signal` goes in the second argument too: in the first it is ignored.
+- **`checkSteps`, `checkStep` and `checkBundle` read a payload's `generation` and `expiresAt`** (both languages). One that is
+  there must have the form the API's document gives it; either may still be left out.
+- **Those three checks take an optional `now` in the intent** (both languages), in milliseconds since the epoch. When it is
+  given, a step whose `expiresAt` is `now` or earlier is refused, and so is one with a payload and no `expiresAt`.
+- **A base URL that cannot be read, or has another scheme, is refused with a fixed message** (both languages).
+- **`now` must be in milliseconds** (both languages), in those checks and in `checkPortfolioWithdrawal`: one below
+  1,000,000,000,000, such as a time in seconds, is refused.
+
 ## [v0.2.7] - 2026-12-25
 
 ### Changed
@@ -49,7 +101,8 @@ All notable changes to `@temporalabs/client` and `temporalabs-client` are record
   hold, so an unclear value there is refused rather than interpreted:
   - `checkPortfolioWithdrawal` refuses `holdings` that name one asset twice, in whatever letter case (both languages).
   - In TypeScript, `checkStep`, `checkSteps`, `checkBundle`, `checkPortfolioDeposit` and `checkPortfolioWithdrawal`
-    refuse an amount, a fraction or a holding given as a number, as Python does. The types already asked for a string.
+    refuse an amount or a fraction given as a number, as Python does. A holding given as a number counts as nothing
+    held, so a withdrawal that moves that asset is refused. The types already asked for a string.
   - Every check returns a refusal for a missing intent, for steps that are not a list and for a missing step, and
     `checkPortfolioWithdrawal` for missing or null `holdings`, instead of raising (both languages).
   - In TypeScript, a payload, a bundle or typed data with an inherited field is refused, as an own `__proto__` key was,
